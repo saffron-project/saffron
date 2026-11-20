@@ -1,0 +1,32 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# Go / Wails
+/build/bin/
+*.exe
+*.test
+*.out
+coverage.*
+
+# Frontend / Node
+node_modules/
+dist/
+.vite/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Browser extension builds
+/extension/**/dist/
+*.zip
+*.crx
+
+# Env / secrets
+.env
+.env.*
+!.env.example
