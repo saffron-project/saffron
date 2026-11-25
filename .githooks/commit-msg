@@ -1,0 +1,13 @@
+#!/bin/sh
+# Commit messages are English (AGENTS.md); enforced as ASCII-only.
+set -eu
+export LC_ALL=C
+
+msg=$(grep -v '^#' "$1" || true)
+subject=$(printf '%s\n' "$msg" | sed -n 1p)
+
+fail() { echo "error: commit message: $1" >&2; exit 1; }
+
+[ -n "$subject" ] || fail "subject line is empty"
+[ "${#subject}" -le 72 ] || fail "subject longer than 72 characters"
+[ -z "$(printf '%s' "$msg" | tr -d '\t\n -~')" ] || fail "non-ASCII characters; write it in English"

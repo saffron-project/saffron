@@ -1,0 +1,11 @@
+#!/bin/sh
+# Work happens on task branches; main only receives merges (docs/develop.md).
+set -eu
+
+branch=$(git symbolic-ref --short -q HEAD || true)
+if [ "$branch" = main ] && [ ! -f "$(git rev-parse --git-path MERGE_HEAD)" ]; then
+  echo "error: do not commit on main; create a task branch (docs/develop.md, 开发流程)." >&2
+  exit 1
+fi
+
+exec "$(dirname "$0")/check-traceability"

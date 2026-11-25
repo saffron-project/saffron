@@ -1,0 +1,36 @@
+#!/bin/sh
+# Every tracked file must be reachable from AGENTS.md through backtick-quoted
+# paths in Markdown files (docs/emphasis.md item 1). A path ending in "/"
+# covers every file under it. Checks the index, i.e. what will be committed.
+set -eu
+export LC_ALL=C
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+git ls-files | sort -u > "$tmp/all"
+echo AGENTS.md > "$tmp/reached"
+echo AGENTS.md > "$tmp/queue"
+
+while [ -s "$tmp/queue" ]; do
+  f=$(head -n 1 "$tmp/queue")
+  tail -n +2 "$tmp/queue" > "$tmp/q" && mv "$tmp/q" "$tmp/queue"
+
+  git show ":$f" 2>/dev/null | grep -o '`[^`]*`' | tr -d '`' | sed 's#^\./##' > "$tmp/refs" || true
+  awk 'NR == FNR { if ($0 != "") refs[$0] = 1; next }
+       { for (r in refs)
+           if ($0 == r || (substr(r, length(r)) == "/" && index($0, r) == 1)) { print; break } }' \
+    "$tmp/refs" "$tmp/all" | sort -u > "$tmp/hit"
+
+  comm -23 "$tmp/hit" "$tmp/reached" > "$tmp/new"
+  cat "$tmp/new" >> "$tmp/reached"
+  sort -u "$tmp/reached" -o "$tmp/reached"
+  grep '\.md$' "$tmp/new" >> "$tmp/queue" || true
+done
+
+comm -23 "$tmp/all" "$tmp/reached" > "$tmp/orphan"
+if [ -s "$tmp/orphan" ]; then
+  echo "error: files not traceable from AGENTS.md (see docs/emphasis.md item 1):" >&2
+  sed 's/^/  /' "$tmp/orphan" >&2
+  exit 1
+fi
