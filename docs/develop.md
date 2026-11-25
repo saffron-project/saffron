@@ -13,7 +13,7 @@
 
 ## 开发流程
 
-基于 git 的多 agent 协作流程。任务、隔离、审查、合并全部通过 git 的分支、worktree、提交和 hooks 完成，不依赖外部平台。
+多 agent 协作流程，基于 git 实现（`docs/emphasis.md` §事项列表 第 5 条）：用分支与 worktree 隔离任务，用提交记录任务说明与审查结论，用 hooks 强制规则。
 
 ### 角色
 
