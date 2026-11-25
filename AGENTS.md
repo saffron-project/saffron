@@ -25,7 +25,7 @@
 | `.gitignore` | Git 忽略规则 | 新增构建产物、依赖目录、本地配置或密钥类文件时 |
 | `.editorconfig` | 编辑器格式约定 | 新增文件类型或调整代码格式规范时 |
 | `docs/assets/wireframe.png` | 界面草图 | 涉及 UI 布局、窗口形态、插件面板或交互设计时 |
-| `docs/prd.md` | 产品需求文档（初稿，含待确认问题） | 新增/修改功能、判断某功能是否在范围内时 |
+| `docs/prd.md` | 产品需求文档（草稿，含待确认问题） | 新增/修改功能、判断某功能是否在范围内时 |
 | `docs/design.md` | 架构与交互设计（待编写） | 修改模块边界、插件机制、数据流或界面结构时 |
 | `docs/develop.md` | 技术选型、基于 git 的 agent 开发流程、Git hooks | 编写代码、引入依赖、构建/测试/提交前；创建、执行、审查、合并任务时；涉及技术选型时 |
 | `.githooks/` | Git hooks（启用方式与检查内容见 `docs/develop.md` §Git hooks） | 修改提交规则或 hook 行为时；hook 报错需要排查时 |
