@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saffron</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;400;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="window" id="win">
+  <header class="topbar">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <div class="crumb" id="crumb"></div>
+    <div></div>
+  </header>
+
+  <div class="main">
+    <nav class="activity" id="activity">
+      <button class="act" data-toggle="files" data-tip="文章列表" data-key="⌘⇧E" data-icon="file-text"></button>
+      <button class="act" data-toggle="history" data-tip="发布历史" data-icon="history"></button>
+      <div class="gap"></div>
+      <button class="act" data-toggle="publish" data-tip="便捷发布" data-icon="send"></button>
+      <button class="act end" data-toggle="settings" data-tip="设置" data-key="⌘," data-icon="setting2"></button>
+    </nav>
+
+    <aside class="files zone" id="files">
+      <div class="head">
+        <h2 id="lib-name">我的文章库</h2>
+        <button class="ibtn intent" data-icon="file-plus" data-tip="新建文章" data-key="⌘N"></button>
+        <button class="ibtn intent" data-icon="folder-plus" data-tip="新建文件夹"></button>
+      </div>
+      <ul class="tree" id="tree"></ul>
+    </aside>
+    <div class="split s-files" data-split="files"></div>
+
+    <main class="writing" id="writing"></main>
+
+    <div class="split s-plugins" data-split="plugins"></div>
+    <aside class="plugins" id="plugins">
+      <section class="panel zone" id="panel-history">
+        <div class="head">
+          <h2>发布历史</h2>
+          <button class="ibtn intent" data-icon="x" data-tip="关闭" data-close="history"></button>
+        </div>
+        <div class="scroll" id="history"></div>
+      </section>
+      <div class="hsplit" id="hsplit"></div>
+      <section class="panel zone grow" id="panel-publish">
+        <div class="head">
+          <h2>便捷发布</h2>
+          <button class="ibtn intent" data-icon="window" data-tip="在独立窗口中打开" data-detach></button>
+          <button class="ibtn intent" data-icon="x" data-tip="关闭" data-close="publish"></button>
+        </div>
+        <div class="scroll" id="publish"></div>
+      </section>
+    </aside>
+
+    <section class="settings" id="settings">
+      <nav class="snav" id="snav"></nav>
+      <div class="spage"><div class="inner" id="spage"></div></div>
+    </section>
+  </div>
+
+  <footer class="statusbar" id="status"></footer>
+</div>
+
+<div class="layer" id="layer"></div>
+<div class="toasts" id="toasts"></div>
+<div class="tip" id="tip"></div>
+
+<script src="icons.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
