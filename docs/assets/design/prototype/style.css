@@ -20,9 +20,10 @@
   --text: #4B4E55;
   --muted: #686C74;
   --faint: #A2A6AD;
-  --accent: #9A5F16;
+  --accent: #CE3734;
+  --accent-text: #CE3734;
   --on-accent: #FFFFFF;
-  --danger: #B3261E;
+  --danger: var(--accent-text);
   --scrim: rgba(24, 27, 33, .16);
   --float: 0 18px 48px rgba(24, 27, 33, .10);
   --serif: "Geist Serif", "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
@@ -38,9 +39,10 @@
   --text: #B8BBC2;
   --muted: #8E929A;
   --faint: #5E6168;
-  --accent: #D4954A;
-  --on-accent: #141517;
-  --danger: #E0675F;
+  --accent: #CE3734;
+  --accent-text: #E5716B;
+  --on-accent: #FFFFFF;
+  --danger: var(--accent-text);
   --scrim: rgba(0, 0, 0, .42);
   --float: 0 18px 48px rgba(0, 0, 0, .36);
 }
@@ -198,7 +200,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .doc blockquote p { color: var(--muted); }
 
-.doc a { color: var(--accent); text-decoration: none; }
+.doc a { color: var(--accent-text); text-decoration: none; }
 
 .doc code { font: 400 15px/1 var(--mono); background: var(--bg); padding: 3px 6px; border-radius: 6px; color: var(--title); }
 
@@ -280,7 +282,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .records .meta { line-height: 1.4; font-size: 13px; color: var(--muted); font-weight: 300; }
 
-.records a { line-height: 1.4; font-size: 13px; color: var(--accent); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.records a { line-height: 1.4; font-size: 13px; color: var(--accent-text); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .none { color: var(--faint); }
 
@@ -306,7 +308,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .card .status + .status { margin-top: 0; }
 
-.card .status a { color: var(--accent); text-decoration: none; margin-left: auto; }
+.card .status a { color: var(--accent-text); text-decoration: none; margin-left: auto; }
 
 .card .acts { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; gap: 12px; }
 
@@ -458,7 +460,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .palette li .n { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.palette li .n mark { background: none; color: var(--accent); }
+.palette li .n mark { background: none; color: var(--accent-text); }
 
 .palette li .p { color: var(--muted); font-size: 13px; font-weight: 300; white-space: nowrap; }
 
