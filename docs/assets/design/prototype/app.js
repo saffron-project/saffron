@@ -205,11 +205,11 @@
     const busy = c.state === 'publishing' ? ' disabled' : '';
     const seg = c.copy || c.state === 'config' ? '' : `<div class="seg" role="radiogroup">
       <button class="${c.mode === 'draft' ? 'on' : ''}" data-mode="draft"${busy}>草稿</button><button class="${c.mode === 'public' ? 'on' : ''}" data-mode="public"${busy}>公开</button></div>`;
-    const compact = !seg && !rows.length;
-    return `<div class="card zone${compact ? ' compact' : ''}" data-card="${c.id}">
-      <div class="who"><h3>${esc(c.platform)}</h3>${c.acct ? `<div class="acct">${esc(c.acct)}</div>` : ''}</div>
-      ${rows.join('')}
-      <div class="acts">${seg}<div class="end"><button class="ibtn intent" data-icon="more-h" data-card-menu="${c.id}" aria-label="更多"></button><button class="btn" data-publish="${c.id}"${busy}>${btn}</button></div></div></div>`;
+    const acts = `<div class="acts">${seg}<div class="end"><button class="ibtn intent" data-icon="more-h" data-card-menu="${c.id}" aria-label="更多"></button><button class="btn sm" data-publish="${c.id}"${busy}>${btn}</button></div></div>`;
+    const who = `<div class="who"><h3>${esc(c.platform)}</h3>${c.acct ? `<span class="acct">${esc(c.acct)}</span>` : ''}</div>`;
+    return seg
+      ? `<div class="card zone" data-card="${c.id}">${who}${rows.join('')}${acts}</div>`
+      : `<div class="card zone compact" data-card="${c.id}">${who}${acts}${rows.join('')}</div>`;
   }
 
   function renderPublish(target = $('#publish')) {
