@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Saffron 字体渲染对比</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  @font-face { font-family: "SHS Static"; font-weight: 300; src: url("fonts/source-han-serif-sc/SourceHanSerifSC-Light.woff2") format("woff2"); }
+  @font-face { font-family: "SHS Static"; font-weight: 400; src: url("fonts/source-han-serif-sc/SourceHanSerifSC-Regular.woff2") format("woff2"); }
+  @font-face { font-family: "SHS Static"; font-weight: 600; src: url("fonts/source-han-serif-sc/SourceHanSerifSC-SemiBold.woff2") format("woff2"); }
+  body { overflow: auto; background: var(--bg); }
+  .page { max-width: 1320px; margin: 0 auto; padding: 40px 30px 80px; }
+  .env { font: 400 13px/20px var(--mono); color: var(--muted); margin-bottom: 30px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 15px; }
+  .case { background: var(--surface); border-radius: 16px; padding: 20px; }
+  .case h2 { margin: 0 0 15px; font-size: 15px; line-height: 21px; font-weight: 600; color: var(--title); }
+  .case p { margin: 0 0 10px; color: var(--text); }
+  .art { font-size: 18px; }
+  .ui { font-size: 14px; line-height: 21px; }
+  .s13 { font-size: 13px; line-height: 20px; color: var(--muted) !important; }
+  .s12 { font-size: 12px; line-height: 17px; color: var(--muted) !important; }
+  .w300 { font-weight: 300; }
+  b { font-weight: 600; color: var(--title); }
+  .v1 { font-family: "Geist Serif", "Noto Serif SC", serif; }
+  .v1 .art { line-height: 1.8; }
+  .v2 { font-family: "Geist Serif", "Noto Serif SC", serif; }
+  .v2 .art, .v3 .art, .v4 .art, .v5 .art { line-height: 32px; }
+  .v3 { font-family: "Geist Serif", "SHS Static", serif; }
+  .v4 { font-family: "Geist Serif", SimSun, "Songti SC", serif; }
+  .v5 { font-family: "Geist", "Microsoft YaHei", "PingFang SC", sans-serif; }
+  .v1 b, .v2 b { font-family: "Geist", "Noto Serif SC", serif; }
+  .v3 b { font-family: "Geist", "SHS Static", serif; }
+  .v4 b { font-family: "Geist", SimSun, "Songti SC", serif; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="env" id="env"></div>
+  <div class="grid">
+    <section class="case v1"><h2>1 当前：Noto Serif SC 可变字体（无对齐信息），行高 1.8</h2><div class="sample"></div></section>
+    <section class="case v2"><h2>2 同一字体，整像素行高 32px</h2><div class="sample"></div></section>
+    <section class="case v3"><h2>3 Adobe 思源宋体静态字体（带对齐信息），行高 32px</h2><div class="sample"></div></section>
+    <section class="case v4"><h2>4 参照：系统宋体（Windows 为 SimSun）</h2><div class="sample"></div></section>
+    <section class="case v5"><h2>5 参照：系统黑体（Windows 为微软雅黑）</h2><div class="sample"></div></section>
+  </div>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  document.documentElement.dataset.theme = q.get('theme') || 'dark';
+  const sample = `
+    <p class="art">三月的风还带着凉意，楼下那棵玉兰却已经开了。每年这个时候，我都会写一篇长一点的文章，记下这一季想做的事，也记下那些<b>还没想清楚</b>的事。</p>
+    <p class="ui">发布历史　便捷发布　一键发布全部　草稿　公开　需要配置账号</p>
+    <p class="s13">13px 400：发布中 · 图片 2/5　已复制　401 应用密码无效</p>
+    <p class="s13 w300">13px 300：发布中 · 图片 2/5　已复制　401 应用密码无效</p>
+    <p class="s12">12px 400：已保存　自动保存已暂停　1,024 字</p>`;
+  document.querySelectorAll('.sample').forEach(el => { el.innerHTML = sample; });
+  const env = () => { document.getElementById('env').textContent =
+    `devicePixelRatio=${devicePixelRatio}  ${screen.width}×${screen.height}  ${navigator.userAgent}`; };
+  env(); addEventListener('resize', env);
+</script>
+</body>
+</html>
