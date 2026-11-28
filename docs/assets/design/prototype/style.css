@@ -1,6 +1,13 @@
 @import url("fonts/noto-serif-sc/noto-serif-sc.css");
 
 @font-face {
+  font-family: "Geist Serif";
+  src: url("fonts/GeistSerif-Regular.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: block;
+}
+
+@font-face {
   font-family: "Geist";
   src: url("fonts/Geist-Variable.woff2") format("woff2-variations");
   font-weight: 100 900;
@@ -27,7 +34,8 @@
   --danger: var(--accent);
   --scrim: rgba(24, 27, 33, .16);
   --float: 0 18px 48px rgba(24, 27, 33, .10);
-  --font: "Geist", "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
+  --font: "Geist Serif", "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
+  --font-bold: "Geist", "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
   --mono: "Geist Mono", "Noto Serif SC", "Songti SC", monospace;
   --ease: cubic-bezier(.2, .7, .2, 1);
 }
@@ -62,6 +70,9 @@ body {
 
 button, input, select { font: inherit; color: inherit; }
 
+/* Geist Serif has a single weight; bold text switches its Latin letters to variable-weight Geist. */
+h1, h2, h3, strong, b, th, .toast .t { font-family: var(--font-bold); }
+
 button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -84,7 +95,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .crumb { font-size: 13px; color: var(--muted); font-weight: 300; }
 
-.crumb b { color: var(--title); font-weight: 400; }
+.crumb b { color: var(--title); font-weight: 400; font-family: var(--font); }
 
 .main { display: flex; min-height: 0; }
 

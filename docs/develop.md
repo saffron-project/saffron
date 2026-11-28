@@ -10,7 +10,7 @@
 | 浏览器扩展技术 | 待定 |
 | 前端框架 | 待定 |
 | 编辑器内核 | 待定（内置编辑器的需求见 `readme.md` §插件类型 第 2 条） |
-| 字体 | Geist、Geist Mono（npm `geist`）、思源宋体；由主题插件随应用打包，离线可用；用途见 `docs/design.md` §字体 |
+| 字体 | Geist Serif、Geist（加粗时）、Geist Mono（npm `geist`）、思源宋体；由主题插件随应用打包，离线可用；用途见 `docs/design.md` §字体 |
 | 图标 | Reicon（Outline）；规格见 `docs/design.md` §设计风格 |
 
 ## 开发流程
