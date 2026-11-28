@@ -205,11 +205,9 @@
     const busy = c.state === 'publishing' ? ' disabled' : '';
     const seg = c.copy || c.state === 'config' ? '' : `<div class="seg" role="radiogroup">
       <button class="${c.mode === 'draft' ? 'on' : ''}" data-mode="draft"${busy}>草稿</button><button class="${c.mode === 'public' ? 'on' : ''}" data-mode="public"${busy}>公开</button></div>`;
-    const acts = `<div class="acts">${seg}<div class="end"><button class="ibtn intent" data-icon="more-h" data-card-menu="${c.id}" aria-label="更多"></button><button class="btn sm" data-publish="${c.id}"${busy}>${btn}</button></div></div>`;
-    const who = `<div class="who"><h3>${esc(c.platform)}</h3>${c.acct ? `<span class="acct">${esc(c.acct)}</span>` : ''}</div>`;
-    return seg
-      ? `<div class="card zone" data-card="${c.id}">${who}${rows.join('')}${acts}</div>`
-      : `<div class="card zone compact" data-card="${c.id}">${who}${acts}${rows.join('')}</div>`;
+    const who = `<div class="who"><h3>${esc(c.platform)}</h3>${c.acct ? `<span class="acct">${esc(c.acct)}</span>` : ''}<button class="ibtn more" data-icon="more-h" data-card-menu="${c.id}" aria-label="更多"></button></div>`;
+    const acts = `<div class="acts">${seg}<button class="btn sm" data-publish="${c.id}"${busy}>${btn}</button></div>`;
+    return `<div class="card zone" data-card="${c.id}">${who}${rows.join('')}${acts}</div>`;
   }
 
   function renderPublish(target = $('#publish')) {
@@ -304,11 +302,11 @@
         <div class="sgroup"><h2>界面</h2><div class="srow"><span class="lbl">显示底栏</span><button class="switch${S.statusbar ? ' on' : ''}" data-statusbar role="switch" aria-checked="${S.statusbar}"></button></div></div>`,
       plugins: `<div class="top"><h1>插件管理</h1><button class="btn">从文件夹安装…</button>${back}</div>
         ${pluginList.map(p => `<div class="srow plugin-row zone"><span class="lbl">${p.name}</span>
-          ${p.settings ? '<button class="btn sm text intent" data-page="wordpress">设置</button>' : ''}${p.local ? '<button class="btn sm text intent">卸载</button>' : ''}
+          ${p.settings ? '<button class="btn sm text" data-page="wordpress">设置</button>' : ''}${p.local ? '<button class="btn sm text">卸载</button>' : ''}
           <span class="type">${p.type}</span><span class="slot">${p.locked ? icon('lock') : ''}</span><button class="switch${p.on ? ' on' : ''}" role="switch" aria-checked="${p.on}"${p.locked ? ' disabled' : ''} data-plugin="${p.name}"></button></div>`).join('')}`,
       wordpress: `<div class="top"><h1>WordPress</h1>${back}</div>
         <div class="sgroup"><h2>账号</h2>
-          ${['baba.blog', 'work.site'].map(s => `<div class="srow zone"><span class="lbl">baba · ${s}</span><button class="btn sm text intent">删除</button></div>`).join('')}
+          ${['baba.blog', 'work.site'].map(s => `<div class="srow zone"><span class="lbl">baba · ${s}</span><button class="btn sm text">删除</button></div>`).join('')}
           <button class="add" data-new-account>${icon('plus')}添加账号</button></div>`,
     };
     $('#spage').innerHTML = pages[S.settings] || '';
@@ -483,7 +481,7 @@
     t.innerHTML = `<div class="t">${icon('x-circle')}插件「WordPress」出错</div>
       <pre>TypeError: Cannot read properties of undefined (reading 'id')</pre>
       <div class="acts"><button class="btn sm text">详情</button><button class="btn sm text">停用插件</button></div>
-      <button class="ibtn intent x" data-icon="x" aria-label="关闭"></button>`;
+      <button class="ibtn x" data-icon="x" aria-label="关闭"></button>`;
     hydrate(t);
     $('.x', t).onclick = () => t.remove();
     $('#toasts').append(t);

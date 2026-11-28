@@ -4,9 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Saffron</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;400;600;700&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -29,8 +26,8 @@
     <aside class="files zone" id="files">
       <div class="head">
         <h2 id="lib-name">我的文章库</h2>
-        <button class="ibtn intent" data-icon="file-plus" data-tip="新建文章" data-key="⌘N"></button>
-        <button class="ibtn intent" data-icon="folder-plus" data-tip="新建文件夹"></button>
+        <button class="ibtn" data-icon="file-plus" data-tip="新建文章" data-key="⌘N"></button>
+        <button class="ibtn" data-icon="folder-plus" data-tip="新建文件夹"></button>
       </div>
       <ul class="tree" id="tree"></ul>
     </aside>
@@ -43,7 +40,7 @@
       <section class="panel zone" id="panel-history">
         <div class="head">
           <h2>发布历史</h2>
-          <button class="ibtn intent" data-icon="x" data-tip="关闭" data-close="history"></button>
+          <button class="ibtn" data-icon="x" data-tip="关闭" data-close="history"></button>
         </div>
         <div class="scroll" id="history"></div>
       </section>
@@ -51,8 +48,8 @@
       <section class="panel zone grow" id="panel-publish">
         <div class="head">
           <h2>便捷发布</h2>
-          <button class="ibtn intent" data-icon="window" data-tip="在独立窗口中打开" data-detach></button>
-          <button class="ibtn intent" data-icon="x" data-tip="关闭" data-close="publish"></button>
+          <button class="ibtn" data-icon="window" data-tip="在独立窗口中打开" data-detach></button>
+          <button class="ibtn" data-icon="x" data-tip="关闭" data-close="publish"></button>
         </div>
         <div class="scroll" id="publish"></div>
       </section>
