@@ -41,8 +41,8 @@
   --danger: var(--accent);
   --scrim: rgba(24, 27, 33, .16);
   --float: 0 18px 48px rgba(24, 27, 33, .10);
-  --font: "Geist Serif", "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
-  --font-bold: "Geist", "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
+  --font: "Geist Serif", "Noto Serif SC", "Songti SC", serif;
+  --font-bold: "Geist", "Noto Serif SC", "Songti SC", serif;
   --mono: "Geist Mono", "Noto Serif SC", "Songti SC", monospace;
   --ease: cubic-bezier(.2, .7, .2, 1);
 }
