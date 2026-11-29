@@ -8,8 +8,7 @@
   @font-face { font-family: "SHS Static"; font-weight: 300; src: url("fonts/source-han-serif-sc/SourceHanSerifSC-Light.woff2") format("woff2"); }
   @font-face { font-family: "SHS Static"; font-weight: 400; src: url("fonts/source-han-serif-sc/SourceHanSerifSC-Regular.woff2") format("woff2"); }
   @font-face { font-family: "SHS Static"; font-weight: 600; src: url("fonts/source-han-serif-sc/SourceHanSerifSC-SemiBold.woff2") format("woff2"); }
-  @font-face { font-family: "Geist Static"; font-weight: 600; src: url("fonts/Geist-SemiBold.woff2") format("woff2"); }
-  @font-face { font-family: "Geist Static"; font-weight: 700; src: url("fonts/Geist-Bold.woff2") format("woff2"); }
+  @font-face { font-family: "Geist Variable"; font-weight: 100 900; src: url("fonts/Geist-Variable.woff2") format("woff2-variations"); }
   body { overflow: auto; background: var(--bg); }
   .page { max-width: 1320px; margin: 0 auto; padding: 40px 30px 80px; }
   .env { font: 400 13px/20px var(--mono); color: var(--muted); margin-bottom: 15px; }
@@ -38,8 +37,8 @@
   .v4 { font-family: "Geist Serif", SimSun, "Songti SC", serif; }
   .v5 { font-family: "Geist", "Microsoft YaHei", "PingFang SC", sans-serif; }
   .e1, .e2 { font-family: "Geist Serif", serif; }
-  .e1 b, .e1 h3 { font-family: "Geist", serif; }
-  .e2 b, .e2 h3 { font-family: "Geist Static", serif; }
+  .e1 b, .e1 h3 { font-family: "Geist Variable", serif; }
+  .e2 b, .e2 h3 { font-family: "Geist", serif; }
   .e3 { font-family: Georgia, serif; }
   .e3 b, .e3 h3 { font-family: "Segoe UI", "Helvetica Neue", sans-serif; }
   .case h3 { margin: 0 0 10px; font-size: 15px; line-height: 21px; font-weight: 600; color: var(--title); }
@@ -69,8 +68,8 @@
   </div>
   <h1>英文</h1>
   <div class="grid">
-    <section class="case e1"><h2>A 当前：Geist Serif（带对齐信息）+ 加粗用 Geist 可变字体（无对齐信息）</h2><div class="sample-en"></div></section>
-    <section class="case e2"><h2>B Geist Serif + 加粗用 Geist 静态 SemiBold / Bold（带对齐信息）</h2><div class="sample-en"></div></section>
+    <section class="case e1"><h2>A 旧方案：Geist Serif（带对齐信息）+ 加粗用 Geist 可变字体（无对齐信息）</h2><div class="sample-en"></div></section>
+    <section class="case e2"><h2>B 已采用：Geist Serif + 加粗用 Geist 静态 SemiBold / Bold（带对齐信息）</h2><div class="sample-en"></div></section>
     <section class="case e3"><h2>C 参照：系统字体（Windows 为 Georgia + Segoe UI）</h2><div class="sample-en"></div></section>
   </div>
 </div>
