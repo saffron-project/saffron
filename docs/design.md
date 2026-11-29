@@ -649,7 +649,7 @@
 - 拉丁字母平时用衬线的 Geist Serif；Geist Serif 只有一个字重，需要加粗时改用可变字重的 Geist（用户确认）。中文始终用思源宋体，靠字重区分。代码用等宽的 Geist Mono。
 - 标题加粗由 Geist 与思源宋体的字重实现，正文的拉丁字母只有 Geist Serif Regular 一种字重，变细靠明度。不使用合成粗体（`font-synthesis: none`）。
 - Windows 像素对齐：Windows 在普通清晰度屏幕上按字体内的对齐信息（hinting）把笔画吸附到整像素。原型使用的 Noto Serif SC 可变字体没有对齐信息，宋体的细横线会一粗一细、间隔不一（用户在 Windows 上发现）。因此：
-  - 中文字体候选为 Adobe 官方的思源宋体静态 OTF（带 PostScript 对齐信息），按用到的字重分别打包，不用可变版本。最终选择以 `docs/assets/design/prototype/` 中的 `font-test.html` 在 Windows 上的真实渲染对比为准（`docs/emphasis.md` §事项列表 第 6 条）。
+  - 中文字体候选为 Adobe 官方的思源宋体静态 OTF（带 PostScript 对齐信息），按用到的字重分别打包，不用可变版本。最终选择以 `docs/assets/design/prototype/` 中的 `font-test.html` 在 Windows 上的真实渲染对比为准（页面顶部可调正文字号，行高随之取整像素，便于对比不同字号；`docs/emphasis.md` §事项列表 第 6 条）。
   - 拉丁字母同理：Geist Serif 本身带对齐信息；Geist 的可变字体没有对齐信息，而 geist 包里的静态 SemiBold / Bold 有，加粗文字候选改用静态字重，同样以 `font-test.html` 的英文对比为准。
   - 所有行高取整像素（下表），避免同一个字在不同行落在不同的小数像素位置。
   - 13px 及以下的文字不用 300 字重。
