@@ -304,7 +304,11 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .none { color: var(--faint); }
 
-.publish-all { width: 100%; height: 40px; justify-content: space-between; padding: 0 20px; margin-bottom: 15px; }
+.pfoot { display: flex; align-items: center; gap: 10px; margin-top: 15px; }
+
+.pfoot .add { flex: 1; width: auto; margin-top: 0; }
+
+.publish-all { height: 40px; gap: 10px; padding: 0 20px; }
 
 .publish-all span:last-child { opacity: .72; }
 
@@ -320,15 +324,15 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .card .acct { color: var(--text); font-weight: 300; overflow: hidden; text-overflow: ellipsis; }
 
-.card .status { display: flex; align-items: center; gap: 5px; margin-top: 10px; font-size: 13px; line-height: 20px; color: var(--muted); }
+.card .status { display: flex; align-items: center; gap: 5px; height: 20px; margin-top: 10px; font-size: 13px; line-height: 20px; color: var(--muted); white-space: nowrap; }
+
+.card .status span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 .card .status .ico { margin-left: -3px; }
 
 .card .status.fail { color: var(--danger); }
 
-.card .status + .status { margin-top: 0; }
-
-.card .status a { color: var(--accent); text-decoration: none; margin-left: auto; }
+.card .status a { flex: none; color: var(--accent); text-decoration: none; margin-left: auto; padding-left: 10px; }
 
 .card .acts { display: flex; align-items: center; justify-content: flex-end; margin-top: 15px; gap: 10px; }
 

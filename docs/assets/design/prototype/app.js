@@ -195,26 +195,24 @@
   function cardHTML(c) {
     const st = (ic, text, extra = '', cls = '') => `<div class="status ${cls}">${icon(ic, ic === 'refresh' ? 'spin' : '')}<span>${esc(text)}</span>${extra}</div>`;
     const open = c.link ? '<a href="#">打开</a>' : '';
-    const rows = [];
-    if (c.state === 'publishing') rows.push(st('refresh', `发布中 · ${c.progress}`));
-    if (c.state === 'failed') rows.push(st('x-circle', c.reason, '', 'fail'));
-    if (c.state === 'copied') rows.push(st('check', '已复制'));
-    if (c.state === 'config') rows.push(st('alert-circle', '需要配置账号'));
-    if (c.last && c.state !== 'publishing') rows.push(st('check', c.last, open));
+    const row = c.state === 'publishing' ? st('refresh', `发布中 · ${c.progress}`)
+      : c.state === 'failed' ? st('x-circle', c.reason, open, 'fail')
+      : c.state === 'copied' ? st('check', '已复制')
+      : c.state === 'config' ? st('alert-circle', '需要配置账号')
+      : c.last ? st('check', c.last, open) : '<div class="status"></div>';
     const btn = c.copy ? '复制' : c.state === 'config' ? '配置' : c.state === 'failed' ? '重试' : '发布';
     const busy = c.state === 'publishing' ? ' disabled' : '';
     const seg = c.copy || c.state === 'config' ? '' : `<div class="seg" role="radiogroup">
       <button class="${c.mode === 'draft' ? 'on' : ''}" data-mode="draft"${busy}>草稿</button><button class="${c.mode === 'public' ? 'on' : ''}" data-mode="public"${busy}>公开</button></div>`;
     const who = `<div class="who"><h3>${esc(c.platform)}</h3>${c.acct ? `<span class="acct">${esc(c.acct)}</span>` : ''}<button class="ibtn more" data-icon="more-h" data-card-menu="${c.id}" aria-label="更多"></button></div>`;
     const acts = `<div class="acts">${seg}<button class="btn sm" data-publish="${c.id}"${busy}>${btn}</button></div>`;
-    return `<div class="card zone" data-card="${c.id}">${who}${rows.join('')}${acts}</div>`;
+    return `<div class="card zone" data-card="${c.id}">${who}${row}${acts}</div>`;
   }
 
   function renderPublish(target = $('#publish')) {
     const n = cards.filter(c => !c.copy && c.acct).length;
-    target.innerHTML = `<button class="btn primary publish-all" data-cmd="一键发布全部"><span>一键发布全部</span><span>${n}</span></button>
-      <div class="cards">${cards.map(cardHTML).join('')}</div>
-      <button class="add" data-add-card>${icon('plus')}添加平台账号</button>`;
+    target.innerHTML = `<div class="cards">${cards.map(cardHTML).join('')}</div>
+      <div class="pfoot"><button class="add" data-add-card>${icon('plus')}添加平台账号</button><button class="btn primary publish-all" data-cmd="一键发布全部"><span>一键发布</span><span>${n}</span></button></div>`;
     hydrate(target);
   }
 
