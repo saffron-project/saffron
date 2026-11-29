@@ -407,7 +407,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .spage { flex: 1; min-width: 0; background: var(--surface); border-radius: 24px; margin-right: 10px; overflow: auto; }
 
-.spage .inner { max-width: 720px; padding: 60px 60px 80px; }
+.spage .inner { max-width: 720px; margin: 0 auto; padding: 60px 60px 80px; }
 
 .spage .top { display: flex; align-items: center; gap: 10px; margin-bottom: 40px; }
 
