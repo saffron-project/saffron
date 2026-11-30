@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Saffron 模块配合图</title>
+<style>
+  :root {
+    --fg: var(--foreground, #1f1f1f);
+    --mfg: var(--muted-foreground, #6b6b6b);
+    --bd: var(--border, #d9d9d9);
+    --cd: var(--card, #f7f7f7);
+    --bg: var(--background, #ffffff);
+    --pr: var(--primary, #ce3734);
+  }
+  body { margin: 0; color: var(--fg); font-family: var(--font-sans, system-ui, sans-serif); }
+  .fig { margin: 0 0 28px; }
+  .fig h3 { font-size: 15px; line-height: 21px; font-weight: 600; margin: 0 0 4px; }
+  .fig p { font-size: 13px; line-height: 20px; color: var(--mfg); margin: 0 0 10px; }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  svg text { font-family: var(--font-sans, system-ui, sans-serif); }
+  .t { font-size: 13px; font-weight: 600; fill: var(--fg); }
+  .s { font-size: 11px; fill: var(--mfg); }
+  .m { font-family: var(--font-mono, ui-monospace, monospace) !important; }
+  .lbl { font-size: 11px; fill: var(--mfg); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+  .msg { font-size: 12px; fill: var(--fg); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+  .num { font-size: 11px; font-weight: 600; fill: var(--pr); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
+  .box { fill: var(--cd); stroke: var(--bd); stroke-width: 1; }
+  .plug { fill: var(--cd); stroke: var(--mfg); stroke-width: 1; stroke-dasharray: 4 3; }
+  .res { fill: none; stroke: var(--mfg); stroke-width: 1; }
+  .ct { fill: none; stroke: var(--bd); stroke-width: 1; }
+  .ctl { font-size: 12px; font-weight: 600; fill: var(--mfg); }
+  .ar { stroke: var(--mfg); stroke-width: 1.2; fill: none; }
+  .ret { stroke-dasharray: 4 3; }
+  .life { stroke: var(--bd); stroke-width: 1; stroke-dasharray: 3 4; }
+  .head { fill: var(--mfg); }
+</style>
+</head>
+<body>
+
+<section class="fig">
+  <h3>图 1 模块总览</h3>
+  <p>实线框为核心模块，虚线框为插件，无底色框为外部资源。箭头上的文字为通信方式或负责访问该资源的模块。</p>
+  <svg id="overview"></svg>
+</section>
+
+<section class="fig" id="flows"></section>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const W = 712;
+
+function el(svg, tag, attrs, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  svg.appendChild(e);
+  return e;
+}
+
+let markerSeq = 0;
+function defs(svg) {
+  svg.dataset.marker = 'h' + (++markerSeq);
+  const d = el(svg, 'defs', {});
+  const m = document.createElementNS(NS, 'marker');
+  for (const [k, v] of Object.entries({ id: svg.dataset.marker, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' })) m.setAttribute(k, v);
+  const p = document.createElementNS(NS, 'path');
+  p.setAttribute('d', 'M0 0L10 5L0 10z');
+  p.setAttribute('class', 'head');
+  m.appendChild(p);
+  d.appendChild(m);
+}
+
+function box(svg, x, y, w, h, title, sub, cls = 'box', mono = true) {
+  el(svg, 'rect', { x, y, width: w, height: h, rx: 6, class: cls });
+  const cy = sub ? y + h / 2 - 3 : y + h / 2 + 5;
+  el(svg, 'text', { x: x + w / 2, y: cy, 'text-anchor': 'middle', class: 't' + (mono ? ' m' : '') }, title);
+  if (sub) el(svg, 'text', { x: x + w / 2, y: cy + 16, 'text-anchor': 'middle', class: 's' }, sub);
+}
+
+function wide(svg, x, y, w, h, title, sub) {
+  el(svg, 'rect', { x, y, width: w, height: h, rx: 6, class: 'box' });
+  const cx = x + w / 2, cy = y + h / 2 + 5;
+  el(svg, 'text', { x: cx - 8, y: cy, 'text-anchor': 'end', class: 't m' }, title);
+  el(svg, 'text', { x: cx, y: cy - 1, class: 's' }, sub);
+}
+
+function container(svg, x, y, w, h, label) {
+  el(svg, 'rect', { x, y, width: w, height: h, rx: 8, class: 'ct' });
+  el(svg, 'text', { x: x + 12, y: y + 18, class: 'ctl' }, label);
+}
+
+function arrow(svg, x1, y1, x2, y2, both = false, dashed = false) {
+  const ref = `url(#${svg.dataset.marker})`;
+  const a = { x1, y1, x2, y2, class: 'ar' + (dashed ? ' ret' : ''), 'marker-end': ref };
+  if (both) a['marker-start'] = ref;
+  el(svg, 'line', a);
+}
+
+// 图 1
+(function overview() {
+  const svg = document.getElementById('overview');
+  defs(svg);
+  const c = [16, 140, 264, 388], bw = 116;
+
+  container(svg, 0, 0, 520, 196, '主窗口 WebView');
+  [['shell', '布局 · 面板 · 设置页'], ['commands', '命令 · 快捷键 · 面板'], ['ui-kit', '组件 · 声明式视图'], ['i18n', '界面文案']]
+    .forEach(([t, s], i) => box(svg, c[i], 30, bw, 50, t, s));
+  box(svg, c[0], 90, bw, 50, '内置编辑器', '编辑器插件 · 主线程', 'plug', false);
+  box(svg, c[1], 90, bw, 50, 'editor-host', '契约 · 自动保存调度');
+  box(svg, c[2], 90, bw, 50, '浅色 / 深色', '主题插件 · CSS 变量', 'plug', false);
+  box(svg, c[3], 90, bw, 50, 'plugin-host', 'Worker · RPC · 看门狗');
+  wide(svg, 16, 150, 488, 36, 'bridge', '封装 Wails 绑定与事件，测试时换成内存实现');
+
+  container(svg, 536, 0, 176, 196, 'Web Worker（每插件一个）');
+  ['便捷发布', 'WordPress', '复制为富文本', '图片', '字数统计']
+    .forEach((t, i) => box(svg, 548, 30 + i * 32, 152, 26, t, '', 'plug', false));
+  arrow(svg, 504, 115, 548, 115, true);
+  el(svg, 'text', { x: 509, y: 108, class: 'lbl' }, 'RPC');
+
+  arrow(svg, 260, 196, 260, 236, true);
+  el(svg, 'text', { x: 268, y: 220, class: 'lbl' }, 'Wails 绑定调用（请求 / 响应）· 事件（推送）');
+
+  container(svg, 0, 236, 520, 230, 'Go 核心');
+  wide(svg, 16, 264, 488, 38, 'app', '装配服务 · 窗口 · 生命周期 · 事件转发');
+  [['workspace', '目录树 · 监听 · 回收站'], ['document', '唯一写入者 · 原子写'], ['history', '追加发布记录'], ['netproxy', '代插件发 HTTP']]
+    .forEach(([t, s], i) => box(svg, c[i], 312, bw, 46, t, s));
+  [['settings', '设置 · 变更事件'], ['appstate', '布局 · 上次位置'], ['plugin', '清单 · 安装 · 资源'], ['platform', '钥匙串 · 系统能力']]
+    .forEach(([t, s], i) => box(svg, c[i], 368, bw, 46, t, s));
+  wide(svg, 16, 424, 488, 30, 'store', 'SQLite 连接 · 迁移');
+
+  box(svg, 536, 264, 176, 38, '外置插件窗口', '', 'box', false);
+  arrow(svg, 504, 283, 536, 283, true);
+  el(svg, 'text', { x: 508, y: 276, class: 'lbl' }, '视图');
+  box(svg, 536, 312, 176, 46, '平台 API', 'WordPress 等', 'res', false);
+  arrow(svg, 504, 335, 536, 335);
+
+  const rx = [0, 132, 264, 396], rw = 124;
+  [['文章库', '.md 文件'], ['SQLite', '用户配置目录'], ['系统钥匙串', '插件凭据'], ['系统能力', '回收站 · 剪贴板 · 浏览器']]
+    .forEach(([t, s], i) => box(svg, rx[i], 506, rw, 44, t, s, 'res', false));
+  [[['workspace', 'document'], 0], [['store'], 1], [['platform'], 2], [['platform'], 3]].forEach(([lines, i]) => {
+    const x = rx[i] + rw / 2;
+    arrow(svg, x, 466, x, 506);
+    lines.forEach((t, j) => el(svg, 'text', { x: x + 6, y: 484 + j * 14 - (lines.length - 1) * 4, class: 'lbl m' }, t));
+  });
+  svg.setAttribute('viewBox', `0 0 ${W} 552`);
+})();
+
+// 图 2 起：关键流程（时序）
+const flows = [
+  {
+    title: '图 2 启动与插件加载',
+    note: 'Worker 的 ctx 调用都经 plugin-host 与 bridge 转到 Go，后续各图省略这两层。',
+    parts: ['app', 'plugin', 'appstate', 'shell', 'plugin-host', '插件 Worker'],
+    msgs: [
+      ['app', 'plugin', '扫描内置与已安装插件、读取启用状态'],
+      ['shell', 'appstate', '读取上次的文章库、文章、光标与布局'],
+      ['plugin-host', 'plugin', '列出已启用插件的清单'],
+      ['plugin-host', 'plugin-host', '注册贡献点：命令、图标、设置项'],
+      ['plugin-host', '插件 Worker', '创建 Worker，加载 /plugins/<id>/，activate(ctx)'],
+      ['plugin-host', '插件 Worker', '每秒心跳，约 5 秒无回应即终止并通知（D7）'],
+    ],
+  },
+  {
+    title: '图 3 自动保存',
+    parts: ['编辑器插件', 'editor-host', 'shell', 'document', '文章库'],
+    msgs: [
+      ['编辑器插件', 'editor-host', '内容变脏'],
+      ['editor-host', 'editor-host', '按 SV-1 的节奏决定何时保存'],
+      ['editor-host', 'document', 'Save(path, 修改操作, baseHash)'],
+      ['document', 'document', '对 path 加锁，校验 baseHash，合成文件'],
+      ['document', '文章库', '写临时文件 → fsync → rename'],
+      ['document', 'editor-host', '新哈希，或失败原因', true],
+      ['editor-host', 'shell', '底栏显示保存状态（SV-2）'],
+    ],
+  },
+  {
+    title: '图 4 外部修改与冲突',
+    parts: ['文章库', 'workspace', 'document', 'editor-host', 'shell'],
+    msgs: [
+      ['文章库', 'workspace', '文件变化（fsnotify）'],
+      ['workspace', 'shell', '更新文章列表与标题索引'],
+      ['workspace', 'document', '变化的路径'],
+      ['document', 'document', '哈希等于自己最后写入的则忽略'],
+      ['document', 'editor-host', 'document:external-change', true],
+      ['editor-host', 'editor-host', '无未保存改动：重新加载；有：暂停该文章的保存'],
+      ['editor-host', 'shell', '有未保存改动时弹出冲突提示（D6）'],
+    ],
+  },
+  {
+    title: '图 5 一键发布与发布记录',
+    note: '用户在确认框（D3）确认后开始；每张卡片的发布互不影响。',
+    parts: ['便捷发布', 'plugin-host', 'WordPress', 'netproxy', 'history', 'document', 'editor-host'],
+    msgs: [
+      ['便捷发布', 'plugin-host', 'ctx.publish.run(目标, 账号, path)'],
+      ['plugin-host', 'WordPress', 'publish(文章内容, 账号, 选项)'],
+      ['WordPress', 'netproxy', 'ctx.net.fetch：上传图片、创建或更新文章'],
+      ['WordPress', 'history', 'ctx.publishHistory.add(path, 记录)'],
+      ['history', 'document', '对 path 加锁，追加到 front matter 并写入'],
+      ['document', 'editor-host', '该文章已打开时推送 document:meta-changed', true],
+      ['WordPress', '便捷发布', '结果（成功链接或失败原因），更新卡片状态', true],
+    ],
+  },
+  {
+    title: '图 6 外置插件窗口',
+    parts: ['便捷发布', 'plugin-host', 'app', '外置窗口'],
+    msgs: [
+      ['便捷发布', 'plugin-host', 'ctx.ui.openWindow(视图)'],
+      ['plugin-host', 'app', '打开窗口'],
+      ['app', '外置窗口', '创建窗口，加载前端并指定插件视图'],
+      ['便捷发布', 'plugin-host', '提交新的视图树'],
+      ['plugin-host', '外置窗口', 'plugin:view-updated（经 app 转发）', true],
+      ['外置窗口', '便捷发布', '用户操作 {节点 id, 动作, 值}（经 app、plugin-host）', true],
+    ],
+  },
+  {
+    title: '图 7 退出',
+    parts: ['app', 'editor-host', 'document', '外置窗口'],
+    msgs: [
+      ['app', 'app', '拦截主窗口关闭 / Mod+Q'],
+      ['app', 'editor-host', 'app:flush', true],
+      ['editor-host', 'document', 'Save：所有未保存的文章'],
+      ['document', 'editor-host', '完成', true],
+      ['editor-host', 'app', '可以退出'],
+      ['app', 'app', '超过数秒未完成也直接退出（原子写入保证文件完整）'],
+      ['app', '外置窗口', '关闭全部外置窗口'],
+    ],
+  },
+];
+
+function place(svg, node, x, y, anchorLeft = true) {
+  node.setAttribute('x', x);
+  node.setAttribute('y', y);
+  const w = node.getComputedTextLength();
+  if (anchorLeft && x + w > W - 2) node.setAttribute('x', W - 2 - w);
+  return w;
+}
+
+function sequence(flow) {
+  const sec = document.getElementById('flows');
+  const wrap = document.createElement('div');
+  wrap.className = 'fig';
+  wrap.innerHTML = `<h3>${flow.title}</h3>` + (flow.note ? `<p>${flow.note}</p>` : '');
+  const svg = document.createElementNS(NS, 'svg');
+  wrap.appendChild(svg);
+  sec.appendChild(wrap);
+  defs(svg);
+
+  const n = flow.parts.length, m = 54;
+  const step = (W - 2 * m) / (n - 1);
+  const X = Object.fromEntries(flow.parts.map((p, i) => [p, m + i * step]));
+  const hw = Math.min(104, step - 8);
+  const top = 34, rowH = 32;
+  const bottom = top + 18 + flow.msgs.length * rowH + 4;
+
+  flow.parts.forEach(p => {
+    el(svg, 'line', { x1: X[p], y1: top, x2: X[p], y2: bottom, class: 'life' });
+    const mono = /^[a-z-]+$/.test(p);
+    box(svg, X[p] - hw / 2, 2, hw, top - 2, p, '', 'box', mono);
+  });
+
+  flow.msgs.forEach(([from, to, label, ret], i) => {
+    const y = top + 30 + i * rowH;
+    const num = el(svg, 'text', { class: 'num' }, String(i + 1));
+    if (from === to) {
+      const x = X[from];
+      el(svg, 'path', { d: `M${x} ${y - 10}h18v12h-16`, class: 'ar', 'marker-end': `url(#${svg.dataset.marker})` });
+      const t = el(svg, 'text', { class: 'msg' }, label);
+      const tw = t.getComputedTextLength();
+      if (x + 26 + tw + 14 > W) {
+        place(svg, t, x - 8 - tw, y - 1, false);
+        place(svg, num, x - 8 - tw - 12, y - 1, false);
+      } else {
+        place(svg, num, x + 26, y - 1);
+        place(svg, t, x + 38, y - 1);
+      }
+      return;
+    }
+    const x1 = X[from], x2 = X[to];
+    arrow(svg, x1, y, x2 + (x2 > x1 ? -1 : 1), y, false, !!ret);
+    const t = el(svg, 'text', { class: 'msg' }, label);
+    const tw = t.getComputedTextLength();
+    let sx = Math.min(x1, x2) + 20;
+    if (sx + tw > W - 2) sx = W - 2 - tw;
+    if (sx - 14 < 0) sx = 14;
+    place(svg, t, sx, y - 6, false);
+    place(svg, num, sx - 12, y - 6, false);
+  });
+
+  svg.setAttribute('viewBox', `0 0 ${W} ${bottom + 4}`);
+}
+
+flows.forEach(sequence);
+</script>
+</body>
+</html>
