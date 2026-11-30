@@ -26,6 +26,11 @@ type Platform interface {
     PickFiles(opts PickFilesOptions) ([]PickedFile, error)   // 取消返回空；直接返回内容，选中的文件可在文章库外
 }
 
+type SecretValue struct {
+    Value string `json:"value"`
+    Found bool   `json:"found"`
+}
+
 type Clipboard struct {
     Text string `json:"text"`
     HTML string `json:"html,omitempty"`
@@ -43,7 +48,15 @@ type PickFilesOptions struct {
 }
 ```
 
-绑定给前端的服务只暴露 `OS`、`Secret*`、`WriteClipboard`、`OpenExternal`、`PickFolder`、`PickFiles`；`Trash` 与 `Reveal` 只经 `workspace` 调用，以保证路径在文章库内。
+绑定适配器 `platform.Binding` 只暴露 `OS`、`WriteClipboard`、`OpenExternal`、`PickFolder`、`PickFiles` 以及：
+
+```go
+func (b *Binding) SecretGet(pluginID, key string) (SecretValue, error) // 单返回值，避免多返回值序列化歧义
+func (b *Binding) SecretSet(pluginID, key, value string) error
+func (b *Binding) SecretDelete(pluginID, key string) error
+```
+
+`Trash` 与 `Reveal` 只在 `platform.Platform` 接口上、经 `workspace` 调用，以保证路径在文章库内（`docs/specs/core/app.md` §绑定）。
 
 ## 行为
 

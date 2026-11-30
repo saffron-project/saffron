@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | `library` | `{ path: string }`（绝对路径） | `shell`，打开文章库成功后 |
 | `lastArticle` | `{ library: string; path: string; cursor: unknown }`；`cursor` 由编辑器插件给出，宿主不解析 | `editor-host`（`docs/specs/frontend/editor-host.md` §光标） |
-| `layout` | `{ articleList: { open: boolean; width: number }; pluginArea: { width: number }; panels: { id: string; open: boolean; height: number }[]; sidebarOrder: string[] }` | `shell`（`docs/specs/frontend/shell.md` §布局状态） |
+| `layout` | 结构见 `docs/specs/frontend/shell.md` §布局状态 | `shell` |
 
 专注模式不保存，重启后总是常规布局。
 
