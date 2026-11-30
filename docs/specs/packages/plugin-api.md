@@ -6,7 +6,12 @@
 
 插件与核心之间的契约：清单格式、Worker 插件的 `ctx` API、声明式视图节点、编辑器插件契约、主题插件契约、发布目标契约。包内提供这些类型与 Worker 端运行时（RPC、心跳应答、错误上报），插件打包时把运行时一并打入。
 
-本 Spec 是这些契约的唯一定义；`docs/develop.md` §文档 中的插件开发文档写成后，以文档站点为对外说明，本 Spec 仍是实现依据，两者不一致时以本 Spec 为准并修正文档。
+本 Spec 是这些契约的唯一定义。`site/` 的插件开发文档只是使用指南，两者不一致时以本 Spec 为准并修正文档。
+
+## 打包约束
+
+- `main` 必须是**单文件 bundle**：不得出现裸包名（如 `@saffron/plugin-api`）或相对路径的 `import`；运行时依赖全部打入。资源（图片、wasm 等）以 `/plugins/<id>/<路径>` 的绝对地址加载。
+- 插件的界面文案使用中文（NF-6）。
 
 ## 清单
 
@@ -24,17 +29,19 @@ interface Manifest {
 }
 
 interface Contributes {
-  commands?: { id: string; title: string; keybinding?: string }[];  // id 以插件 id 的最后一段开头，如 "wordpress.addAccount"
+  commands?: { id: string; title: string; keybinding?: string }[];  // id 必须以完整插件 id 开头，如 "saffron.wordpress.addAccount"
   settings?: SettingDecl[];
-  settingsPage?: { view: string; keywords?: string[] };             // 插件自己的设置页视图（E3）
+  settingsPage?: { view: string; keywords?: string[] };             // 插件自己的设置页视图（E3）；view 为视图 id
   panels?: { id: string; title: string; icon: string; window?: boolean }[]; // 每个面板在侧边栏有一个图标；window 为 true 时可移到外置窗口
   statusItems?: { id: string; align: 'left' | 'right' }[];
   publishTargets?: PublishTargetDecl[];
-  editor?: { id: string; name: string };                            // type 为 editor 时必填
+  editor?: { name: string };                                        // type 为 editor 时必填；一个插件一个编辑器
   themes?: { id: string; name: string; kind: 'light' | 'dark'; css: string }[]; // type 为 theme 时必填
 }
 ```
 
+- 命令以外的局部 id（面板、状态项、视图、主题）：正则 `^[a-z0-9-]+$`，不得含 `.` `/`，因此 `<插件 id>/<面板 id>` 与 `<插件 id>.<命令名>` 都能无歧义拆分。
+- 注册了未在清单中声明的命令、面板或发布目标：拒绝注册并归入该插件的错误（PL-4）；声明了却没有注册实现的命令，执行时报错并归到该插件。
 - `keybinding` 语法与核心快捷键相同（`docs/specs/frontend/commands.md` §快捷键）；与已有快捷键冲突时插件的绑定不生效，命令面板中不显示该快捷键。
 - `icon`：`reicon:<名称>` 使用核心内置的 Reicon 图标（`docs/design.md` §图标），或相对插件目录的 SVG 文件路径。
 
@@ -54,13 +61,15 @@ type SettingDecl =
 
 ```ts
 interface PublishTargetDecl {
-  id: string;              // 全局唯一，写入发布记录的 platform 字段；如 "wordpress"
+  id: string;              // 写入发布记录的 platform 字段；如 "wordpress"
   name: string;            // 卡片与 D4 中显示的平台名
   mode: 'api' | 'copy';    // PB-1；copy 不参与一键发布全部（PB-3）
   needsAccount: boolean;   // false 时 D4 跳过选账号（PB-2）
   options?: { key: string; choices: { value: string; label: string }[]; default: string }[]; // 卡片上的发布选项，如 WP-4 的草稿 / 公开
 }
 ```
+
+目标 id 在各插件间必须唯一；不同插件声明相同 id 时，先启用者保留，后启用者的该目标注册失败并归入该插件的错误（不影响插件的其他能力）。
 
 ## Worker 插件
 
@@ -75,11 +84,11 @@ export default definePlugin({
 });
 ```
 
-`activate` 中注册清单声明的命令、发布目标与视图的实现；声明了却没有注册实现的命令执行时报错并归到该插件（PL-4）。
+`activate` 中注册清单声明的命令、发布目标与视图的实现。
 
 ### ctx
 
-所有返回 `Promise` 的方法经 RPC 调用核心；`Disposable.dispose()` 撤销注册。插件停用时核心撤销全部注册，插件无需自行清理。
+所有返回 `Promise` 的方法经 RPC 调用核心；`Disposable.dispose()` 撤销注册。插件停用时核心撤销全部注册，插件无需自行清理。函数参数（回调与实现对象）由运行时转换为回调引用，跨 Worker 调用的协议见 `docs/specs/frontend/plugin-host.md` §RPC 协议。
 
 ```ts
 interface Disposable { dispose(): void }
@@ -88,13 +97,11 @@ interface PluginContext {
   readonly pluginId: string;
 
   commands: {
-    register(id: string, run: (...args: unknown[]) => unknown): Disposable;
-    execute(id: string, ...args: unknown[]): Promise<unknown>;
+    register(id: string, def: { run(): unknown | Promise<unknown>; enabled?(): boolean }): Disposable;
   };
 
   settings: {
     get<T>(key: string): T;                                   // 同步，读取激活时下发并随变更更新的快照，已补默认值
-    set(key: string, value: unknown): Promise<void>;
     onDidChange(cb: (key: string, value: unknown) => void): Disposable;
   };
 
@@ -116,7 +123,6 @@ interface PluginContext {
     getCurrentContent(): Promise<Article | null>;            // 含未保存的改动
     onDidChangeContent(cb: (a: Article) => void): Disposable; // 当前文章内容变化，合并 300 ms 内的变化
     onDidChangeMeta(cb: (path: string) => void): Disposable;  // 任意文章的 front matter 被核心更新（如追加发布记录）
-    readArticle(path: string): Promise<Article>;              // 磁盘上的内容
     readFile(path: string): Promise<Uint8Array>;              // 文章库内的文件
     resolve(articlePath: string, ref: string): string | null; // 文章中的相对引用 → 文章库路径；URL 或越界返回 null
     writeAsset(articlePath: string, fileName: string, data: Uint8Array): Promise<string>; // 返回相对文章的引用
@@ -152,14 +158,13 @@ interface PluginContext {
   ui: {
     setView(viewId: string, tree: ViewNode): void;            // viewId 为面板 id、settingsPage.view 或对话框内的视图
     onAction(viewId: string, cb: (a: ViewAction) => void): Disposable;
-    showPanel(panelId: string): Promise<void>;
     openWindow(panelId: string): Promise<void>;               // 把面板移到外置窗口（UI-6）
     closeWindow(panelId: string): Promise<void>;              // 关闭外置窗口并回到插件区
     onDidCloseWindow(cb: (panelId: string) => void): Disposable;
-    setStatus(itemId: string, item: { text: string; command?: string } | null): void;
+    setStatus(itemId: string, item: { text: string; command?: string } | null): void; // null 清除；command 为已注册的命令 id，点击时执行
     showDialog(d: DialogSpec): Promise<DialogResult>;
-    updateDialog(view: ViewNode): void;                       // 只在 showDialog 未完成时有效
-    closeDialog(result: DialogResult): void;
+    updateDialog(view: ViewNode): void;                       // 更新本插件当前对话框的视图
+    closeDialog(result: DialogResult): void;                  // 关闭本插件当前对话框
     notify(n: { level: 'info' | 'error'; title: string; detail?: string }): void;
     openSettings(pluginId?: string): Promise<void>;           // 打开设置页并定位到该插件（默认本插件）
   };
@@ -185,10 +190,32 @@ interface FetchInit {
   responseType?: 'text' | 'json' | 'bytes';
 }
 interface FetchResponse { status: number; headers: Record<string, string>; body: string | unknown | Uint8Array }
+```
 
+### 相对引用的解析
+
+`ctx.workspace.resolve(articlePath, ref)` 是纯字符串处理，在 Worker 运行时本地完成，不经 RPC：
+
+1. `ref` 为 `http:` / `https:` / `data:` / `#` 开头：返回 `null`（不是库内文件）。
+2. 百分号解码一次；含 `\` 或解码后含控制字符：返回 `null`。
+3. 以 `articlePath` 所在目录为基准按 `/` 拼接，逐段归一化：去掉 `.` 段，`..` 段向上一层。
+4. 结果越出文章库根（`..` 超出顶层）时返回 `null`；否则返回文章库内的相对路径。
+
+`editor-host` 的图片解析复用同一规则（`docs/specs/frontend/editor-host.md` §图片解析）。
+
+- 同一插件同一时间最多一个对话框；上一个未关闭时 `showDialog` 排队等待。因此 `updateDialog` / `closeDialog` 不需要对话框 id，总是作用于本插件当前打开的对话框。
+- `net.fetch` 的错误：无法完成请求时 Promise 以 `SaffronError` 拒绝（`code` 为 `network` / `timeout` / `invalid`）；HTTP 错误状态码不拒绝，由插件判断。
+- 长耗时任务（解析、哈希、图片处理）必须分片让出事件循环；阻塞超过 5 秒会被看门狗判定为卡死（`docs/specs/frontend/plugin-host.md` §故障隔离）。
+
+### 拖放
+
+```ts
 type DropHandler = (files: { name: string; type: string; data: Uint8Array }[], article: ArticleRef)
   => Promise<string | undefined>;  // 返回要插入的 Markdown；undefined 表示不处理，交给下一个处理者
 ```
+
+- `mimeTypes` 支持精确类型（`image/png`）与通配（`image/*`）；`type` 为空的文件按 `application/octet-stream` 匹配。
+- 宿主在读取文件内容前预检：MIME 不匹配任何已注册处理者的文件不读取；单个文件超过 20 MB 跳过并以通知告知（NF-7），其余文件照常处理。
 
 ### 发布目标实现
 
@@ -202,8 +229,8 @@ interface PublishTargetImpl {
 }
 
 interface PublishRequest {
-  article: Article;                               // 发布开始时的内容，已先保存
-  account: Account | null;
+  article: Article;                               // 发布开始时的磁盘内容（发布前已保存，见下）
+  account: Account | null;                        // 由宿主按 accountId 经 listAccounts 解析；找不到时不会调用 publish
   options: Record<string, string>;                // 按 PublishTargetDecl.options 的 key
 }
 
@@ -215,6 +242,9 @@ interface TargetInfo extends PublishTargetDecl { pluginId: string }
 interface RunRequest { path: string; accountId: string | null; options: Record<string, string> }
 ```
 
+`ctx.publish.run` 的完整流程（保存、账号解析、错误）见 `docs/specs/frontend/plugin-host.md` §发布：
+
+- 保存失败或文章处于冲突时发布中止，错误原样返回给调用方。
 - `publish` 抛出的错误视为发布失败，`error.message` 作为卡片上的失败原因（PB-3）。
 - `progress` 的文字显示在卡片状态行（如「图片 2/5」，`docs/design.md` §C2）。
 
@@ -254,17 +284,19 @@ interface DialogSpec {
   buttons: { id: string; label: string; variant?: 'primary' | 'neutral' }[];
   defaultButton?: string;    // 默认焦点，如 D3 为「取消」
   dismissible?: boolean;     // false 时只能用按钮关闭（D3）
-  busyButton?: string;       // 点击后显示为忙碌并保持对话框打开，等待插件 updateDialog / closeDialog
+  busyButton?: string;       // 点击后显示为忙碌并保持对话框打开
+  onBusyClick?: (values: Record<string, unknown>) => void;             // busyButton 点击时调用，values 为表单当前值
 }
 interface DialogResult { button: string | null; values: Record<string, unknown> } // Esc / 点背景关闭时 button 为 null
 ```
 
-- 同一 `viewId` 再次 `setView` 时整体替换；核心按 `id` / `key` 保留焦点与输入中的内容。
-- 需要异步校验的对话框（如 D5 的「校验并保存」）设置 `busyButton`；插件通过 `ctx.ui.updateDialog` 显示错误、`ctx.ui.closeDialog` 关闭。
+- 点击普通按钮：对话框关闭，`showDialog` 以 `DialogResult` 解决。点击 `busyButton`：对话框保持打开并显示忙碌，`showDialog` 不解决，调用 `onBusyClick`；插件随后用 `updateDialog` 显示进度或错误（如 D5「校验并保存」），用 `closeDialog` 关闭——`closeDialog` 的 `result` 即 `showDialog` 的最终解决值。
+- 同一 `viewId` 再次 `setView` 时整体替换；核心按 `id` / `key` 保留焦点、输入内容与滚动位置（渲染端的实现见 `docs/specs/frontend/ui-kit.md` §视图渲染）。
+- 触发对话框的视图操作来自外置窗口时，对话框显示在该外置窗口（`docs/specs/frontend/plugin-host.md` §视图）。
 
 ## 编辑器插件
 
-入口为主线程 ES 模块，导出 `createEditor`：
+入口为主线程 ES 模块（同样遵守 §打包约束），导出 `createEditor`：
 
 ```ts
 export function createEditor(host: EditorHost): EditorInstance;
@@ -274,7 +306,7 @@ interface EditorHost {
   markDirty(): void;                                    // 内容或元数据变化
   setMeta(key: string, value: unknown): void;           // 修改 front matter 顶层字段，如 title（ED-4）
   titleCommitted(title: string): void;                  // 用户结束编辑标题（Enter 或失焦）
-  resolveImage(ref: string): string;                    // 文章中的图片引用 → 可加载的地址（ED-6）
+  resolveImage(ref: string): string;                    // 文章中的图片引用 → 可加载的地址（ED-6），宿主行为见 editor-host Spec
   drop(files: File[]): Promise<string | undefined>;     // 粘贴 / 拖入的文件交给插件处理，返回要插入的 Markdown
 }
 
@@ -293,12 +325,12 @@ interface EditorInstance {
 
 ## 主题插件
 
-- 每个主题一个 CSS 文件，只在 `:root` 上声明变量；变量清单见 `docs/specs/frontend/ui-kit.md` §主题变量，缺失的变量回退到浅色主题的值。
+- 每个主题一个 CSS 文件，只在 `:root` 上声明变量；变量清单见 `docs/specs/frontend/ui-kit.md` §主题变量，未声明的变量使用 `ui-kit` 内置的浅色 fallback 值。
 - 字体以 `@font-face` 声明，`src` 使用相对 CSS 文件的路径或 `/plugins/_shared/`（只限内置插件）。
 - 同一时间只加载一个主题的 CSS。
 
 ## 测试
 
-- 清单校验：合法清单通过；缺字段、`apiVersion` 不符、id 不合法、`publishTargets` 重复 id 被拒绝。
-- Worker 运行时：请求 / 响应配对、插件抛错的序列化、心跳应答、`Uint8Array` 以可转移对象传递。
+- 清单校验：合法清单通过；缺字段、`apiVersion` 不符、id 不合法、命令 id 不带完整插件 id 前缀、局部 id 含 `.` / `/`、`publishTargets` 重复 id 被拒绝。
+- Worker 运行时：请求 / 响应配对、回调引用的双向调用与释放、插件抛错的序列化、心跳应答；`Uint8Array` 的底层 `ArrayBuffer` 以可转移对象传递，按 `byteOffset` / `byteLength` 重建视图。
 - `testdata/plugins/` 中每项能力一个测试插件（PL-2），清单见 `docs/specs/frontend/plugin-host.md` §测试插件。
