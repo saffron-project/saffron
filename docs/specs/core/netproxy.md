@@ -1,6 +1,6 @@
 # netproxy Spec
 
-模块：`internal/netproxy` · 需求：PB-1、WP-1 ~ WP-5、NF-4
+模块：`internal/netproxy` · 需求：PB-1、WP-1 ~ WP-5、NF-4、NF-7
 
 ## 职责
 
@@ -14,7 +14,7 @@ type Part struct {
     FileName    string `json:"fileName,omitempty"`
     ContentType string `json:"contentType,omitempty"`
     Text        string `json:"text,omitempty"`
-    Base64      string `json:"base64,omitempty"`
+    Base64      string `json:"base64,omitempty"` // 与 Text 只填一个
 }
 
 type Request struct {
@@ -35,18 +35,22 @@ type Response struct {
     Body    string            `json:"body"`    // 按 ResponseType 返回文本或 base64
 }
 
-func (s *Service) Fetch(req Request) (Response, error)
+func (b *Binding) Fetch(req Request) (Response, error)
 ```
+
+绑定层只传文本与 base64；插件 API 的 `json` / `bytes` / `Uint8Array` 与这里的字段如何换算，由 `plugin-host` 在调用前转换（`docs/specs/frontend/plugin-host.md` §网络转换）。
 
 ## 行为
 
 - 只允许 `http` 与 `https`；其他协议返回 `invalid`。
 - 跟随重定向最多 10 次；不保存 Cookie；使用系统代理设置（`http.ProxyFromEnvironment`）。
-- 请求体与响应体各不超过 50 MB，超过返回 `invalid`。
+- 请求体与响应体各不超过 50 MB，超过返回 `invalid`，提示含上限（NF-7）。大二进制经 base64 传输会在 Worker、主线程与 Go 之间复制多份，MVP 接受这一内存开销，不引入分块协议。
 - HTTP 状态码不论是否为 2xx 都正常返回，由插件判断；只有无法完成请求时返回错误：连接失败、DNS、TLS 为 `network`，超时为 `timeout`。
+- 错误脱敏：包装 `url.Error` 等错误时去掉 URL 的 userinfo 与 query，只保留 scheme、host 与路径，避免凭据进入 `Detail` 与日志。
 - 日志只记录插件 id、方法、主机名、状态码与耗时，不记录请求头与请求体（其中可能有凭据）。
 
 ## 测试
 
 - 用 `httptest` 覆盖：文本与 base64 响应、multipart 上传、重定向、超时、超过大小上限、非 http 协议。
+- 带 userinfo 与 query 的 URL 出错时，`Detail` 与日志不含这些部分。
 - 日志中不出现 `Authorization` 头的值。

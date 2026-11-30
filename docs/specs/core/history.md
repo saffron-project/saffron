@@ -52,6 +52,7 @@ func (s *Service) Add(path string, r Record) error
 
 ## 行为
 
+- 两个方法的 `path` 与 `document` 使用同一套校验（`docs/specs/core/document.md` §路径）；`history` 不单独解析路径。
 - `List` 通过 `document.Read` 读取磁盘内容；`saffron.publish` 不存在时返回空列表；其中格式不对的条目跳过并记日志，不报错。
 - `Add` 校验必填字段与格式，`at` 为空时取当前时间；不合法返回 `invalid`。
 - `Add` 追加到 `saffron.publish` 末尾，`saffron` 或 `publish` 不存在时创建；`saffron` 存在但不是映射、或 `publish` 不是列表时返回 `invalid`，不覆盖用户内容。
