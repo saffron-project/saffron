@@ -17,13 +17,16 @@ type Error struct {
     Detail  string `json:"detail,omitempty"` // 原始错误，如系统调用返回的信息
 }
 
-func (e *Error) Error() string
 func New(code Code, msg string) *Error
 func Wrap(code Code, msg string, err error) *Error // Detail 取 err.Error()
-func CodeOf(err error) Code                         // 非 *Error 返回 Internal
+func CodeOf(err error) Code                         // 非 *Error 返回 internal
 ```
 
-绑定方法返回的 `error` 一律为 `*Error`；Wails 把它序列化为 JSON 字符串交给前端，由 `bridge` 解析（`docs/specs/frontend/bridge.md`）。
+`(*Error).Error()` 返回结构体的 JSON 序列化（`{"code":...,"message":...}`），保证无论前端从哪个字段取错误都能拿到完整结构。
+
+## 传递到前端的形式
+
+Wails v3 中绑定方法返回错误时，前端得到一个 rejected `RuntimeError`：`message` 为 Go 侧 `err.Error()` 的字符串，序列化后的 Go 错误对象在 `error.cause` 中。前端不直接解析错误，一律经 `bridge` 转换（`docs/specs/frontend/bridge.md` §错误）。
 
 ## 错误码
 
@@ -41,10 +44,10 @@ func CodeOf(err error) Code                         // 非 *Error 返回 Interna
 | `locked` | 操作被规则禁止（如停用唯一的编辑器插件、卸载内置插件） |
 | `internal` | 其他未预期的错误 |
 
-新增错误码时同步更新 `docs/specs/frontend/i18n.md` 中的错误提示。
+错误码的唯一权威清单在本表；每个码对应的中文提示见 `docs/specs/frontend/i18n.md` §错误提示。新增错误码时先更新本表，再在 i18n 中补文案。
 
 ## 测试
 
 - `Wrap` 保留原始错误信息；`errors.As` 可取出 `*Error`。
+- `Error()` 的输出可解析回相同结构。
 - `CodeOf` 对普通 `error` 返回 `internal`。
-- JSON 序列化字段名与上表一致。

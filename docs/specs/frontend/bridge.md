@@ -24,9 +24,11 @@ interface Backend {
               reset(scope: string, key: string): Promise<void> };
   appstate: { get<T>(key: string): Promise<T | null>; set(key: string, value: unknown): Promise<void> };
   plugin: { list(): Promise<PluginInfo[]>; setEnabled(id: string, enabled: boolean): Promise<void>;
-            installFromDir(absDir: string): Promise<PluginInfo>; uninstall(id: string): Promise<void> };
+            installFromDir(absDir: string): Promise<PluginInfo>; uninstall(id: string): Promise<void>;
+            storageGet<T>(pluginId: string, key: string): Promise<T | null>; storageAll(pluginId: string): Promise<Record<string, unknown>>;
+            storageSet(pluginId: string, key: string, value: unknown): Promise<void>; storageDelete(pluginId: string, key: string): Promise<void> };
   netproxy: { fetch(req: FetchRequest): Promise<FetchResponse> };
-  platform: { os(): Promise<'darwin' | 'windows' | 'linux'>; secretGet(pluginId: string, key: string): Promise<string | null>;
+  platform: { os(): Promise<'darwin' | 'windows' | 'linux'>; secretGet(pluginId: string, key: string): Promise<string | null>; // 由 Go 的 SecretValue{value,found} 转换，found 为 false 时返回 null
               secretSet(pluginId: string, key: string, value: string): Promise<void>; secretDelete(pluginId: string, key: string): Promise<void>;
               writeClipboard(c: { text: string; html?: string }): Promise<void>; openExternal(url: string): Promise<void>;
               pickFolder(title: string): Promise<string>; pickFiles(o: PickFilesOptions): Promise<{ name: string; data: Uint8Array }[]> };
@@ -50,7 +52,9 @@ export const backend: Backend;   // 运行时选用的实现
 
 ## 行为
 
-- 错误：Go 返回的错误字符串解析为 `{code, message, detail}`，包装成 `SaffronError`；无法解析的视为 `internal`。前端只按 `code` 判断，提示文字取自 `i18n`（`docs/specs/frontend/i18n.md` §错误提示）。
+### 错误
+
+- 错误（`docs/specs/core/apperr.md` §传递到前端的形式）：rejected `RuntimeError` 的 `cause` 为序列化后的 Go 错误对象时，取其中的 `{code, message, detail}`；否则尝试把 `message` 按 JSON 解析（`apperr.Error()` 本身是 JSON）；都失败时视为 `internal`，`detail` 为原始 `message`。包装成 `SaffronError` 后，前端只按 `code` 判断，提示文字取自 `i18n`（`docs/specs/frontend/i18n.md` §错误提示）。
 - 选用实现：`import.meta.env.VITE_BACKEND === 'memory'` 时使用内存实现，否则使用 Wails 实现。
 - 内存实现：
   - 用内存文件树模拟文章库，行为（路径校验、重名、冲突、front matter 合成）与 Go Spec 一致；front matter 合成只需覆盖测试语料用到的情况。
