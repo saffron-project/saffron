@@ -20,6 +20,7 @@
 | 测试 | Go `testing`、Vitest、Playwright |
 | 代码检查与格式化 | `gofmt`、`go vet`、golangci-lint；TS / CSS 用 Biome，Svelte 类型检查用 `svelte-check` |
 | 任务入口 | Taskfile（`task`） |
+| 文档站点 | Hugo（extended）+ Hextra v0.13.0，以 Hugo Module 引入；见 §文档 |
 | 字体 | Geist Serif、Geist、Geist Mono（npm `geist`）、Noto Serif SC；用途与打包见 `docs/design.md` §字体 |
 | 图标 | Reicon（Outline）；规格见 `docs/design.md` §图标 |
 
@@ -40,6 +41,19 @@
 - `task check` 依次运行代码检查、类型检查、Go 与前端单元测试，是 §步骤 第 3 步「验证」的必过项；各层的具体命令随脚手架任务写入 `AGENTS.md` §构建与验证。
 - Git hooks 只做快速检查（§Git hooks），不运行测试。
 - CI 在三个平台上各构建一次并运行 `task check`。
+
+## 文档
+
+| 位置 | 内容 | 读者 | 形式 |
+| --- | --- | --- | --- |
+| `docs/` | 需求、界面设计、架构、模块 Spec、开发流程 | agents 与协作者 | 仓库内的 Markdown，不发布 |
+| `site/` | 使用指南、插件开发指南与插件 API 参考、更新日志 | 用户、插件开发者 | Hugo + Hextra 构建的静态站点，中文 |
+
+- 分工：`docs/` 写「要什么、为什么、怎么实现」，`site/` 写「怎么用」。插件清单字段与 `ctx` API 的用法在 `site/` 的插件开发文档写成后以它为准，`docs/architecture.md` §插件机制 只保留运行方式与设计取舍并引用它（`docs/emphasis.md` §事项列表 第 4 条）。
+- 同步：改变用户可见行为的任务，同时更新使用指南；改变插件 API 的任务，同时更新插件开发文档与 `packages/plugin-api/` 的类型。
+- 站点布局：`site/hugo.yaml`、`site/go.mod`（Hugo Module，独立于应用的 `go.mod`）、`site/content/`（`docs/guide/` 使用指南、`docs/plugins/` 插件开发、`changelog/` 更新日志）。构建产物 `site/public/`、`site/resources/_gen/` 与 `.hugo_build.lock` 不提交，建站任务同步更新 `.gitignore` 与 `AGENTS.md` §文件索引。
+- 验证：`hugo --gc --minify` 构建无错误纳入 `task check`；页面视觉按 `docs/emphasis.md` §事项列表 第 6 条检查。
+- 部署：待定，需要用户决定托管位置；推送与发布只在用户要求时进行（§Git 规则）。
 
 ## 开发流程
 
