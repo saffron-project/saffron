@@ -1,6 +1,6 @@
 # 架构文档
 
-本文描述 Saffron 的架构：模块边界、插件机制、数据与数据流、文件布局。需求只以 `docs/prd.md` 中的编号引用（如 SV-1），界面与交互见 `docs/design.md`，所用框架与依赖见 `docs/develop.md` §技术选型，测试流程见 `docs/develop.md` §测试。
+本文描述 Saffron 的架构：模块边界、插件机制、数据与数据流、文件布局。需求只以 `docs/prd.md` 中的编号引用（如 SV-1），界面与交互见 `docs/design.md`，所用框架与依赖见 `docs/develop.md` §技术选型，测试流程见 `docs/develop.md` §测试。各模块的职责、接口与行为规则以 `docs/specs/index.md` 中的 Spec 为准，本文不复述；这里只记录模块为什么这样划分、以及跨模块的设计取舍。
 
 ## 总体结构
 
@@ -15,34 +15,22 @@
 
 ## Go 核心模块
 
-| 模块 | 职责 | 相关需求 |
-| --- | --- | --- |
-| `app` | 装配各服务、创建主窗口与外置窗口、生命周期（退出前保存）、事件转发 | UI-6、SV-1 |
-| `workspace` | 打开文章库、目录树、新建 / 重命名 / 删除（移到回收站）/ 在文件管理器中显示、递归监听文件变化、快速打开所需的标题索引（内存） | WS-1 ~ WS-5 |
-| `document` | 读取文章并拆分 front matter 与正文；按修改操作合成并原子写入；记录自身写入的哈希以识别外部修改，冲突时拒绝覆盖 | ED-3、ED-4、SV-1、WS-5 |
-| `history` | 读取与追加发布记录，写入经 `document` 完成 | PH-1 ~ PH-3 |
-| `settings` | 核心与各插件设置的读写，修改后推送事件 | UI-7 |
-| `appstate` | 上次的文章库 / 文章 / 光标、布局尺寸与开关状态 | WS-1、UI-1 |
-| `plugin` | 扫描内置与已安装插件、解析清单、启用 / 停用 / 卸载 / 从文件夹安装、通过资源处理器提供插件文件（`/plugins/<id>/…`） | PL-1 ~ PL-3 |
-| `netproxy` | 代插件发出 HTTP 请求，统一超时与错误信息 | PB-1、WP-1 ~ WP-5 |
-| `platform` | 钥匙串、回收站、在文件管理器中显示、HTML 剪贴板、在系统浏览器打开链接、文件选择框；按平台分文件实现 | WS-3、WP-1、CP-1、PH-2 |
-| `store` | 打开 SQLite、执行内嵌迁移 | — |
+`app`、`workspace`、`document`、`history`、`settings`、`appstate`、`plugin`、`netproxy`、`platform`、`store`、`apperr`，依赖方向见 `docs/assets/architecture/modules.html` 图 2，各模块的 Spec 见 `docs/specs/index.md`。
 
-依赖方向见 `docs/assets/architecture/modules.html` 图 2；各模块的接口与规则见 `docs/specs/index.md`。另有 `apperr` 提供各模块共用的错误码（`docs/specs/core/apperr.md`），不依赖其他模块。
+划分要点：
+
+- `document` 独立于 `workspace`：文章内容的解析与写入规则（ED-3、ED-4、SV-1、WS-5）是系统中最容易出错的部分，单独成模块并只对 `document` 写入文件，其它模块（包括 `history`）都经它写。
+- `platform` 集中全部系统 API 调用，其他模块不直接调用操作系统，便于测试替换与三平台核对。
+- `store` 是唯一依赖 SQLite 的模块。
 
 ## 前端模块
 
-| 模块 | 职责 | 相关需求 |
-| --- | --- | --- |
-| `bridge` | 封装 Wails 生成的绑定与事件，其他模块只经它与 Go 通信；测试时替换为内存实现 | — |
-| `shell` | 布局、侧边栏、文章列表、插件区与面板、底栏、专注模式、设置页、通知 | UI-1 ~ UI-5、UI-7、PL-4 |
-| `commands` | 命令注册表、快捷键（`Mod` 按平台映射）、命令面板、快速打开、最近使用 | CMD-1 ~ CMD-3、WS-4、NF-1 |
-| `editor-host` | 加载与切换编辑器插件、文章打开与切换、自动保存调度、冲突提示 | ED-7、SV-1、SV-2 |
-| `plugin-host` | 为插件创建 Worker、RPC、注册清单中的贡献点、看门狗、停用时撤下插件的全部界面 | PL-2 ~ PL-4 |
-| `ui-kit` | 核心界面与声明式视图共用的组件；主题变量的消费方 | PL-5 |
-| `i18n` | 界面文案集中管理，MVP 只有中文 | NF-6 |
+`bridge`、`shell`、`commands`、`editor-host`、`plugin-host`、`ui-kit`、`i18n`，依赖方向见 `docs/assets/architecture/modules.html` 图 1，各模块的 Spec 见 `docs/specs/index.md`。主窗口与外置窗口使用同一份前端构建，按地址参数区分渲染内容。
 
-主窗口与外置窗口使用同一份前端构建，按地址参数区分渲染内容。依赖方向见 `docs/assets/architecture/modules.html` 图 1；各模块的接口与规则见 `docs/specs/index.md`。
+划分要点：
+
+- `bridge` 是前端与 Go 之间唯一的通道，测试时整体替换为内存实现（`docs/develop.md` §测试）。
+- 模块间的反向调用（如 `shell` 需要启动插件）通过注册时附带的回调完成，保持图 1 的依赖单向。
 
 ## 插件机制
 
@@ -83,9 +71,9 @@
 
 ### 文章文件
 
-- `document` 是文章文件唯一的写入者：读取时把文件拆成 front matter 与正文，保存时按「修改操作」合成，未修改的 front matter 保留原文字节，不认识的字段原样保留（ED-4）。编辑器插件修改标题等元数据、`history` 追加发布记录，都经 `document` 执行。规则见 `docs/specs/core/document.md`。
+- `document` 是文章文件唯一的写入者（规则见 `docs/specs/core/document.md`）。编辑器插件修改标题等元数据、`history` 追加发布记录，都经 `document` 执行。
 - 发布记录存于 front matter 的 `saffron.publish` 列表（结构用户确认），字段见 `docs/specs/core/history.md` §记录格式。
-- 原子写入：先写同目录下的临时文件（`.<文件名>.saffron-tmp`），fsync 后 rename 覆盖原文件（SV-1）。临时文件只在写入期间短暂存在；进程在写入中被杀时可能残留，打开文章库时 `workspace` 删除残留的同名模式文件，文章列表不显示它们。这是 NF-5 的唯一例外（用户确认）：同目录才能保证 rename 原子。
+- 原子写入使用同目录下的临时文件 `.<文件名>.saffron-tmp`（SV-1）。临时文件只在写入期间短暂存在；进程在写入中被杀时可能残留，打开文章库时删除，文章列表不显示。这是 NF-5 的唯一例外（用户确认）：同目录才能保证 rename 原子。
 
 ### SQLite
 
@@ -106,19 +94,18 @@
 
 ## 关键流程
 
-各流程的时序见 `docs/assets/architecture/modules.html` 图 3 ~ 图 8。图中未表达的规则：
+各流程的时序见 `docs/assets/architecture/modules.html` 图 3 ~ 图 8；各步骤的详细规则在对应模块的 Spec 中。图上表达不了的取舍：
 
-- 启动（图 3）：插件激活前，清单中的贡献点已可在界面中显示；激活失败按 §故障隔离 处理。
-- 自动保存（图 4）：打开文章时 `document.Open(path)` 返回正文、元数据与内容哈希，作为第一次保存的 `baseHash`；未修改的文章不发起保存（ED-3）。`document` 发现磁盘内容已不是 `baseHash` 时拒绝写入，按外部修改处理；保存失败时前端持续重试（SV-2）。
-- 外部修改（图 5）：未打开的文章只更新文章列表与标题索引；冲突期间该文章的保存保持暂停，直到用户选择保留哪一份（WS-5）。
-- 发布记录（图 6）：编辑器收到 `document:meta-changed` 后只更新 front matter 状态，不影响正文与撤销历史；有未保存的正文时，下一次保存在新的 front matter 上合成。
-- 退出（图 8）：等待保存的超时为数秒，具体数值在 `app` 的 Spec 中确定。
+- 冲突检测用「比较后写入」而非文件锁：编辑器保存时声明自己内容所基于的磁盘版本（`baseHash`），`document` 只在版本一致时写入。文件锁在其他程序不配合时无效，而比较在任何情况下都能发现覆盖前的外部修改；代价是比较与写入之间残留一个极小的竞争窗口（已在 `docs/specs/core/document.md` §保存 中明确接受）。
+- 有未保存改动的文章切走后不关闭文档监视、不丢失内容（模型见 `docs/specs/frontend/editor-host.md` §脏文章模型），这是发布与退出前保存能对任意文章生效的前提。
 
 ## 前后端通信
 
-- 请求 / 响应：Go 服务的公开方法由 Wails 生成 TS 绑定，前端只在 `bridge` 中引用。
-- 推送：Wails 事件，事件名为 `<模块>:<事件>`，如 `document:external-change`、`document:meta-changed`、`settings:changed`、`plugin:view-updated`。
-- 插件与核心：插件 Worker 与 `plugin-host` 之间用 `postMessage` RPC；`plugin-host` 再按需调用 `bridge`。
+- 请求 / 响应：Go 服务的绑定方法由 Wails 生成 TS 绑定，前端只在 `bridge` 中引用。Wails 会绑定注册类型的全部导出方法，因此内部方法与绑定适配器分离（`docs/specs/core/app.md` §绑定）。
+- 推送分两类，名字不混用：
+  - Go → 前端的 Wails 事件，名为 `<模块>:<事件>`，如 `document:external-change`、`document:meta-changed`、`settings:changed`、`plugin:changed`。
+  - 前端窗口之间的事件（仍经 Wails 事件传递），名为 `view:<事件>`，定义见 `docs/specs/frontend/plugin-host.md` §视图。
+- 插件与核心：插件 Worker 与 `plugin-host` 之间用 `postMessage` RPC（`docs/specs/frontend/plugin-host.md` §RPC 协议）；`plugin-host` 再按需调用 `bridge`。
 
 ## 文件布局
 
@@ -127,13 +114,13 @@ saffron/
 ├── main.go  go.mod  Taskfile.yml  package.json  pnpm-workspace.yaml
 ├── build/                    # Wails 打包配置与图标
 ├── internal/
-│   ├── app/  workspace/  document/  history/  settings/  appstate/
+│   ├── app/  workspace/  libpath/  document/  history/  settings/  appstate/
 │   ├── plugin/  netproxy/  apperr/
 │   ├── platform/             # *_darwin.go / *_windows.go / *_linux.go
 │   └── store/                # 含 migrations/
 ├── frontend/                 # 主窗口与外置窗口
 │   ├── bindings/             # wails3 生成，不提交
-│   └── src/  bridge/  shell/  commands/  editor-host/  plugin-host/  ui-kit/  i18n/  styles/
+│   └── src/  bridge/  shell/  commands/  editor-host/  plugin-host/  ui-kit/  i18n/
 ├── packages/
 │   ├── plugin-api/           # @saffron/plugin-api：API 类型与 Worker 端运行时
 │   └── markdown/             # 共用的 Markdown 解析、序列化、转 HTML、字数统计规则
@@ -154,16 +141,17 @@ saffron/
 
 ## 待验证
 
-以下问题先做 spike（做法见 `docs/develop.md` §Spike 任务），结论写回本节，并补全受影响的模块 Spec（`docs/specs/index.md`）。
+以下问题先做 spike（做法见 `docs/develop.md` §Spike 任务），结论写回本节，并补全受影响的模块 Spec（`docs/specs/index.md`）。执行顺序：SP-1 →（SP-2、SP-3、SP-4、SP-5、SP-6 可并行）→ 全部通过后才开始脚手架与实现任务；任一 spike 失败时回到本文档修改对应决策，再复审。
 
 | 编号 | 问题 | 通过标准 |
 | --- | --- | --- |
-| SP-1 | 编辑器内核：ProseMirror（配 remark）与 CodeMirror 6 实时预览二选一 | 以 `testdata/markdown/` 的语料验证 ED-3（未修改的块保留原文）；10 万字文档在 WebKit 中满足 NF-3；ED-1、ED-2 的实现成本可接受 |
+| SP-1 | 编辑器内核：ProseMirror（配 remark）与 CodeMirror 6 实时预览二选一 | 两个候选各实现同一组最小原型：ED-1 中标题 / 粗体 / 列表 / 代码块 / 表格的输入与快捷键，ED-2 的增删行列，`testdata/markdown/` 语料往返不丢字节（ED-3）；10 万字文档在 WebKit 中按键到显示延迟满足 NF-3。选择不需要 fork 内核即可实现块级原文保留（`docs/specs/plugins/editor-default.md` §往返不丢信息）的一方；两方都需要 fork 时 spike 失败 |
 | SP-2 | Wails server 构建能否承载端到端测试 | 绑定调用与事件在浏览器中可用，Playwright 可驱动真实 Go 后端 |
 | SP-3 | 原生能力：回收站、HTML 剪贴板、在文件管理器中选中文件 | 三个平台各有可用实现，确定是自写还是引入依赖 |
-| SP-4 | 退出前保存：Wails v3 能否拦截主窗口关闭并等待前端保存完成 | 三个平台关闭主窗口与 `Mod+Q` 都不丢最后的输入 |
-| SP-5 | 顶栏：前端绘制顶栏（`docs/design.md` §全局交互）的同时保留各平台的系统窗口控制按钮 | 三个平台都能拖动窗口、双击最大化，窗口控制按钮符合系统习惯 |
+| SP-4 | 退出前保存：Wails v3 能否拦截主窗口关闭并等待前端保存完成 | 三个平台上，点关闭按钮与 `Mod+Q` 两条路径都能按 `docs/specs/core/app.md` §退出 的状态机完成：首次关闭被取消、前端保存完成后才真正退出 |
+| SP-5 | 顶栏：前端绘制顶栏（`docs/design.md` §全局交互）的同时保留各平台的系统窗口控制按钮 | 三个平台逐一验证：顶栏空白处可拖动窗口、双击切换最大化；最小化 / 最大化 / 关闭按钮存在且样式与各平台原生应用一致（macOS 为左上角红绿灯，Windows 为右上角三键）；按钮点击效果正确 |
+| SP-6 | 插件运行环境：三平台 WebView 中 module Worker、`crypto.subtle`、粘贴的文件对象、跨窗口事件是否可用（PL-4、UI-6 的前提） | 在真实 Wails 壳中验证：`new Worker('/plugins/<id>/x.js', { type: 'module' })` 能加载资源路由提供的文件；`crypto.subtle` 可用（否则评估退化方案）；粘贴事件携带 `File` 对象；两个窗口能互收 Wails 事件。任一失败时改用 blob Worker 或内联运行时后重验 |
 
 ## 待确认问题
 
-无。
+- `site/` 文档站部署托管位置（`docs/develop.md` §文档）。

@@ -43,7 +43,7 @@
 
 <section class="fig">
   <h3>图 1 前端模块依赖</h3>
-  <p>箭头 A → B 表示 A 依赖或调用 B，双向箭头表示互相调用；实线框为核心模块，虚线框为插件。指向 bridge 的线最终经 Wails 绑定到达图 2 中的 Go 服务。依赖只沿箭头方向，反方向的调用通过注册时附带的回调完成；启动顺序由 <code>frontend/src/main.ts</code> 编排，图中省略。</p>
+  <p>箭头 A → B 表示 A 依赖或调用 B，双向箭头表示互相调用；实线框为核心模块，虚线框为插件。主题插件不运行代码：shell 加载其 CSS，ui-kit 的组件经 CSS 变量被主题覆盖，因此二者之间没有调用边。指向 bridge 的线最终经 Wails 绑定到达图 2 中的 Go 服务。依赖只沿箭头方向，反方向的调用通过注册时附带的回调完成；启动顺序由 <code>frontend/src/main.ts</code> 编排，图中省略。</p>
   <svg id="front"></svg>
 </section>
 
@@ -57,7 +57,7 @@
     <li><b>history → document</b>：对文章加锁后追加发布记录</li>
     <li><b>app → plugin</b>：启动时扫描插件，为外置窗口提供插件资源</li>
     <li><b>plugin / settings / appstate → store</b>：读写各自的表（<code>plugins</code> 与 <code>plugin_storage</code> / <code>settings</code> / <code>app_state</code>）</li>
-    <li><b>双向箭头</b>：workspace 推送文件列表变化，document 推送外部修改与元数据变更，settings 推送设置变更，app 推送退出前保存与视图转发</li>
+    <li><b>双向箭头</b>：workspace 推送文件列表变化，document 推送外部修改与元数据变更，settings 推送设置变更，plugin 推送插件启停与安装卸载，app 推送退出前保存与窗口事件</li>
   </ul>
 </section>
 
@@ -160,10 +160,10 @@ const A = 0, B = 147, C = 294, D = 441, E = 588, NW = 124, NH = 46;
   edge(svg, [[441, 323], [418, 323]]);
   edge(svg, [[470, 346], [390, 400]], { label: '命令面板', at: [440, 378] });
   edge(svg, [[565, 335], [577, 335], [577, 500]], { label: '快速打开索引', at: [571, 382], end: true });
-  edge(svg, [[271, 423], [294, 423]]);
+  edge(svg, [[185, 246], [185, 400]], { label: '加载主题 CSS', at: [179, 330], rotate: true });
   edge(svg, [[441, 423], [418, 423]]);
   edge(svg, [[503, 446], [503, 500]], { label: '视图转发', at: [509, 478] });
-  svg.setAttribute('viewBox', `0 0 ${W} 542`);
+  svg.setAttribute('viewBox', `-10 0 ${W + 20} 542`);
 })();
 
 (function back() {
@@ -182,7 +182,7 @@ const A = 0, B = 147, C = 294, D = 441, E = 588, NW = 124, NH = 46;
   box(svg, 412, 430, 116, NH, 'SQLite', '用户配置目录', 'res', false);
   box(svg, 596, 430, 116, NH, '平台 API', 'WordPress 等', 'res', false);
 
-  const events = new Set([207, 356, 132.5, 430.5]);
+  const events = new Set([207, 356, 132.5, 430.5, 281.5]);
   [58, 207, 356, 505, 654].forEach(x => edge(svg, [[x, 40], [x, 90]], { both: events.has(x) }));
   [132.5, 281.5, 430.5, 579.5].forEach(x => edge(svg, [[x, 40], [x, 210]], { both: events.has(x) }));
 
@@ -199,14 +199,14 @@ const A = 0, B = 147, C = 294, D = 441, E = 588, NW = 124, NH = 46;
   edge(svg, [[207, 136], [207, 430]], { label: '读取 · 监听', at: [213, 300] });
   edge(svg, [[356, 136], [356, 430]], { label: '原子写入', at: [362, 300] });
   edge(svg, [[654, 136], [654, 430]], { label: 'HTTP', at: [648, 300], end: true });
-  svg.setAttribute('viewBox', `0 0 ${W} 478`);
+  svg.setAttribute('viewBox', `-10 0 ${W + 20} 478`);
 })();
 
-// 图 2 起：关键流程（时序）
+// 图 3 起：关键流程（时序）
 const flows = [
   {
     title: '图 3 启动与插件加载',
-    note: 'Worker 的 ctx 调用都经 plugin-host 与 bridge 转到 Go，后续各图省略这两层。',
+    note: 'Worker 的创建在「文章可输入」之后（无文章时为首轮渲染之后），不阻塞启动（NF-2）；Worker 的 ctx 调用都经 plugin-host 与 bridge 转到 Go，后续各图省略这两层。',
     parts: ['app', 'plugin', 'appstate', 'shell', 'plugin-host', '插件 Worker'],
     msgs: [
       ['app', 'plugin', '扫描内置与已安装插件、读取启用状态'],
@@ -249,7 +249,9 @@ const flows = [
     parts: ['便捷发布', 'plugin-host', 'WordPress', 'netproxy', 'history', 'document', 'editor-host'],
     msgs: [
       ['便捷发布', 'plugin-host', 'ctx.publish.run(目标, 账号, path)'],
-      ['plugin-host', 'WordPress', 'publish(文章内容, 账号, 选项)'],
+      ['plugin-host', 'editor-host', 'flush(path)：先保存该文章，失败或冲突则中止'],
+      ['plugin-host', 'document', 'read(path)：读磁盘内容，经 listAccounts 解析账号'],
+      ['plugin-host', 'WordPress', 'publish(文章内容, 账号, 选项)，进度逐条回传'],
       ['WordPress', 'netproxy', 'ctx.net.fetch：上传图片、创建或更新文章'],
       ['WordPress', 'history', 'ctx.publishHistory.add(path, 记录)'],
       ['history', 'document', '对 path 加锁，追加到 front matter 并写入'],
@@ -265,17 +267,17 @@ const flows = [
       ['plugin-host', 'app', '打开窗口'],
       ['app', '外置窗口', '创建窗口，加载前端并指定插件视图'],
       ['便捷发布', 'plugin-host', '提交新的视图树'],
-      ['plugin-host', '外置窗口', 'plugin:view-updated（经 app 转发）', true],
-      ['外置窗口', '便捷发布', '用户操作 {节点 id, 动作, 值}（经 app、plugin-host）', true],
+      ['plugin-host', '外置窗口', 'view:updated（前端事件，经 app 转发）', true],
+      ['外置窗口', '便捷发布', 'view:action {节点 id, 动作, 值}（经 app、plugin-host）', true],
     ],
   },
   {
     title: '图 8 退出',
     parts: ['app', 'editor-host', 'document', '外置窗口'],
     msgs: [
-      ['app', 'app', '拦截主窗口关闭 / Mod+Q'],
+      ['app', 'app', '取消本次关闭（状态机见 app Spec），进入 flushing'],
       ['app', 'editor-host', 'app:flush', true],
-      ['editor-host', 'document', 'Save：所有未保存的文章'],
+      ['editor-host', 'document', 'flushAll：保存全部有未保存改动的文章'],
       ['document', 'editor-host', '完成', true],
       ['editor-host', 'app', '可以退出'],
       ['app', 'app', '超过数秒未完成也直接退出（原子写入保证文件完整）'],
@@ -343,7 +345,7 @@ function sequence(flow) {
     place(svg, num, sx - 12, y - 6, false);
   });
 
-  svg.setAttribute('viewBox', `0 0 ${W} ${bottom + 4}`);
+  svg.setAttribute('viewBox', `-10 0 ${W + 20} ${bottom + 4}`);
 }
 
 flows.forEach(sequence);
