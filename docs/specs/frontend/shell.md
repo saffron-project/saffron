@@ -14,7 +14,7 @@
 2. 并行读取 `settings.getAll('core')`、`appstate.get('layout')`、`appstate.get('library')`、`plugin.list()`、`platform.os()`。
 3. 应用主题（§主题）与布局，渲染外壳。
 4. 有 `library` 时 `workspace.open`；失败（文件夹已不存在）时进入 A4 并通知。有 `lastArticle` 且属于该文章库时 `editorHost.openArticle`（WS-1）；文章已不存在时进入「未打开文章」状态（A4-2）。
-5. 文章可输入后调用 `app.markReady()`，再由 `main.ts` 调用 `pluginHost.start()`。
+5. 文章可输入后调用 `app.markReady()`，再由 `main.ts` 调用 `pluginHost.start()`；没有打开文章时（首次启动或未恢复文章）在外壳首轮渲染后直接调用 `pluginHost.start()`，插件不等文章（PL-2）。
 
 ## 注册表
 
@@ -24,13 +24,24 @@
 export const registry: {
   panel(p: { id: string; pluginId: string; title: string; icon: string; window: boolean }): () => void;
   view(key: { pluginId: string; viewId: string }, tree: ViewNode, onAction: (a: ViewAction) => void): () => void;
-  status(s: { id: string; pluginId: string; align: 'left' | 'right'; text: string; command?: string }): () => void;
+  status(s: { id: string; pluginId: string; align: 'left' | 'right'; text: string; command?: string }): StatusHandle;
   settingsPage(p: { pluginId: string; name: string; decls: SettingDecl[]; viewId?: string; keywords: string[] }): () => void;
   publishTarget(t: { id: string; name: string }): () => void;   // 发布历史面板显示平台名
-  dialog(d: DialogSpec, onClose: (r: DialogResult) => void): { update(view: ViewNode): void; close(r: DialogResult): void };
+  dialog(d: DialogSpec, source: { pluginId?: string; windowId?: string }, onClose: (r: DialogResult) => void): { update(view: ViewNode): void; close(r: DialogResult): void };
   notify(n: { level: 'info' | 'error'; title: string; detail?: string; pluginId?: string }): void;
 };
+
+interface StatusHandle {
+  update(text: string): void;   // 只更新文本，不改动顺序
+  dispose(): void;
+}
+
+// plugin-host 调用的控制接口
+export function openSettingsPage(pluginId?: string): void;
 ```
+
+- 状态项带 `command` 时显示为可点击（悬停背景），点击经 `commands.execute` 执行该命令。
+- 对话框的 `source.windowId` 非空时渲染在对应外置窗口，否则渲染在主窗口；同一插件的对话框排队规则见 `docs/specs/packages/plugin-api.md` §ctx。
 
 ## 布局状态（UI-1、UI-2）
 
@@ -45,7 +56,7 @@ interface LayoutState {                        // 存于 appstate.layout
 
 - 默认值取自 `docs/design.md` §间距 的默认宽度；面板高度默认平分。拖动结束后 500 ms 写入 `appstate`。
 - 面板全部关闭时插件区收起；文章列表也关闭时为「无插件开启」布局（UI-2、A2）。
-- 新启用的插件的面板图标追加到 `sidebarOrder` 末尾；停用的插件从界面移除，但其在 `sidebarOrder` 与 `panels` 中的记录保留，重新启用后回到原位置。
+- 面板首次打开时追加到 `panels` 末尾（UI-1 的「按打开顺序排列」）；新启用的插件的面板图标追加到 `sidebarOrder` 末尾；停用的插件从界面移除，但其在 `sidebarOrder` 与 `panels` 中的记录保留，重新启用后回到原位置。
 - 文章列表、发布历史的图标固定在顶部，不参与拖动；设置图标固定在底部（B1）。
 - 面板标题行可拖动调整上下顺序（UI-1）。
 
@@ -80,7 +91,7 @@ interface LayoutState {                        // 存于 appstate.layout
 ## 设置页（UI-7）
 
 - 主窗口中的独立视图，进入与返回按 `docs/design.md` §设置页。
-- 通用（E1）：当前文章库（`[更改…]` 执行 `core.openLibrary`）、主题、编辑器插件、显示底栏，分别读写 `settings` 的 `theme`、`editor`、`statusBar.visible`。
+- 通用（E1）：当前文章库（`[更改…]` 执行 `core.openLibrary`）、主题、编辑器插件、显示底栏，分别读写 `settings` 的 `theme`、`editor`、`statusBar.visible`；主题与编辑器的选项不超过 3 个时用分段选择，超过时用下拉框（与插件设置项的规则一致）。
 - 插件管理（E2）：`plugin.list()` 的结果；开关调用 `plugin.setEnabled`，返回 `locked` 时开关复原；`[从文件夹安装…]` 用 `platform.pickFolder` 后 `plugin.installFromDir`；`[卸载]` 调用 `plugin.uninstall`。
 - 插件设置（E3）：先渲染清单声明的设置项，再渲染插件的 `settingsPage` 视图。
 - 搜索：匹配核心设置项名称、插件清单中 `settings[].title` 与 `settingsPage.keywords`；只保留含匹配项的分类（UI-7）。
@@ -88,7 +99,7 @@ interface LayoutState {                        // 存于 appstate.layout
 
 ## 主题（PL-5）
 
-- `theme` 为 `system` 时，按 `prefers-color-scheme` 在已启用主题中选第一个对应 `kind` 的主题，并监听系统切换；否则使用指定主题，该主题不可用时回退到 `system`。
+- `theme` 为 `system` 时，按 `prefers-color-scheme` 在已启用主题中选第一个对应 `kind` 的主题，并监听系统切换；否则使用指定主题，该主题不可用时回退到 `system`。没有匹配的主题（如两个内置主题都停用）时不加载主题 CSS，界面使用 `ui-kit` 内置的浅色 fallback 变量（`docs/specs/frontend/ui-kit.md` §主题变量）。
 - 应用：在 `<head>` 中替换唯一的 `<link id="theme">` 指向 `/plugins/<id>/<css>`；外置窗口同样处理，因此覆盖主窗口与插件界面。
 - `core.switchTheme` 打开列表，选项为「跟随系统」与已启用的全部主题。
 
@@ -99,16 +110,20 @@ interface LayoutState {                        // 存于 appstate.layout
 
 ## 外置窗口（UI-6、C3）
 
-- 地址带 `window=plugin&plugin=<id>&view=<viewId>` 时，只渲染顶栏（插件面板标题）、该视图与底部的 `[回到插件区]`；应用同一主题。
-- 加载后发送 `view:request`，之后按 `view:updated` 渲染、把操作以 `view:action` 回传（`docs/specs/frontend/plugin-host.md` §视图）。
-- `[回到插件区]` 调用 `app.closePluginWindow`。
+- 地址带 `window=plugin&plugin=<id>&view=<viewId>&windowId=<windowId>` 时，只渲染顶栏（插件面板标题）、该视图与底部的 `[回到插件区]`；应用同一主题。
+- 加载后发送 `view:request`，之后按 `view:updated` 渲染、把操作以 `view:action` 回传（附带地址中的 `windowId`，`docs/specs/frontend/plugin-host.md` §视图）。
+- 该插件的对话框经 `view:dialog` 路由到本窗口时在本窗口渲染（`docs/specs/frontend/plugin-host.md` §视图）。
+- `[回到插件区]` 以地址中的 `windowId` 调用 `app.closePluginWindow`。
 
 ## 测试
 
-- 布局尺寸、面板顺序与开关、图标顺序在重启后保持（UI-1、UI-2，端到端）。
+- 重启后恢复文章库、上次的文章与光标（WS-1，端到端）。
+- 文章列表：点击打开文章、文件夹展开 / 折叠、新建 / 重命名 / 删除后列表同步（WS-2、WS-3，端到端）。
+- 布局尺寸、面板顺序与开关、图标顺序在重启后保持（UI-1、UI-2，端到端）；面板首次打开追加到末尾。
 - 停用全部可停用插件后，文章列表与发布历史仍可开关（UI-2）。
 - 专注模式从常规布局与「无插件开启」布局进入并退出后恢复原布局（UI-4）。
 - 隐藏底栏后状态项不显示、插件功能正常（UI-5）。
-- 设置搜索只保留含匹配项的分类（UI-7）。
-- 发布历史面板随文章切换与追加记录刷新（PH-2、PB-5）。
+- 设置搜索只保留含匹配项的分类；核心与插件设置修改后无需重启即生效（UI-7）。
+- 发布历史面板随文章切换与追加记录刷新，点击链接调用系统浏览器（PH-2、PB-5）。
+- 断网端到端：打开文章库、编辑、自动保存、字数统计、设置、主题与发布历史全部可用（NF-4）。
 - 截图基线：`docs/design.md` §界面清单 中的每个界面，浅色与深色。

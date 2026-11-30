@@ -10,6 +10,8 @@
 
 组件只通过以下 CSS 变量取色与字体，不写死颜色；主题插件负责提供（`docs/specs/plugins/themes.md`）。变量名沿用原型 `style.css`。
 
+`ui-kit` 内置一份浅色 fallback：`frontend/src/ui-kit/fallback.css` 在 `:root` 上按下表声明浅色主题的全部变量，主题 CSS 在它之后加载、按变量覆盖。因此没有任何启用的主题时界面为浅色，主题缺少个别变量时对应变量也回退到浅色值。fallback 的取值与浅色主题插件以同一份设计为准（`docs/design.md` §色彩），实现时对照检查，不在本 Spec 复述。
+
 | 变量 | 用途（对应 `docs/design.md` §色彩 / §字体） |
 | --- | --- |
 | `--bg` | 界面底色 |
@@ -49,7 +51,7 @@
 - `ViewRenderer` 把 `ViewNode`（`docs/specs/packages/plugin-api.md` §声明式视图）映射到上表组件；未知节点类型渲染为空并记日志，不影响其他节点。
 - 文本一律作为纯文本渲染，不解析 HTML。
 - 用户操作转换为 `ViewAction` 交给调用方（`plugin-host`）；`input` 的 `change` 在输入停止 300 ms 后或失焦时发出，`submit` 在对话框按钮或输入框中按 Enter 时发出。
-- 再次渲染同一 `viewId` 时按节点 `id` / `key` 复用组件，保留焦点、输入内容与滚动位置。
+- 再次渲染同一 `viewId` 时按节点 `id` / `key` 复用组件，以此实现契约要求的保留焦点、输入内容与滚动位置（`docs/specs/packages/plugin-api.md` §声明式视图）。
 
 ## 测试
 
