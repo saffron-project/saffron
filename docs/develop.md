@@ -16,8 +16,8 @@
 | YAML | `go.yaml.in/yaml/v3`（节点 API，保留字段顺序与未知字段） |
 | 前端框架 | Svelte 5 + TypeScript，Vite 构建，pnpm workspace 管理前端、`packages/` 与 `plugins/` |
 | 编辑器内核 | 待 spike SP-1 决定（`docs/architecture.md` §待验证）；候选 ProseMirror、CodeMirror 6 |
-| Markdown 处理 | unified / remark：`remark-parse`、`remark-gfm`、`remark-frontmatter`、`remark-stringify`、`remark-rehype`、`rehype-stringify`，类型包 `@types/mdast` |
-| 测试 | Go `testing`、Vitest、Playwright |
+| Markdown 处理 | unified / remark：`remark-parse`、`remark-gfm`、`remark-rehype`、`rehype-stringify`，类型包 `@types/mdast`；front matter 由 Go 处理，序列化由编辑器插件自己实现，不引入对应 remark 包 |
+| 测试 | Go `testing`、Vitest、Playwright；WordPress 契约测试用 Docker（compose 文件放在 `e2e/wordpress/`，镜像 tag 与初始化方式随该任务确定） |
 | 代码检查与格式化 | `gofmt`、`go vet`、golangci-lint；TS / CSS 用 Biome，Svelte 类型检查用 `svelte-check` |
 | 任务入口 | Taskfile（`task`） |
 | 文档站点 | Hugo（extended）+ Hextra v0.13.0，以 Hugo Module 引入；见 §文档 |
@@ -28,17 +28,19 @@
 
 ## 测试
 
-| 层级 | 工具与环境 | 覆盖 | 时机 |
+| 层级 | 工具与环境 | 用例来源 | 时机 |
 | --- | --- | --- | --- |
-| Go 单元与集成 | `go test`，`t.TempDir`、临时数据库、`httptest` | front matter 合成与保留、原子写入、外部修改与冲突、发布记录随文件移动 / 复制、迁移、`netproxy` | 每次提交审查前 |
-| 前端单元 | Vitest（假定时器） | 自动保存节奏、命令与模糊搜索、字数统计（WC-1 的例句为用例）、Markdown 往返语料、插件 RPC 与看门狗 | 每次提交审查前 |
+| Go 单元与集成 | `go test`，`t.TempDir`、临时数据库、`httptest` | 各 Go 模块 Spec 的 §测试 | 每次提交审查前 |
+| 前端单元 | Vitest（假定时器） | 各前端模块与 `packages/` Spec 的 §测试 | 每次提交审查前 |
 | 界面 | Playwright，Chromium 与 WebKit 内核，`bridge` 换成内存实现 | `docs/design.md` §界面清单 中各界面的截图基线；另按 `docs/emphasis.md` §事项列表 第 6 条检查真实画面 | 改动界面时 |
-| 端到端 | Playwright 驱动 Wails server 构建（SP-2 通过后），临时配置目录与文章库 | 文章库、保存、发布历史、便捷发布的主要流程 | 合并前 |
-| WordPress 契约 | Docker 中的 WordPress 5.6 与最新版 | WP-1 ~ WP-5 | 发布前，或改动 WordPress 插件时 |
+| 端到端 | Playwright 驱动 Wails server 构建（SP-2 通过后），临时配置目录与文章库 | 各 Spec §测试 中标注「端到端」的用例，含 `docs/specs/frontend/plugin-host.md` §测试插件 的故障隔离与能力用例 | 合并前 |
+| WordPress 契约 | Docker 中的 WordPress 5.6 与最新版（编排文件在 `e2e/wordpress/`） | `docs/specs/plugins/wordpress.md` §测试 | 发布前，或改动 WordPress 插件时 |
 | 性能 | 启动打点；10 万字文档在 Playwright WebKit 中测按键到显示的延迟 | NF-2、NF-3 | 发布前，或改动编辑器时 |
 | 原生冒烟 | macOS、Windows、Linux 手工清单 | 多窗口、钥匙串、回收站、在文件管理器中显示、HTML 剪贴板、快捷键 | 发布前 |
 
-- `task check` 依次运行代码检查、类型检查、Go 与前端单元测试，是 §步骤 第 3 步「验证」的必过项；各层的具体命令随脚手架任务写入 `AGENTS.md` §构建与验证。
+Playwright 的 Chromium / WebKit 只是近似回归环境，不是真实的 WKWebView / WebKitGTK / WebView2：NF-1（三平台一致）与 NF-3（输入延迟）最终以发布前的真实 Wails WebView 手工冒烟为准，Playwright 结果只用于回归。
+
+- `task check` 的必过项：代码检查、类型检查、Go 与前端单元测试（建站任务完成后再加上 `hugo --gc --minify` 构建无错误，见 §文档）；各层的具体命令随脚手架任务写入 `AGENTS.md` §构建与验证。
 - Git hooks 只做快速检查（§Git hooks），不运行测试。
 - CI 在三个平台上各构建一次并运行 `task check`。
 
@@ -49,10 +51,10 @@
 | `docs/` | 需求、界面设计、架构、模块 Spec、开发流程 | agents 与协作者 | 仓库内的 Markdown，不发布 |
 | `site/` | 使用指南、插件开发指南与插件 API 参考、更新日志 | 用户、插件开发者 | Hugo + Hextra 构建的静态站点，中文 |
 
-- 分工：`docs/` 写「要什么、为什么、怎么实现」，`site/` 写「怎么用」。插件清单字段与 `ctx` API 的用法在 `site/` 的插件开发文档写成后以它为准，`docs/architecture.md` §插件机制 只保留运行方式与设计取舍并引用它（`docs/emphasis.md` §事项列表 第 4 条）。
+- 分工：`docs/` 写「要什么、为什么、怎么实现」，`site/` 写「怎么用」。插件契约（清单、`ctx` API、视图节点）的唯一权威定义是 `docs/specs/packages/plugin-api.md`；`site/` 的插件开发文档只是面向插件开发者的使用指南，两者不一致时以 Spec 为准并修正文档（`docs/emphasis.md` §事项列表 第 4 条）。
 - 同步：改变用户可见行为的任务，同时更新使用指南；改变插件 API 的任务，同时更新插件开发文档与 `packages/plugin-api/` 的类型。
 - 站点布局：`site/hugo.yaml`、`site/go.mod`（Hugo Module，独立于应用的 `go.mod`）、`site/content/`（`docs/guide/` 使用指南、`docs/plugins/` 插件开发、`changelog/` 更新日志）。构建产物 `site/public/`、`site/resources/_gen/` 与 `.hugo_build.lock` 不提交，建站任务同步更新 `.gitignore` 与 `AGENTS.md` §文件索引。
-- 验证：`hugo --gc --minify` 构建无错误纳入 `task check`；页面视觉按 `docs/emphasis.md` §事项列表 第 6 条检查。
+- 验证：建站任务完成后，`hugo --gc --minify` 构建无错误纳入 `task check`；页面视觉按 `docs/emphasis.md` §事项列表 第 6 条检查。
 - 部署：待定，需要用户决定托管位置；推送与发布只在用户要求时进行（§Git 规则）。
 
 ## 开发流程
@@ -100,7 +102,7 @@ MSG
 
 ### Spike 任务
 
-用于在写 Spec 前验证技术问题（`docs/architecture.md` §待验证）。spike 代码放在任务分支的 `spikes/<slug>/` 下，审查通过后先以一个提交删除该目录，再合并；合并进 `main` 的只有写回 `docs/architecture.md` 的结论，代码留在分支历史中，可从合并提交的第二父提交找回。
+用于在写 Spec 前验证技术问题（`docs/architecture.md` §待验证）。spike 代码放在任务分支的 `spikes/<slug>/` 下。流程：先在分支内审查 spike 结论是否成立；成立则以一个提交删除 `spikes/<slug>/` 并把结论写回 `docs/architecture.md` §待验证 与受影响的模块 Spec / 技术选型，然后对分支的最终状态再审查一次，通过后合并。合并进 `main` 的只有文档结论，代码留在分支历史中，可从合并提交的第二父提交找回。
 
 ### 步骤
 

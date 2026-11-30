@@ -1,6 +1,6 @@
 # 模块 Spec 索引
 
-每个模块一份 Spec，定义该模块的接口、事件、行为规则、错误与测试。模块的划分与相互依赖见 `docs/architecture.md` 与 `docs/assets/architecture/modules.html`；需求只以 `docs/prd.md` 的编号引用，界面以 `docs/design.md` 的界面编号引用，不复述。
+每个模块一份 Spec，定义该模块的接口、事件、行为规则、错误与测试。模块的划分与相互依赖见 `docs/architecture.md`；需求只以 `docs/prd.md` 的编号引用，界面以 `docs/design.md` 的界面编号引用，不复述。引用章节时用唯一编号或前缀即可（如 `§C1` 指向「C1 发布历史面板」）。
 
 ## 约定
 
@@ -20,7 +20,7 @@
 | `docs/specs/core/store.md` | `store` SQLite 与迁移 | 修改表结构、新增迁移或访问数据库时 |
 | `docs/specs/core/settings.md` | `settings` 设置 | 新增核心设置项或修改设置读写时 |
 | `docs/specs/core/appstate.md` | `appstate` 界面状态 | 新增需在重启后保持的状态时 |
-| `docs/specs/core/workspace.md` | `workspace` 文章库 | 修改文章库打开、目录树、文件操作、监听或标题索引时 |
+| `docs/specs/core/workspace.md` | `workspace` 文章库、`libpath` 路径校验 | 修改文章库打开、目录树、文件操作、监听、标题索引或路径校验时 |
 | `docs/specs/core/document.md` | `document` 文章读写 | 修改文章读取、保存、front matter 合成或冲突处理时 |
 | `docs/specs/core/history.md` | `history` 发布记录 | 修改发布记录格式或读写时 |
 | `docs/specs/core/plugin.md` | `plugin` 插件管理 | 修改插件扫描、安装、启停、卸载或插件资源服务时 |
