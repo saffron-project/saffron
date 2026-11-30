@@ -1,12 +1,14 @@
 # workspace Spec
 
-模块：`internal/workspace` · 需求：WS-1 ~ WS-5、ED-6、IMG-1 · 界面：`docs/design.md` §A4、§B2、§D2
+模块：`internal/workspace`、`internal/libpath` · 需求：WS-1 ~ WS-5、ED-6、IMG-1、NF-7 · 界面：`docs/design.md` §A4、§B2、§D2
 
 ## 职责
 
-管理当前打开的文章库：目录树、文件与文件夹操作、文件变化监听、快速打开用的标题索引、文章库内文件的读取与资源写入，以及供 WebView 显示本地图片的资源路由。文章内容的读取与保存由 `document` 负责（`docs/specs/core/document.md`）。
+管理当前打开的文章库：目录树、文件与文件夹操作、文件变化监听、快速打开用的标题索引、文章库内文件的读取与资源写入，以及供 WebView 显示本地图片的资源路由。文章内容的读取与保存由 `document` 负责（`docs/specs/core/document.md`）。路径校验由无状态的 `libpath` 包提供，`workspace` 与 `document` 共用。
 
-## 接口（绑定）
+## 接口
+
+绑定适配器 `workspace.Binding` 暴露下列方法；`Handler` 等内部方法在 `workspace.Service` 上（`docs/specs/core/app.md` §绑定）。
 
 ```go
 type LibraryInfo struct {
@@ -26,20 +28,26 @@ type IndexEntry struct {
     Title string `json:"title"` // front matter 的 title，缺失时为文件名（不含 .md）
 }
 
-func (s *Service) Open(absPath string) (LibraryInfo, error)
-func (s *Service) Current() (*LibraryInfo, error)                    // 未打开返回 nil
-func (s *Service) Tree() (*Node, error)                               // 根节点 Path 为 ""
-func (s *Service) Index() ([]IndexEntry, error)
-func (s *Service) CreateArticle(dir string) (string, error)           // 返回新文章路径
-func (s *Service) CreateDir(parent, name string) (string, error)
-func (s *Service) Rename(path, newName string, uniquify bool) (string, error) // 返回新路径
-func (s *Service) Trash(path string) error
-func (s *Service) Reveal(path string) error
-func (s *Service) ReadFile(path string) ([]byte, error)               // 供插件读取，≤ 50 MB
-func (s *Service) WriteAsset(articlePath, fileName string, data []byte) (string, error) // 返回相对文章的引用路径
-```
+// 绑定
+func (b *Binding) Open(absPath string) (LibraryInfo, error)
+func (b *Binding) Current() (*LibraryInfo, error)                      // 未打开返回 null
+func (b *Binding) Tree() (*Node, error)                                 // 根节点 Path 为 ""
+func (b *Binding) Index() ([]IndexEntry, error)
+func (b *Binding) CreateArticle(dir string) (string, error)            // 返回新文章路径
+func (b *Binding) CreateDir(parent, name string) (string, error)
+func (b *Binding) Rename(path, newName string, uniquify bool) (string, error) // 返回新路径
+func (b *Binding) Trash(path string) error
+func (b *Binding) Reveal(path string) error
+func (b *Binding) ReadFile(path string) ([]byte, error)
+func (b *Binding) WriteAsset(articlePath, fileName string, data []byte) (string, error) // 返回相对文章的引用路径
 
-非绑定：`Handler() http.Handler`，由 `app` 挂在 `/library/`（§资源路由）。
+// 内部
+func (s *Service) Handler() http.Handler // 由 app 挂在 /library/
+
+// libpath
+func Resolve(root, rel string) (abs string, err error)
+func ValidName(name string) error
+```
 
 ## 事件
 
@@ -52,35 +60,40 @@ func (s *Service) WriteAsset(articlePath, fileName string, data []byte) (string,
 
 ### 打开
 
-- `Open` 要求目录存在且可读，否则返回 `not_found` / `io`；打开新文章库会停止旧的监听并清空索引。
+- `Open` 要求目录存在且可读，否则返回 `not_found` / `io`；打开新文章库会停止旧的监听、清空索引，并调用 `document.SetRoot`。
 - 打开时递归删除残留的 `.<文件名>.saffron-tmp` 文件（`docs/architecture.md` §文章文件）。
-- 是否记住文章库由前端写入 `appstate.library`（`docs/specs/core/appstate.md`）。
+- 是否记住文章库由前端写入 `appstate`（`docs/specs/core/appstate.md`）。
 
-### 目录树
+### 路径（`libpath`）
 
-- 只包含文件夹与扩展名为 `.md`（不区分大小写）的文件；跳过以 `.` 开头的文件与文件夹、`node_modules`，以及临时文件。
+- 参数中的路径为文章库内的相对路径，以 `/` 分隔。`Resolve` 拒绝：空路径以外的绝对路径、含 `\`、含 `.` 或 `..` 段、URL 编码的分隔符；拼接后越出根目录的返回 `outside_library`，其余返回 `invalid`。
+- 路径中任何一段是符号链接时返回 `invalid`（逐段 `Lstat`），保证读写与监听的都是文章库内的真实文件（WS-2）。
+- `ValidName`：去掉首尾空白后不得为空、`.`、`..`，不得含 `/ \ : * ? " < > |` 与控制字符，否则返回 `invalid`。由标题生成文件名时的清洗在调用方完成（`docs/specs/frontend/editor-host.md` §新建文章）。
+- 未打开文章库时，所有需要路径的方法返回 `outside_library`。
+
+### 目录树（WS-2）
+
+- 包含全部文件夹与扩展名为 `.md`（不区分大小写）的文件；以 `.` 开头的文件夹照常包含。只跳过 `.git` 文件夹与临时文件。
+- 符号链接（指向文件或文件夹）不跟随、不出现在树中，也不被监听。
 - 排序：文件夹在前，文章在后；同类按名称的自然顺序（数字按数值比较，不区分大小写）。
-- 符号链接：跟随指向文章库内部的链接，跳过指向外部的链接。
-
-### 路径
-
-- 所有参数中的路径为相对路径；含 `..`、绝对路径或解析后越出文章库根目录的，返回 `outside_library`。未打开文章库时同样返回 `outside_library`。
-- 名称校验（新建文件夹、重命名）：去掉首尾空白；不得为空、`.`、`..`，不得含 `/ \ : * ? " < > |` 与控制字符，否则返回 `invalid`。
 
 ### 新建与重命名
 
-- `CreateArticle(dir)` 在 `dir` 中创建空文件 `未命名.md`，重名时依次尝试 `未命名 2.md`、`未命名 3.md`……；由标题生成文件名在首次输入标题后由 `editor-host` 调用 `Rename(path, 标题, true)` 完成（ED-4，`docs/specs/frontend/editor-host.md` §新建文章）。
-- `Rename` 只改名，不移动到其他文件夹；文章的 `newName` 不含 `.md` 时自动补上。`uniquify` 为 `false` 时重名返回 `already_exists`，为 `true` 时按上一条规则加序号。用标题作文件名时先把非法字符替换为空格、合并连续空白，并截断到 100 个字符。
-- 改名或移入回收站的路径若在 `document` 中处于打开状态，调用 `document.Moved` / `document.Removed`（`docs/specs/core/document.md` §路径变化）。
+- `CreateArticle(dir)` 在 `dir` 中创建空文件 `未命名.md`，重名时依次尝试 `未命名 2.md`、`未命名 3.md`……
+- `Rename` 只改名，不移动到其他文件夹；`newName` 按 `ValidName` 校验，文章的 `newName` 不含 `.md` 时自动补上。`uniquify` 为 `false` 时重名返回 `already_exists`，为 `true` 时按上一条规则加序号。
+- 改名后调用 `document.Moved(旧路径, 新路径)`；对文件夹同样调用，由 document 按前缀处理。
 
 ### 回收站与显示
 
-- `Trash` 与 `Reveal` 调用 `platform`（`docs/specs/core/platform.md`）；不弹确认（`docs/design.md` §B2）。
+- `Trash` 与 `Reveal` 调用 `platform`（`docs/specs/core/platform.md`）；`Trash` 成功后调用 `document.Removed(path)`。不弹确认（`docs/design.md` §B2）。
 
 ### 监听
 
-- 用 fsnotify 递归监听文章库，新建文件夹时追加监听；同一路径 100 ms 内的多个事件合并为一次。
-- `.md` 文件的写入、创建、删除、改名：通知 `document.OnDiskChange(path)`，并增量更新索引。
+- 用 fsnotify 递归监听文章库（跳过 `.git` 与符号链接）。新建文件夹时追加监听，并立即补扫该文件夹，避免在追加监听前写入的文件被漏掉。
+- 同一路径 100 ms 内的多个事件合并为一次，按类型分发：
+  - `.md` 文件的写入、创建：`document.OnDiskChange(path)`，并增量更新索引。
+  - 文件或文件夹的删除、改名（fsnotify 只报告旧路径）：`document.Removed(旧路径)`；改名后的新路径按创建处理。
+  - 任何结构变化：发出 `workspace:tree-changed`。
 - 监听本身出错（如超出系统监听上限）：记录日志并改为每 5 秒对比一次目录树的修改时间，不中断其他功能。
 
 ### 标题索引
@@ -88,21 +101,24 @@ func (s *Service) WriteAsset(articlePath, fileName string, data []byte) (string,
 - 第一次调用 `Index` 时构建：读取每篇文章开头不超过 64 KB 的内容，解析 front matter 的 `title`；之后随监听增量更新。
 - 解析 front matter 失败时以文件名为标题。
 
-### 资源写入（IMG-1）
+### 读取与资源写入
 
-- `WriteAsset` 把数据写入 `<文章所在文件夹>/assets/<fileName>`，文件夹不存在时创建；文件名按 §路径 校验，重名时在扩展名前加 `-2`、`-3`……
+- `ReadFile` 用于插件读取文章库内的文件，超过 50 MB 返回 `invalid`，提示含上限（NF-7）。
+- `WriteAsset` 把数据写入 `<文章所在文件夹>/assets/<fileName>`（IMG-1），文件夹不存在时创建；文件名按 `ValidName` 校验，重名时在扩展名前加 `-2`、`-3`……；数据超过 20 MB 返回 `invalid`（NF-7）。
 - 返回值为相对文章的引用路径，如 `assets/image-20261127-140200.png`。
 
 ### 资源路由
 
-- `/library/<相对路径>` 返回文章库中的文件，供写作区显示相对路径图片（ED-6）；越界或不存在返回 404；只允许常见图片扩展名（png、jpg、jpeg、gif、webp、svg、avif）。
-- 文章中的相对路径以文章所在文件夹为基准，由编辑器插件换算为 `/library/` 地址（`docs/specs/plugins/editor-default.md` §图片）。
+- `/library/<相对路径>` 返回文章库中的文件，供写作区显示相对路径图片（ED-6）：URL 路径解码一次后经 `libpath.Resolve` 校验，不合法或不存在返回 404；只允许图片扩展名（png、jpg、jpeg、gif、webp、svg、avif）。
+- 文章中的相对路径如何换算为 `/library/` 地址见 `docs/specs/frontend/editor-host.md` §图片解析。
 
 ## 测试
 
-- 目录树的过滤与排序；越界路径返回 `outside_library`。
+- `libpath`：绝对路径、`..`、`\`、`%2e%2e`、符号链接段均被拒绝。
+- 目录树：`.drafts/` 中的文章可见，`.git` 与符号链接不出现；排序规则（WS-2）。
 - 新建、重命名（含 `uniquify`）、移入回收站后磁盘与 `tree-changed` 事件正确（WS-3）。
-- 外部新建 / 修改 / 删除文件触发 `document.OnDiskChange` 与索引更新（WS-5、WS-4）。
+- 外部新建 / 修改 / 删除文件、改名文件夹时分别调用 `OnDiskChange` / `Removed`，索引同步更新（WS-4、WS-5）。
+- 新建文件夹后立即写入的文件不会漏掉。
 - 打开文章库时删除残留的临时文件。
-- `WriteAsset` 创建 `assets/`、处理重名（IMG-1）。
+- `WriteAsset` 创建 `assets/`、处理重名（IMG-1）；`ReadFile` 与 `WriteAsset` 的大小上限（NF-7）。
 - 资源路由拒绝越界路径与非图片文件。
