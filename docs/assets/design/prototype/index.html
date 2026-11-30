@@ -19,7 +19,8 @@
       <button class="act" data-toggle="files" data-tip="文章列表" data-key="⌘⇧E" data-icon="file-text"></button>
       <button class="act" data-toggle="history" data-tip="发布历史" data-icon="history"></button>
       <div class="gap"></div>
-      <button class="act" data-toggle="publish" data-tip="便捷发布" data-icon="send"></button>
+      <button class="act plug" data-toggle="publish" data-plugin-of="便捷发布" data-tip="便捷发布" data-icon="send"></button>
+      <button class="act plug" data-toggle="sample" data-plugin-of="示例插件" data-tip="示例插件" data-icon="puzzle"></button>
       <button class="act end" data-toggle="settings" data-tip="设置" data-key="⌘," data-icon="setting2"></button>
     </nav>
 
@@ -37,21 +38,27 @@
 
     <div class="split s-plugins" data-split="plugins"></div>
     <aside class="plugins" id="plugins">
-      <section class="panel zone" id="panel-history">
+      <section class="panel zone" id="panel-history" data-panel="history">
         <div class="head">
           <h2>发布历史</h2>
           <button class="ibtn" data-icon="x" data-tip="关闭" data-close="history"></button>
         </div>
         <div class="scroll" id="history"></div>
       </section>
-      <div class="hsplit" id="hsplit"></div>
-      <section class="panel zone grow" id="panel-publish">
+      <section class="panel zone" id="panel-publish" data-panel="publish">
         <div class="head">
           <h2>便捷发布</h2>
           <button class="ibtn" data-icon="window" data-tip="在独立窗口中打开" data-detach></button>
           <button class="ibtn" data-icon="x" data-tip="关闭" data-close="publish"></button>
         </div>
         <div class="scroll" id="publish"></div>
+      </section>
+      <section class="panel zone" id="panel-sample" data-panel="sample">
+        <div class="head">
+          <h2>示例插件</h2>
+          <button class="ibtn" data-icon="x" data-tip="关闭" data-close="sample"></button>
+        </div>
+        <div class="scroll"><p class="none">其他插件的面板</p></div>
       </section>
     </aside>
 

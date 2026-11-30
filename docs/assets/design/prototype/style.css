@@ -70,8 +70,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font: 400 14px/21px var(--font);
-  font-synthesis: none;
-  -webkit-font-smoothing: antialiased;
+  font-synthesis: style;
   overflow: hidden;
 }
 
@@ -124,7 +123,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .tip.show { opacity: 1; }
 
-.tip kbd, .key { font: 400 12px/12px var(--mono); color: var(--muted); margin-left: 12px; letter-spacing: .04em; }
+.tip kbd, .key { font: 400 13px/20px var(--mono); color: var(--muted); margin-left: 12px; letter-spacing: .04em; }
 
 /* Article list */
 
@@ -153,8 +152,6 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .row .leaf { width: 20px; flex: none; }
 
 .row .name { overflow: hidden; text-overflow: ellipsis; }
-
-.tree ul .row { padding-left: 25px; }
 
 /* Icon buttons and buttons */
 
@@ -197,6 +194,16 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .doc p, .doc ul, .doc ol, .doc blockquote, .doc .table, .doc pre, .doc figure { margin: 0 0 15px; }
 
 .doc p, .doc li { font-size: 18px; line-height: 32px; color: var(--text); }
+
+.doc h1:not(.title) { margin: 40px 0 15px; font-size: 30px; line-height: 40px; font-weight: 700; color: var(--title); }
+
+.doc h3 { margin: 30px 0 10px; font-size: 20px; line-height: 29px; font-weight: 600; color: var(--title); }
+
+.doc del { color: var(--muted); }
+
+.doc hr { border: 0; height: 1px; margin: 40px 0; background: var(--hover); }
+
+.doc figure img { display: block; width: 100%; height: auto; border-radius: 16px; }
 
 .doc h2 { margin: 40px 0 15px; font-size: 24px; line-height: 34px; font-weight: 600; color: var(--title); }
 
@@ -328,6 +335,10 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .card .status span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
+.card .status .end { display: flex; gap: 10px; flex: none; margin-left: auto; padding-left: 10px; color: var(--muted); }
+
+.card .status .end a { margin-left: 0; padding-left: 0; }
+
 .card .status .ico { margin-left: -3px; }
 
 .card .status.fail { color: var(--danger); }
@@ -425,7 +436,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .srow .lbl { flex: 1; color: var(--text); min-width: 0; }
 
-.srow .val { color: var(--muted); font-weight: 300; }
+.srow .val { color: var(--muted); font-size: 13px; line-height: 20px; font-weight: 400; }
 
 .select { display: inline-flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px 0 15px; border-radius: 12px; background: var(--hover); color: var(--title); }
 
@@ -436,6 +447,8 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); transition: transform .16s var(--ease); }
 
 .switch.on { background: var(--title); }
+
+[data-theme="dark"] .switch:not(.on)::after { background: var(--muted); }
 
 .switch.on::after { transform: translateX(18px); }
 
@@ -507,7 +520,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .field label { color: var(--text); }
 
-.input { height: 38px; padding: 0 13px; border-radius: 8px; background: var(--bg); border: 0; outline: none; color: var(--title); width: 100%; }
+.input { height: 38px; padding: 0 13px; border-radius: 8px; background: var(--hover); border: 0; outline: none; color: var(--title); width: 100%; }
 
 .input:focus { box-shadow: 0 0 0 2px var(--accent); }
 
@@ -519,7 +532,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .menu { position: fixed; z-index: 40; min-width: 200px; padding: 5px; background: var(--surface); border-radius: 16px; box-shadow: var(--float); }
 
-.menu .it { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 7px 0 10px; border-radius: 10px; color: var(--title); cursor: default; white-space: nowrap; }
+.menu .it { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 8px; color: var(--title); cursor: default; white-space: nowrap; }
 
 .menu .it .l { flex: 1; }
 
@@ -548,6 +561,14 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .toast .t .ico { color: var(--danger); margin-left: -3px; }
 
 .toast pre { margin: 6px 0 0; font: 400 13px/20px var(--mono); color: var(--muted); white-space: pre-wrap; }
+
+.toast pre .more { display: none; }
+
+.toast.open pre .more { display: inline; }
+
+.dragging { opacity: .6; }
+
+body.sorting, body.sorting * { cursor: grabbing; -webkit-user-select: none; user-select: none; }
 
 .toast .acts { display: flex; gap: 5px; margin: 15px 0 0 -10px; }
 

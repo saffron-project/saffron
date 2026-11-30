@@ -29,9 +29,9 @@
   // ---------------------------------------------------------------- state
 
   const S = {
-    files: true, history: true, publish: true, focus: false, settings: null,
+    files: true, history: true, publish: true, sample: false, detached: false, focus: false, settings: null,
     library: true, article: true, save: 'saved', words: 1024, conflict: false,
-    tableFocus: false, theme: 'system', statusbar: true, layoutBeforeFocus: null,
+    tableFocus: false, theme: 'system', statusbar: true,
   };
 
   const tree = [
@@ -54,24 +54,69 @@
     { id: 5, platform: '复制为富文本', copy: true, state: 'copied' },
   ];
   let cards = [allCards[0], { ...allCards[4], state: 'idle' }];
+  const accounts = ['baba.blog', 'work.site'];
+  const themeQ = params.get('theme') ? '&theme=' + params.get('theme') : '';
+
+  const pluginList = [
+    { name: '内置编辑器', type: '编辑器', on: true, locked: true },
+    { name: '浅色主题', type: '主题', on: true },
+    { name: '深色主题', type: '主题', on: true },
+    { name: '图片', type: '功能', on: true },
+    { name: '字数统计', type: '功能', on: true },
+    { name: '示例插件', type: '功能', on: true },
+    { name: '便捷发布', type: '发布', on: true },
+    { name: 'WordPress', type: '发布', on: true, settings: true },
+    { name: '复制为富文本', type: '发布', on: true },
+    { name: '掘金', type: '发布', on: false, local: true },
+  ];
+  const enabled = name => { const p = pluginList.find(x => x.name === name); return !p || p.on; };
+  const PANEL_PLUGIN = { publish: '便捷发布', sample: '示例插件' };
+  const panelOn = id => id === 'history' ? S.history : !!S[id] && enabled(PANEL_PLUGIN[id]);
 
   // ---------------------------------------------------------------- layout
 
   const win = $('#win');
 
   function apply() {
-    const panels = S.history || S.publish;
+    if (!win.isConnected) return;
+    const panels = layoutPanels();
     win.classList.toggle('no-files', !S.files);
     win.classList.toggle('no-plugins', !panels);
     win.classList.toggle('focus', S.focus);
     win.classList.toggle('settings-on', !!S.settings);
-    win.classList.toggle('no-status', !S.statusbar);
-    $('#panel-history').style.display = S.history ? '' : 'none';
-    $('#panel-publish').style.display = S.publish ? '' : 'none';
-    $('#hsplit').style.display = S.history && S.publish ? '' : 'none';
-    $('#panel-history').classList.toggle('grow', !S.publish);
-    $$('.act').forEach(b => b.classList.toggle('on', b.dataset.toggle === 'settings' ? !!S.settings : !S.settings && !!S[b.dataset.toggle]));
+    win.classList.toggle('no-status', !S.statusbar || !S.library);
+    $$('.act.plug').forEach(b => { b.style.display = S.library && enabled(b.dataset.pluginOf) ? '' : 'none'; });
+    const isOn = t => t === 'files' ? S.files : panelOn(t) || (t === 'publish' && S.detached);
+    $$('.act').forEach(b => b.classList.toggle('on', b.dataset.toggle === 'settings' ? !!S.settings : !S.settings && isOn(b.dataset.toggle)));
     renderCrumb();
+  }
+
+  // Visible panels stack in DOM order (draggable by title row); the last one
+  // fills the remaining height and each other one gets a resize handle below.
+  function layoutPanels() {
+    const box = $('#plugins');
+    $$('.hsplit', box).forEach(x => x.remove());
+    const vis = $$('.panel', box).filter(p => { const v = panelOn(p.dataset.panel); p.style.display = v ? '' : 'none'; return v; });
+    vis.forEach((p, i) => {
+      const last = i === vis.length - 1;
+      p.classList.toggle('grow', last);
+      if (last) { p.style.height = ''; p.style.flex = ''; } else p.after(hsplit(p));
+    });
+    return vis.length > 0;
+  }
+
+  function hsplit(panel) {
+    const sp = document.createElement('div');
+    sp.className = 'hsplit';
+    sp.addEventListener('pointerdown', e => {
+      const start = e.clientY, h0 = panel.offsetHeight;
+      sp.classList.add('drag');
+      sp.setPointerCapture(e.pointerId);
+      const move = ev => { panel.style.height = Math.max(120, h0 + ev.clientY - start) + 'px'; panel.style.flex = 'none'; };
+      sp.addEventListener('pointermove', move);
+      sp.addEventListener('pointerup', () => { sp.classList.remove('drag'); sp.removeEventListener('pointermove', move); }, { once: true });
+    });
+    return sp;
   }
 
   function renderCrumb() {
@@ -84,6 +129,7 @@
 
   function toggle(name) {
     if (name === 'settings') return S.settings ? closeSettings() : openSettings('general');
+    if (name === 'publish' && S.detached && pubWin && !pubWin.closed) return pubWin.focus();
     if (S.settings) S.settings = null;
     S[name] = !S[name];
     apply();
@@ -93,9 +139,9 @@
 
   function renderTree() {
     const row = (n, depth) => n.kids
-      ? `<li><div class="row" data-folder="${esc(n.name)}" tabindex="-1">${icon(n.open ? 'angle-down' : 'angle-right')}<span class="name">${esc(n.name)}</span></div>
+      ? `<li><div class="row" data-folder="${esc(n.name)}" tabindex="-1" style="padding-left:${10 + depth * 15}px">${icon(n.open ? 'angle-down' : 'angle-right')}<span class="name">${esc(n.name)}</span></div>
          ${n.open ? `<ul>${n.kids.map(k => row(k, depth + 1)).join('')}</ul>` : ''}</li>`
-      : `<li><div class="row${n.sel ? ' sel' : ''}" data-file="${esc(n.name)}" tabindex="-1"><span class="leaf"></span><span class="name">${esc(n.name)}</span></div></li>`;
+      : `<li><div class="row${n.sel ? ' sel' : ''}" data-file="${esc(n.name)}" tabindex="-1" style="padding-left:${10 + depth * 15}px"><span class="leaf"></span><span class="name">${esc(n.name)}</span></div></li>`;
     $('#tree').innerHTML = S.library ? tree.map(n => row(n, 0)).join('') : '<li class="tree-empty"><button class="btn" data-cmd="打开文章库">打开文件夹…</button></li>';
     $('#lib-name').textContent = S.library ? '我的文章库' : '';
   }
@@ -140,6 +186,8 @@
 
   // ---------------------------------------------------------------- writing area
 
+  const IMG = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 340"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#DCE3EA"/><stop offset="1" stop-color="#F3EEE6"/></linearGradient></defs><rect width="680" height="340" fill="url(#g)"/><path d="M0 270 Q170 230 340 262 T680 250 V340 H0Z" fill="#C9CFC4"/><path d="M420 340 C430 250 440 180 470 120" stroke="#6B5B4E" stroke-width="6" fill="none"/><path d="M455 160 C500 150 520 120 540 100" stroke="#6B5B4E" stroke-width="4" fill="none"/>' + [[470,112],[540,96],[500,140],[452,150],[520,124],[488,104]].map(([x, y], i) => `<g transform="translate(${x} ${y}) rotate(${i * 37})"><ellipse rx="9" ry="20" fill="#FBF6F1"/><ellipse rx="9" ry="20" fill="#F3E3E8" transform="rotate(60)"/><ellipse rx="8" ry="18" fill="#FFFFFF" transform="rotate(-60)"/></g>`).join('') + '</svg>');
+
   function renderWriting() {
     const w = $('#writing');
     if (!S.library) {
@@ -158,11 +206,15 @@
     w.innerHTML = `<article class="doc">${conflict}
       <h1 class="title" contenteditable="true" spellcheck="false">春天的第一篇</h1>
       <p>三月的风还带着凉意，楼下那棵玉兰却已经开了。每年这个时候，我都会写一篇长一点的文章，记下这一季想做的事，也记下那些<strong>还没想清楚</strong>的事。</p>
-      <p>今年的变化是，博客从旧主机搬到了 <a href="#">WordPress</a>，文章仍然是本地的 <code>.md</code> 文件，写完以后一次发到几个站点。</p>
+      <p>今年的变化是，博客从旧主机搬到了 <a href="#">WordPress</a>，文章仍然是本地的 <em>Markdown</em> 文件 <code>.md</code>，写完以后一次发到几个站点，<del>不再逐个复制粘贴</del>。</p>
+      <figure><img src="${IMG}" alt="玉兰"></figure>
+      <h1>计划</h1>
       <h2>想做的三件事</h2>
       <ol><li>每天早起写作一小时</li><li>读完《瓦尔登湖》</li><li>把旧文章整理成合集</li></ol>
+      <ul><li>周末去植物园</li><li>给旧照片补上说明</li></ul>
       <blockquote><p>写作不是为了被看见，而是为了看见。</p></blockquote>
       <h2>进度</h2>
+      <h3>三月</h3>
       <ul class="tasks"><li class="task done"><i></i><span>迁移博客到 WordPress</span></li><li class="task"><i></i><span>为每个站点创建应用密码</span></li></ul>
       <div class="table" id="table">${tbar}<table>
         <thead><tr><th>事项</th><th class="c">开始</th><th class="r">完成</th></tr></thead>
@@ -173,11 +225,21 @@
   title: article.title,
   status: <span class="tok-k">"publish"</span>,
 });</code></pre>
-      <figure class="missing">${icon('image')}玉兰.jpg</figure>
+      <hr>
+      <figure class="missing">${icon('image')}玉兰-远景.jpg</figure>
       <p>剩下的，等四月再写。</p>
     </article>`;
     hydrate(w);
   }
+
+  let saveTimer;
+  $('#writing').addEventListener('input', () => {
+    if (S.save === 'paused') return;
+    S.save = 'saving';
+    renderStatus();
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => { S.save = 'saved'; renderStatus(); }, 800);
+  });
 
   $('#writing').addEventListener('click', e => {
     if (e.target.closest('[data-resolve]')) { S.conflict = false; S.save = 'saved'; renderWriting(); renderStatus(); }
@@ -196,10 +258,10 @@
     const st = (ic, text, extra = '', cls = '') => `<div class="status ${cls}">${icon(ic, ic === 'refresh' ? 'spin' : '')}<span>${esc(text)}</span>${extra}</div>`;
     const open = c.link ? '<a href="#">打开</a>' : '';
     const row = c.state === 'publishing' ? st('refresh', `发布中 · ${c.progress}`)
-      : c.state === 'failed' ? st('x-circle', c.reason, open, 'fail')
+      : c.state === 'failed' ? st('x-circle', c.reason, c.last ? `<span class="end"><span>${esc(c.last)}</span>${open}</span>` : '', 'fail')
       : c.state === 'copied' ? st('check', '已复制')
       : c.state === 'config' ? st('alert-circle', '需要配置账号')
-      : c.last ? st('check', c.last, open) : '<div class="status"></div>';
+      : c.last ? st('check', c.last, open) : st('send', '待发布');
     const btn = c.copy ? '复制' : c.state === 'config' ? '配置' : c.state === 'failed' ? '重试' : '发布';
     const busy = c.state === 'publishing' ? ' disabled' : '';
     const seg = c.copy || c.state === 'config' ? '' : `<div class="seg" role="radiogroup">
@@ -210,8 +272,9 @@
   }
 
   function renderPublish(target = $('#publish')) {
-    const n = cards.filter(c => !c.copy && c.acct).length;
-    target.innerHTML = `<div class="cards">${cards.map(cardHTML).join('')}</div>
+    const vis = cards.filter(c => enabled(c.platform));
+    const n = vis.filter(c => !c.copy && c.acct).length;
+    target.innerHTML = `<div class="cards">${vis.map(cardHTML).join('')}</div>
       <div class="pfoot"><button class="add" data-add-card>${icon('plus')}添加平台账号</button><button class="btn primary publish-all" data-cmd="一键发布全部"><span>一键发布</span><span>${n}</span></button></div>`;
     hydrate(target);
   }
@@ -236,12 +299,34 @@
     if (cmd) return run(cmd.dataset.cmd);
     const close = t.closest('[data-close]');
     if (close) { S[close.dataset.close] = false; return apply(); }
-    if (t.closest('[data-detach]')) return window.open('?s=C3' + (params.get('theme') ? '&theme=' + params.get('theme') : ''), 'saffron-publish', 'width=420,height=860');
+    if (t.closest('[data-detach]')) {
+      pubWin = window.open('?s=C3&from=main' + themeQ, 'saffron-publish', 'width=420,height=860');
+      S.publish = false; S.detached = true;
+      return apply();
+    }
     const act = t.closest('.act');
     if (act) return toggle(act.dataset.toggle);
   });
 
   function renderPublishAll() { if ($('#publish')) renderPublish(); }
+
+  // ---------------------------------------------------------------- detached publish window (C3)
+  //
+  // The panel moves between the plugin area and its own window: only one of
+  // them shows it, and the cards travel with it via postMessage.
+
+  let pubWin = null;
+  addEventListener('message', e => {
+    const m = e.data || {};
+    if (m.saffron === 'hello') return e.source.postMessage({ saffron: 'cards', cards }, '*');
+    if (m.saffron === 'cards') { cards = m.cards; return renderPublishAll(); }
+    if (m.saffron === 'dock' || m.saffron === 'closed') {
+      cards = m.cards; S.detached = false; pubWin = null;
+      if (m.saffron === 'dock') { S.publish = true; if (S.settings) S.settings = null; }
+      renderPublishAll(); apply();
+    }
+  });
+  addEventListener('pagehide', () => { if (pubWin && !pubWin.closed) pubWin.close(); });
 
   function publishCard(id) {
     const c = cards.find(x => x.id === id);
@@ -262,28 +347,18 @@
       failed: `<span class="fail">${icon('x-circle')}保存失败 · 磁盘已满<button>详情</button></span>`,
       paused: '<span>自动保存已暂停</span>',
     }[S.save];
-    $('#status').innerHTML = `${S.library ? left : ''}<span class="grow"></span>${S.article && S.library ? `<span>${S.words.toLocaleString('en-US')} 字</span>` : ''}`;
+    if (!win.isConnected) return;
+    $('#status').innerHTML = `${S.library && S.article ? left : ''}<span class="grow"></span>${S.article && S.library ? `<span>${S.words.toLocaleString('en-US')} 字</span>` : ''}`;
   }
 
   // ---------------------------------------------------------------- settings
-
-  const pluginList = [
-    { name: '内置编辑器', type: '编辑器', on: true, locked: true },
-    { name: '浅色主题', type: '主题', on: true },
-    { name: '深色主题', type: '主题', on: true },
-    { name: '图片', type: '功能', on: true },
-    { name: '字数统计', type: '功能', on: true },
-    { name: '便捷发布', type: '发布', on: true },
-    { name: 'WordPress', type: '发布', on: true, settings: true },
-    { name: '复制为富文本', type: '发布', on: true },
-    { name: '掘金', type: '发布', on: false, local: true },
-  ];
 
   function openSettings(page) { S.settings = page; renderSettings(); apply(); }
   function closeSettings() { S.settings = null; apply(); }
 
   function renderSettings(filter = '') {
-    const nav = [['general', '通用', ['文章库', '主题', '编辑器', '显示底栏']], ['plugins', '插件管理', pluginList.map(p => p.name)], null, ['wordpress', 'WordPress', ['账号', '添加账号']]];
+    if (S.settings === 'wordpress' && !enabled('WordPress')) S.settings = 'plugins';
+    const nav = [['general', '通用', ['文章库', '主题', '编辑器插件', '显示底栏']], ['plugins', '插件管理', pluginList.map(p => p.name)], null, ...(enabled('WordPress') ? [['wordpress', 'WordPress', ['账号', '添加账号']]] : [])];
     const match = item => !filter || item[1].includes(filter) || item[2].some(k => k.includes(filter));
     const grp = items => items.filter(match).map(([id, label]) => `<div class="row${S.settings === id ? ' sel' : ''}" data-page="${id}">${label}</div>`).join('');
     const cut = nav.indexOf(null);
@@ -295,8 +370,8 @@
       general: `<div class="top"><h1>通用</h1>${back}</div>
         <div class="sgroup"><h2>文章库</h2><div class="srow"><span class="lbl">当前文章库</span><span class="val">~/Writing</span><button class="btn">更改…</button></div></div>
         <div class="sgroup"><h2>外观</h2><div class="srow"><span class="lbl">主题</span><div class="seg" data-theme-seg>
-          ${[['system', '跟随系统'], ['light', '浅色'], ['dark', '深色']].map(([k, l]) => `<button class="${theme === k ? 'on' : ''}" data-set-theme="${k}">${l}</button>`).join('')}</div></div></div>
-        <div class="sgroup"><h2>编辑器</h2><div class="srow"><span class="lbl">编辑器</span><button class="select">内置编辑器${icon('angle-down')}</button></div></div>
+          ${[['system', '跟随系统'], ['light', '浅色', '浅色主题'], ['dark', '深色', '深色主题']].filter(o => !o[2] || enabled(o[2])).map(([k, l]) => `<button class="${theme === k ? 'on' : ''}" data-set-theme="${k}">${l}</button>`).join('')}</div></div></div>
+        <div class="sgroup"><h2>编辑器</h2><div class="srow"><span class="lbl">编辑器插件</span><button class="select">内置编辑器${icon('angle-down')}</button></div></div>
         <div class="sgroup"><h2>界面</h2><div class="srow"><span class="lbl">显示底栏</span><button class="switch${S.statusbar ? ' on' : ''}" data-statusbar role="switch" aria-checked="${S.statusbar}"></button></div></div>`,
       plugins: `<div class="top"><h1>插件管理</h1><button class="btn">从文件夹安装…</button>${back}</div>
         ${pluginList.map(p => `<div class="srow plugin-row zone"><span class="lbl">${p.name}</span>
@@ -304,7 +379,7 @@
           <span class="type">${p.type}</span><span class="slot">${p.locked ? icon('lock') : ''}</span><button class="switch${p.on ? ' on' : ''}" role="switch" aria-checked="${p.on}"${p.locked ? ' disabled' : ''} data-plugin="${p.name}"></button></div>`).join('')}`,
       wordpress: `<div class="top"><h1>WordPress</h1>${back}</div>
         <div class="sgroup"><h2>账号</h2>
-          ${['baba.blog', 'work.site'].map(s => `<div class="srow zone"><span class="lbl">baba · ${s}</span><button class="btn sm text">删除</button></div>`).join('')}
+          ${accounts.map(s => `<div class="srow zone"><span class="lbl">baba · ${s}</span><button class="btn sm text">删除</button></div>`).join('')}
           <button class="add" data-new-account>${icon('plus')}添加账号</button></div>`,
     };
     $('#spage').innerHTML = pages[S.settings] || '';
@@ -327,9 +402,17 @@
     if (th) { S.theme = th.dataset.setTheme; setTheme(); return renderSettings(); }
     if (t.closest('[data-statusbar]')) { S.statusbar = !S.statusbar; apply(); return renderSettings(); }
     const pl = t.closest('[data-plugin]');
-    if (pl && !pl.disabled) { const p = pluginList.find(x => x.name === pl.dataset.plugin); p.on = !p.on; return renderSettings(); }
-    if (t.closest('[data-new-account]')) return dialogAccount();
+    if (pl && !pl.disabled) { const p = pluginList.find(x => x.name === pl.dataset.plugin); p.on = !p.on; return pluginsChanged(); }
+    if (t.closest('[data-new-account]')) return dialogAccount({ from: 'settings' });
   });
+
+  // Disabling a plugin removes all of its UI at once (PL-3).
+  function pluginsChanged() {
+    if (S.theme !== 'system' && !enabled(S.theme === 'dark' ? '深色主题' : '浅色主题')) { S.theme = 'system'; setTheme(); }
+    renderPublishAll();
+    apply();
+    if (S.settings) renderSettings();
+  }
 
   function setTheme() {
     root.dataset.theme = S.theme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : S.theme;
@@ -382,6 +465,14 @@
     return i === q.length ? out : null;
   }
 
+  // Matches the name first, then the second column (command source or file path).
+  function match(name, second, q) {
+    const n = fuzzy(name, q);
+    if (n !== null) return { html: n, sub: esc(second) };
+    const s = fuzzy(second, q);
+    return s === null ? { html: null } : { html: esc(name), sub: s };
+  }
+
   let pal = { items: [], sel: 0 };
 
   function palette(initial = '') {
@@ -408,14 +499,14 @@
     let items;
     if (isCmd) {
       const ordered = [...commands].sort((a, b) => (recent.includes(b[0]) - recent.includes(a[0])) || (recent.indexOf(a[0]) - recent.indexOf(b[0])));
-      items = ordered.map(c => ({ html: fuzzy(c[0], q), c, recent: recent.includes(c[0]), run: () => { hideLayer(); run(c[0]); } })).filter(x => x.html !== null);
+      items = ordered.map(c => ({ ...match(c[0], c[1], q), c, recent: recent.includes(c[0]), run: () => { hideLayer(); run(c[0]); } })).filter(x => x.html !== null);
     } else {
-      items = articles.map(a => ({ html: fuzzy(a[0], q), a, run: () => hideLayer() })).filter(x => x.html !== null);
+      items = articles.map(a => ({ ...match(a[0], a[1], q), a, run: () => hideLayer() })).filter(x => x.html !== null);
     }
     pal.items = items;
     const firstOther = items.findIndex(x => !x.recent);
     $('#pl').innerHTML = items.map((x, i) => `<li data-i="${i}" class="${i === pal.sel ? 'sel' : ''}${isCmd && i === firstOther && i > 0 ? ' gap' : ''}">
-      <span class="n">${x.html}</span>${x.c ? `<span class="p">${x.c[1]}</span><span class="key">${x.c[2]}</span>` : `<span class="p">${esc(x.a[1])}</span>`}</li>`).join('');
+      <span class="n">${x.html}</span><span class="p">${x.sub}</span>${x.c ? `<span class="key">${x.c[2]}</span>` : ''}</li>`).join('');
   }
 
   function dialogConfirm() {
@@ -428,11 +519,11 @@
     $('#d-cancel').focus();
   }
 
-  function dialogAddCard(step = 1) {
+  function dialogAddCard(step = 1, pick = accounts[0]) {
     const body = step === 1
       ? `<h2>选择平台</h2><ul class="list pick"><li data-pick="wp" class="sel"><span class="grow">WordPress</span>${icon('angle-right')}</li><li data-pick="copy"><span class="grow">复制为富文本</span></li></ul>
         <div class="foot"><button class="btn" data-x>取消</button></div>`
-      : `<h2>选择账号</h2><ul class="list pick"><li data-acct="baba.blog" class="sel"><span class="grow">baba.blog</span>${icon('check')}</li><li data-acct="work.site"><span class="grow">work.site</span></li>
+      : `<h2>选择账号</h2><ul class="list pick">${accounts.map(a => `<li data-acct="${esc(a)}"${a === pick ? ' class="sel"' : ''}><span class="grow">${esc(a)}</span>${a === pick ? icon('check') : ''}</li>`).join('')}
         <li data-new>${icon('plus')}<span class="grow">添加新账号</span></li></ul>
         <div class="foot"><button class="btn text left" data-prev>上一步</button><button class="btn" data-x>取消</button><button class="btn primary" data-ok>添加</button></div>`;
     showLayer(`<div class="dialog" role="dialog" style="width:420px">${body}</div>`);
@@ -441,7 +532,7 @@
       const t = e.target;
       if (t.closest('[data-x]')) return hideLayer();
       if (t.closest('[data-prev]')) return dialogAddCard(1);
-      if (t.closest('[data-new]')) return dialogAccount();
+      if (t.closest('[data-new]')) return dialogAccount({ from: 'card' });
       const pick = t.closest('[data-pick]');
       if (pick) {
         if (pick.dataset.pick === 'copy') { cards.push({ id: Date.now(), platform: '复制为富文本', copy: true, state: 'idle' }); renderPublishAll(); return hideLayer(); }
@@ -457,19 +548,29 @@
     });
   }
 
-  function dialogAccount(showError = false) {
+  // The sample password is rejected (D5); any other password is accepted and
+  // the new account is selected in the account step (D4-2) or listed in E3.
+  const BAD_PASSWORD = 'abcd efgh ijkl mnop';
+  function dialogAccount({ error = false, from = 'card', vals = ['https://new.blog', 'baba', BAD_PASSWORD] } = {}) {
     showLayer(`<div class="dialog" role="dialog"><h2>添加 WordPress 账号</h2>
-      <div class="field"><label for="f1">站点地址</label><input class="input" id="f1" value="https://baba.blog"></div>
-      <div class="field"><label for="f2">用户名</label><input class="input" id="f2" value="baba"></div>
-      <div class="field"><label for="f3">应用密码</label><input class="input" id="f3" type="password" value="abcd efgh ijkl mnop"></div>
-      ${showError ? `<div class="error">${icon('x-circle')}401 应用密码无效</div>` : ''}
+      <div class="field"><label for="f1">站点地址</label><input class="input" id="f1" value="${esc(vals[0])}"></div>
+      <div class="field"><label for="f2">用户名</label><input class="input" id="f2" value="${esc(vals[1])}"></div>
+      <div class="field"><label for="f3">应用密码</label><input class="input" id="f3" type="password" value="${esc(vals[2])}"></div>
+      ${error ? `<div class="error">${icon('x-circle')}401 应用密码无效</div>` : ''}
       <div class="foot"><button class="btn" data-x>取消</button><button class="btn primary" data-ok>校验并保存</button></div></div>`);
     const d = $('.dialog', layer);
     $('[data-x]', d).onclick = hideLayer;
     $('[data-ok]', d).onclick = e => {
+      const v = ['#f1', '#f2', '#f3'].map(s => $(s, d).value);
       e.currentTarget.textContent = '校验中…';
       e.currentTarget.disabled = true;
-      setTimeout(() => dialogAccount(true), 900);
+      setTimeout(() => {
+        if (v[2].trim() === BAD_PASSWORD) return dialogAccount({ error: true, from, vals: v });
+        const host = v[0].replace(/^https?:\/\//, '').replace(/\/.*$/, '') || 'new.blog';
+        if (!accounts.includes(host)) accounts.push(host);
+        if (from === 'settings') { hideLayer(); return renderSettings(); }
+        dialogAddCard(2, host);
+      }, 900);
     };
   }
 
@@ -477,11 +578,16 @@
     const t = document.createElement('div');
     t.className = 'toast zone';
     t.innerHTML = `<div class="t">${icon('x-circle')}插件「WordPress」出错</div>
-      <pre>TypeError: Cannot read properties of undefined (reading 'id')</pre>
-      <div class="acts"><button class="btn sm text">详情</button><button class="btn sm text">停用插件</button></div>
+      <pre>TypeError: Cannot read properties of undefined (reading 'id')<span class="more">
+    at publish (wordpress/main.js:42:17)
+    at async Card.run (quick-publish/card.js:88:5)
+    at async PluginHost.call (core/plugins.js:131:12)</span></pre>
+      <div class="acts"><button class="btn sm text" data-more>详情</button><button class="btn sm text" data-off>停用插件</button></div>
       <button class="ibtn x" data-icon="x" aria-label="关闭"></button>`;
     hydrate(t);
     $('.x', t).onclick = () => t.remove();
+    $('[data-more]', t).onclick = e => { const open = t.classList.toggle('open'); e.currentTarget.textContent = open ? '收起' : '详情'; };
+    $('[data-off]', t).onclick = () => { pluginList.find(p => p.name === 'WordPress').on = false; t.remove(); pluginsChanged(); };
     $('#toasts').append(t);
   }
 
@@ -496,7 +602,7 @@
   function run(name) {
     const map = {
       '一键发布全部': () => { S.publish = true; apply(); dialogConfirm(); },
-      '发布当前卡片': () => publishCard(cards[0].id),
+      '发布当前卡片': () => { const c = cards.find(x => enabled(x.platform)); if (c) publishCard(c.id); },
       '打开文章库': () => { S.library = true; S.article = true; S.files = true; renderAll(); },
       '快速打开文章': () => palette(''),
       '新建文章': () => { S.article = true; renderAll(); },
@@ -528,6 +634,8 @@
     hit(e.shiftKey && k === 'e', () => toggle('files'));
     hit(e.shiftKey && k === 'f', () => setFocus(!S.focus));
     hit(k === ',', () => openSettings('general'));
+    hit(!e.shiftKey && k === 'o', () => run('打开文章库'));
+    hit(!e.shiftKey && k === 'n', () => run('新建文章'));
     hit(e.shiftKey && e.key === 'Enter', () => run('一键发布全部'));
   });
 
@@ -585,14 +693,54 @@
     sp.addEventListener('pointerup', () => { sp.classList.remove('drag'); sp.removeEventListener('pointermove', move); }, { once: true });
   }));
 
-  $('#hsplit').addEventListener('pointerdown', e => {
-    const sp = e.currentTarget, panel = $('#panel-history');
-    const start = e.clientY, h0 = panel.offsetHeight;
-    sp.classList.add('drag');
-    sp.setPointerCapture(e.pointerId);
-    const move = ev => { panel.style.height = Math.max(120, h0 + ev.clientY - start) + 'px'; panel.style.flex = 'none'; };
-    sp.addEventListener('pointermove', move);
-    sp.addEventListener('pointerup', () => { sp.classList.remove('drag'); sp.removeEventListener('pointermove', move); }, { once: true });
+  // ---------------------------------------------------------------- drag to reorder
+  //
+  // Sidebar plugin icons, plugin panels (by title row) and publish cards.
+  // A press becomes a drag after 5px; the click that ends a drag is dropped.
+
+  let dropClick = false;
+  addEventListener('click', e => { if (dropClick) { e.stopPropagation(); e.preventDefault(); } }, true);
+
+  function sortable(root, itemSel, handleSel, done) {
+    root.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      const handle = e.target.closest(handleSel);
+      if (!handle || e.target.closest('input, a, .seg, .ibtn, .btn, .switch')) return;
+      const item = handle.closest(itemSel), box = item.parentElement, y0 = e.clientY;
+      let dragging = false;
+      const move = ev => {
+        if (!dragging) {
+          if (Math.abs(ev.clientY - y0) < 5) return;
+          dragging = true;
+          item.classList.add('dragging');
+          document.body.classList.add('sorting');
+        }
+        const sibs = $$(':scope > ' + itemSel, box).filter(x => x !== item && x.offsetParent);
+        const next = sibs.find(x => { const r = x.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; });
+        if (next) { if (item.nextElementSibling !== next) box.insertBefore(item, next); } else if (sibs.length) sibs[sibs.length - 1].after(item);
+      };
+      const up = () => {
+        document.removeEventListener('pointermove', move);
+        document.removeEventListener('pointerup', up);
+        if (!dragging) return;
+        item.classList.remove('dragging');
+        document.body.classList.remove('sorting');
+        dropClick = true;
+        setTimeout(() => { dropClick = false; });
+        done();
+      };
+      document.addEventListener('pointermove', move);
+      document.addEventListener('pointerup', up);
+    });
+  }
+
+  sortable($('#activity'), '.act.plug', '.act.plug', () => {});
+  sortable($('#plugins'), '.panel', '.panel .head', apply);
+  sortable(document, '.card', '.card', () => {
+    const ids = $$('.card').map(x => +x.dataset.card);
+    const at = c => { const i = ids.indexOf(c.id); return i < 0 ? Infinity : i; };
+    cards.sort((a, b) => at(a) - at(b));
+    renderPublishAll();
   });
 
   // ---------------------------------------------------------------- multi-level menus (desktop)
@@ -749,6 +897,7 @@
   // ---------------------------------------------------------------- screens
 
   function renderAll() {
+    if (!win.isConnected) return renderPublish();
     renderTree();
     renderWriting();
     renderHistory();
@@ -768,11 +917,13 @@
     A2() { Object.assign(S, { files: false, history: false, publish: false }); },
     A3() { S.focus = true; },
     A4() { Object.assign(S, { library: false, files: false, history: false, publish: false }); },
-    'A4-2'() { Object.assign(S, { article: false, history: false, publish: false }); },
-    B1() {},
-    B2() { return () => { const m = ctxOn('春天的第一篇'); const it = $('.it', m.el); setHot(m, it); openSub(m, it); setHot(m.child, $('.it', m.child.el)); }; },
+    'A4-2'() { Object.assign(S, { article: false, history: false, publish: false }); findNode('春天的第一篇').sel = false; },
+    B1() { S.sample = true; },
+    B2() { findNode('草稿').open = true; return () => { const m = ctxOn('春天的第一篇'); const it = $('.it', m.el); setHot(m, it); openSub(m, it); setHot(m.child, $('.it', m.child.el)); }; },
     B3() { Object.assign(S, { files: false, history: false, publish: false, tableFocus: true }); return () => { $('#writing').scrollTop = $('#table').offsetTop - 120; $('pre.zone').classList.add('pin'); }; },
     B4() { S.save = 'failed'; },
+    'B4-2'() { S.save = 'saving'; },
+    'B4-3'() { S.save = 'paused'; },
     C1() { S.publish = false; },
     'C1-EMPTY'() { S.publish = false; },
     C2() { S.history = false; cards = allCards.map(c => ({ ...c })); return () => $('.card').classList.add('pin'); },
@@ -782,19 +933,29 @@
     D3() { S.history = false; cards = allCards.slice(0, 3).map(c => ({ ...c, state: 'idle' })); return dialogConfirm; },
     D4() { return () => dialogAddCard(1); },
     'D4-2'() { return () => dialogAddCard(2); },
-    D5() { return () => dialogAccount(true); },
+    D5() { return () => dialogAccount({ error: true, vals: ['https://baba.blog', 'baba', BAD_PASSWORD] }); },
     D6() { Object.assign(S, { conflict: true, save: 'paused' }); },
     D7() { return toast; },
     E1() { S.settings = 'general'; },
-    E2() { S.settings = 'plugins'; return () => $$('.plugin-row')[8].classList.add('pin'); },
+    E2() { S.settings = 'plugins'; return () => $$('.plugin-row').find(r => r.textContent.includes('掘金')).classList.add('pin'); },
     E3() { S.settings = 'wordpress'; },
   };
 
   function detach() {
-    document.body.innerHTML = `<div class="detached"><header class="topbar"><div class="lights"><i></i><i></i><i></i></div><div class="crumb">便捷发布</div><div></div></header>
-      <section class="panel"><div class="scroll" id="publish"></div><button class="btn text" style="align-self:flex-start;margin:24px 0 0" data-back-dock>回到插件区</button></section></div>`;
+    win.remove();
+    document.body.insertAdjacentHTML('afterbegin', `<div class="detached"><header class="topbar"><div class="lights"><i></i><i></i><i></i></div><div class="crumb">便捷发布</div><div></div></header>
+      <section class="panel"><div class="scroll" id="publish"></div><button class="btn text" style="align-self:flex-start;margin:24px 0 0" data-back-dock>回到插件区</button></section></div>`);
     renderPublish();
-    $('[data-back-dock]').onclick = () => window.close();
+    const main = params.get('from') === 'main' && window.opener;
+    if (main) main.postMessage({ saffron: 'hello' }, '*');
+    let docked = false;
+    $('[data-back-dock]').onclick = () => {
+      if (!main) { location.href = '?s=A1' + themeQ; return; }
+      docked = true;
+      main.postMessage({ saffron: 'dock', cards }, '*');
+      window.close();
+    };
+    addEventListener('pagehide', () => { if (main && !docked) main.postMessage({ saffron: 'closed', cards }, '*'); });
   }
 
   const setup = (screens[screen] || screens.A1)();
