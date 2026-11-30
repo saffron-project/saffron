@@ -11,7 +11,7 @@
 | 前端框架 | 待定 |
 | 编辑器内核 | 待定（内置编辑器的需求见 `readme.md` §插件类型 第 2 条） |
 | 字体 | Geist Serif、Geist、Geist Mono（npm `geist`）、Noto Serif SC；用途与打包见 `docs/design.md` §字体 |
-| 图标 | Reicon（Outline）；规格见 `docs/design.md` §设计风格 |
+| 图标 | Reicon（Outline）；规格见 `docs/design.md` §图标 |
 
 ## 开发流程
 
