@@ -1,6 +1,6 @@
 # 产品需求文档（PRD）
 
-本文把 `readme.md` 各章节（§设计宗旨 至 §MVP 范围）中的需求细化为可验收的功能需求。`readme.md` 已写明的内容在此只以 `` `readme.md` §章节 `` 引用，不复述；架构与实现方式写在 `docs/design.md`，技术选型写在 `docs/develop.md` §技术选型。
+本文把 `readme.md` 各章节（§设计宗旨 至 §MVP 范围）中的需求细化为可验收的功能需求。`readme.md` 已写明的内容在此只以 `` `readme.md` §章节 `` 引用，不复述；界面与交互写在 `docs/design.md`，架构与实现方式写在 `docs/architecture.md`，技术选型写在 `docs/develop.md` §技术选型。
 
 ## 目标用户与核心场景
 
