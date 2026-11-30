@@ -12,7 +12,7 @@
 import type { Root } from 'mdast';
 
 export function parse(body: string): Root;          // remark-parse + remark-gfm
-export function images(tree: Root): { node: Image; url: string }[];  // 按出现顺序
+export function images(tree: Root): { node: Image | ImageReference; url: string }[];  // 按出现顺序；引用式图片的 url 取对应 definition 的目标，无定义或定义为空时跳过
 export function toHtml(tree: Root, opts?: HtmlOptions): string;
 export function wordCount(tree: Root): number;
 
@@ -27,6 +27,7 @@ interface HtmlOptions {
 ### 解析
 
 - 支持 CommonMark 与 GFM（表格、删除线、任务列表、自动链接）；不启用脚注、数学公式等扩展。正文中如有这些语法，按 CommonMark 规则作为普通文本或 HTML 处理。
+- `images()` 同时覆盖直接图片 `![a](url)` 与引用式图片 `![a][id]`：引用式按 `definition` 解析出目标地址，两种节点混在一起时按在正文中的出现顺序返回（WP-3 要求本地图片全部上传，引用式也不例外）。
 
 ### 转 HTML
 
@@ -41,7 +42,7 @@ interface HtmlOptions {
 对每段文字：
 
 1. 每个 CJK 字符计 1：Unicode 脚本为 Han、Hiragana、Katakana、Hangul 的字符，以及 CJK 兼容表意文字。
-2. 其余字符中，连续的字母与数字（`\p{L}` 与 `\p{N}`，不含上一条的字符）计 1。
+2. 其余字符中，连续的英文字母与数字（ASCII `a-z`、`A-Z`、`0-9`）计 1（按 WC-1 字面规则；带附加符号的拉丁字母、西里尔字母等不计入，如需扩大范围先更新 WC-1）。
 3. 标点、符号、空白不计。
 
 示例：「Saffron 是写作工具，v2 版本。」计为 9（`Saffron` 1、`是写作工具` 5、`v2` 1、`版本` 2）。
