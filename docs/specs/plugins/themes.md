@@ -18,16 +18,16 @@
 ## 取值
 
 - 颜色取 `docs/design.md` §色彩 的浅色 / 深色两列；`--scrim`、`--float` 取原型 `docs/assets/design/prototype/style.css` 中的值。
-- 字体按 `docs/design.md` §字体：`--font` 为 Geist Serif 与 Noto Serif SC，`--font-bold` 为 Geist 静态 SemiBold / Bold 与 Noto Serif SC，`--mono` 为 Geist Mono 与 Noto Serif SC。
+- 字体：`--font`、`--font-bold`、`--mono` 分别对应 `docs/design.md` §字体 表中的界面与正文、加粗、代码三行，字体名与字重决策不复述。
 
 ## 字体打包
 
 - 字体文件放在 `plugins/_shared/fonts/`，两个主题插件的 CSS 以 `/plugins/_shared/fonts/…` 引用，不重复打包（`docs/specs/core/plugin.md` §来源）。
-- 打包的字重只包含 `docs/design.md` §字体 中用到的：Geist Serif Regular、Geist 静态 600 / 700、Geist Mono 可变字体、Noto Serif SC 可变字体；全部离线可用（NF-4）。
+- 打包的字重只包含 `docs/design.md` §字体 中用到的那些；全部离线可用（NF-4）。
 - 字体授权文件（OFL）随字体放在同一文件夹。
 
 ## 测试
 
 - 两个主题下的截图基线（`docs/specs/frontend/shell.md` §测试）。
 - 断网时字体正常加载。
-- 两个主题插件都停用后，界面回退到浅色主题的变量取值，仍可使用。
+- 两个主题插件都停用后，界面使用 `ui-kit` 内置的浅色 fallback 变量，仍可使用（`docs/specs/frontend/ui-kit.md` §主题变量）。

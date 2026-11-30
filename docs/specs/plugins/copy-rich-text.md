@@ -19,7 +19,7 @@
 `publish({ article })`：
 
 1. `toHtml(parse(article.body), { inlineStyles })`：样式内联到元素上，因为富文本编辑器粘贴时通常丢弃 `<style>` 与 class。内联样式只设置结构性的属性（标题字号与字重、引用左边线、代码等宽字体与底色、表格边框、列表缩进），颜色使用中性色，不依赖当前主题。
-2. 本地图片转为 `data:` URI 嵌入（读取 `ctx.workspace.readFile`）；网络图片保留原地址。部分平台不接受 `data:` 图片，粘贴后需用户在平台上重新上传，这是复制方式的固有限制。
+2. 经 `rewriteImage` 处理图片地址：`ctx.workspace.resolve(article.path, url)` 能解析为文章库路径的（含引用式图片），`ctx.workspace.readFile` 读取后转为 `data:` URI 嵌入，MIME 按扩展名推断；网络图片保留原地址。不接受内嵌图片数据的平台上，本地图片需用户重新上传（CP-1 验收的已知限制，`docs/prd.md` §功能需求）。
 3. 不输出文章标题，标题通常由平台单独填写。
 4. `ctx.clipboard.write({ html, text: article.body })`。
 5. 没有编辑页地址，不打开浏览器（PB-1）。
@@ -29,4 +29,4 @@
 
 - ED-1 每种语法的 HTML 快照，粘贴到常见富文本编辑器后样式正确（原生冒烟清单，CP-1）。
 - 不调用 `publishHistory.add`。
-- 本地图片以 `data:` URI 嵌入，网络图片保留原地址。
+- 直接与引用式本地图片都以 `data:` URI 嵌入，网络图片保留原地址。

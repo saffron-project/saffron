@@ -11,7 +11,7 @@
 ```json
 { "id": "saffron.editor", "name": "内置编辑器", "version": "0.1.0", "apiVersion": 1,
   "type": "editor", "main": "dist/editor.js",
-  "contributes": { "editor": { "id": "default", "name": "内置编辑器" } } }
+  "contributes": { "editor": { "name": "内置编辑器" } } }
 ```
 
 ## 行为
@@ -33,11 +33,11 @@
 | 有序列表 | 行首 `1.` 加空格 | `Mod+Shift+7` |
 | 任务列表 | 行首 `- [ ]` 加空格 | `Mod+Shift+9` |
 | 链接 | `[文字](地址)` | `Mod+K` |
-| 图片 | `![说明](地址)` | `Mod+Shift+I`，由图片插件的「插入图片」命令提供（`docs/specs/plugins/image.md`），编辑器不处理该快捷键 |
+| 图片 | `![说明](地址)` | `Mod+Shift+I`：插入图片语法模板，光标落在地址处 |
 | 分割线 | 行首 `---` 后回车 | `Mod+Shift+-` |
 | 表格 | 行首 `\| a \| b \|` 后回车 | `Mod+Alt+T`（插入 3 × 3 表格） |
 
-以上快捷键不与核心快捷键冲突（`docs/specs/frontend/commands.md` §核心命令）。
+以上快捷键在编辑器自己的 DOM 上处理（`docs/specs/frontend/commands.md` §快捷键），不与核心快捷键冲突（`docs/specs/frontend/commands.md` §核心命令）。图片插件的「插入图片」是额外能力（选择文件并保存到 `assets/`），语法快捷键始终属于编辑器，不随图片插件停用而消失（ED-1、PL-3）。
 
 ### 序列化规范
 
@@ -84,5 +84,5 @@
 - ED-3：`testdata/markdown/` 中的每篇语料打开后不编辑，`getBody()` 与原正文逐字节相同；修改一处后只有该块变化。
 - ED-4：修改标题只改变 `title`。
 - ED-5：两篇文章交替编辑后各自撤销互不影响。
-- ED-6：断网时网络图片显示占位，输入不受影响。
-- NF-3：10 万字文档在末尾与中部连续输入的按键到显示延迟（Playwright WebKit，`docs/develop.md` §测试 性能）。
+- ED-6：库内相对路径图片与网络图片正常显示；断网时网络图片显示占位，输入不受影响。
+- NF-3：10 万字文档在末尾与中部连续输入的按键到显示延迟（Playwright WebKit 为近似回归环境，另需真实 Wails WebView 的发布前手工验证，`docs/develop.md` §测试 性能）。

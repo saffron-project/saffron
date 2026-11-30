@@ -1,6 +1,6 @@
 # 便捷发布 Spec
 
-插件：`plugins/quick-publish/`，id `saffron.quick-publish`，类型 `publish` · 需求：PB-2 ~ PB-5、UI-6、CMD-3 · 界面：`docs/design.md` §C2、§C3、§D3、§D4 · 架构：`docs/assets/architecture/modules.html` 图 6、图 7
+插件：`plugins/quick-publish/`，id `saffron.quick-publish`，类型 `publish` · 需求：PB-2 ~ PB-5、UI-6、CMD-3 · 界面：`docs/design.md` §C2、§C3、§D3、§D4 · 架构：`docs/assets/architecture/modules.html` 图 6、图 7（修改发布或外置窗口流程时必读）
 
 ## 职责
 
@@ -14,11 +14,13 @@
   "contributes": {
     "panels": [{ "id": "cards", "title": "便捷发布", "icon": "reicon:send", "window": true }],
     "commands": [
-      { "id": "quick-publish.publishCard", "title": "发布当前卡片" },
-      { "id": "quick-publish.publishAll", "title": "一键发布全部", "keybinding": "Mod+Shift+Enter" },
-      { "id": "quick-publish.addCard", "title": "添加平台账号" }
+      { "id": "saffron.quick-publish.publishCard", "title": "发布当前卡片" },
+      { "id": "saffron.quick-publish.publishAll", "title": "一键发布全部", "keybinding": "Mod+Shift+Enter" },
+      { "id": "saffron.quick-publish.addCard", "title": "添加平台账号" }
     ] } }
 ```
+
+清单中的 `keybinding` 取自 `docs/design.md` §全局交互 的快捷键表。
 
 ## 数据
 
@@ -26,7 +28,7 @@
 
 ```ts
 interface Card {
-  id: string;                         // 随机 id
+  id: string;                         // crypto.randomUUID()
   targetId: string;                   // 发布目标 id
   accountId: string | null;           // needsAccount 为 false 时为 null
   options: Record<string, string>;    // 卡片上的发布选项，如 { status: 'publish' }
@@ -57,7 +59,7 @@ interface Card {
 ### 发布
 
 - 单张（PB-3、PB-4）：点击发布按钮即调用 `ctx.publish.run(targetId, { path: 当前文章, accountId, options }, 进度回调)`，不确认。按钮为「配置」时改为打开账号设置。
-- `quick-publish.publishCard`：发布面板中有焦点（或最后点击过）的卡片；没有时通知「请先选中一张卡片」。
+- `saffron.quick-publish.publishCard`：发布面板中有焦点（或最后点击过）的卡片；没有时通知「请先选中一张卡片」。
 - 一键发布全部（PB-3、PB-4）：
   1. 参与的卡片：目标 `mode` 为 `api`，且不处于「需要配置账号」。没有参与的卡片时按钮不可用。
   2. 弹出 D3：列出文章标题，以及每张参与卡片的平台 · 账号与发布选项；默认焦点「取消」，`dismissible: false`。
@@ -77,4 +79,4 @@ interface Card {
 - PB-3：WordPress 卡片 + 复制卡片，一键发布全部只有 WordPress 卡片产生结果，剪贴板保持原内容、不打开编辑页；一张失败不影响另一张。
 - PB-4：确认框只列出参与卡片；取消后无任何网络请求。
 - PB-5：A、B 两篇文章在同一账号下各有一条记录，按 A → B → A 切换，每步卡片显示当前文章的链接；重启后相同。
-- UI-6：面板与外置窗口之间切换后卡片与状态一致。
+- UI-6：面板与外置窗口之间切换后卡片与状态一致；外置窗口可独立移动、缩放、关闭，主窗口关闭时一并关闭（端到端）。
