@@ -4,14 +4,42 @@
 
 | 项目 | 结论 |
 | --- | --- |
-| 跨平台框架 | Wails v3（需要多窗口以支持外置插件，见 `readme.md` §界面） |
-| 插件运行时 | JS / TS |
+| 跨平台框架 | Wails v3.1.0（需要多窗口以支持外置插件，见 `readme.md` §界面）；开发需要 Go 1.26 及以上 |
+| 插件运行时 | JS / TS；运行方式见 `docs/architecture.md` §插件机制 |
+| 插件界面 | 声明式视图，由核心渲染；见 `docs/architecture.md` §声明式视图 |
 | 文章快照 | git |
 | 浏览器扩展技术 | 待定 |
-| 前端框架 | 待定 |
-| 编辑器内核 | 待定（内置编辑器的需求见 `readme.md` §插件类型 第 2 条） |
+| 后端语言 | Go |
+| 数据库 | SQLite，驱动 `modernc.org/sqlite`（纯 Go，不引入 cgo）；存放内容见 `docs/architecture.md` §SQLite |
+| 文件监听 | `github.com/fsnotify/fsnotify` |
+| 钥匙串 | `github.com/zalando/go-keyring` |
+| YAML | `go.yaml.in/yaml/v3`（节点 API，保留字段顺序与未知字段） |
+| 前端框架 | Svelte 5 + TypeScript，Vite 构建，pnpm workspace 管理前端、`packages/` 与 `plugins/` |
+| 编辑器内核 | 待 spike SP-1 决定（`docs/architecture.md` §待验证）；候选 ProseMirror、CodeMirror 6 |
+| Markdown 处理 | unified / remark：`remark-parse`、`remark-gfm`、`remark-frontmatter`、`remark-stringify`、`remark-rehype`、`rehype-stringify` |
+| 测试 | Go `testing`、Vitest、Playwright |
+| 代码检查与格式化 | `gofmt`、`go vet`、golangci-lint；TS / CSS 用 Biome，Svelte 类型检查用 `svelte-check` |
+| 任务入口 | Taskfile（`task`） |
 | 字体 | Geist Serif、Geist、Geist Mono（npm `geist`）、Noto Serif SC；用途与打包见 `docs/design.md` §字体 |
 | 图标 | Reicon（Outline）；规格见 `docs/design.md` §图标 |
+
+依赖版本：除 Wails 外，引入时选择发布超过 7 天的版本，由 `go.sum` 与 `pnpm-lock.yaml` 锁定；不使用 `latest` 等浮动版本。表中未列出的依赖需先经用户确认再加入本表。
+
+## 测试
+
+| 层级 | 工具与环境 | 覆盖 | 时机 |
+| --- | --- | --- | --- |
+| Go 单元与集成 | `go test`，`t.TempDir`、临时数据库、`httptest` | front matter 合成与保留、原子写入、外部修改与冲突、发布记录随文件移动 / 复制、迁移、`netproxy` | 每次提交审查前 |
+| 前端单元 | Vitest（假定时器） | 自动保存节奏、命令与模糊搜索、字数统计（WC-1 的例句为用例）、Markdown 往返语料、插件 RPC 与看门狗 | 每次提交审查前 |
+| 界面 | Playwright，Chromium 与 WebKit 内核，`bridge` 换成内存实现 | `docs/design.md` §界面清单 中各界面的截图基线；另按 `docs/emphasis.md` §事项列表 第 6 条检查真实画面 | 改动界面时 |
+| 端到端 | Playwright 驱动 Wails server 构建（SP-2 通过后），临时配置目录与文章库 | 文章库、保存、发布历史、便捷发布的主要流程 | 合并前 |
+| WordPress 契约 | Docker 中的 WordPress 5.6 与最新版 | WP-1 ~ WP-5 | 发布前，或改动 WordPress 插件时 |
+| 性能 | 启动打点；10 万字文档在 Playwright WebKit 中测按键到显示的延迟 | NF-2、NF-3 | 发布前，或改动编辑器时 |
+| 原生冒烟 | macOS、Windows、Linux 手工清单 | 多窗口、钥匙串、回收站、在文件管理器中显示、HTML 剪贴板、快捷键 | 发布前 |
+
+- `task check` 依次运行代码检查、类型检查、Go 与前端单元测试，是 §步骤 第 3 步「验证」的必过项；各层的具体命令随脚手架任务写入 `AGENTS.md` §构建与验证。
+- Git hooks 只做快速检查（§Git hooks），不运行测试。
+- CI 在三个平台上各构建一次并运行 `task check`。
 
 ## 开发流程
 
@@ -55,6 +83,10 @@ MSG
 | 查看进行中的任务 | `git worktree list`、`git branch --list 'task/*'` |
 | 查看任务改动 | `git diff main...task/<slug>` |
 | 查看已完成的任务 | `git log --first-parent --oneline main` |
+
+### Spike 任务
+
+用于在写 Spec 前验证技术问题（`docs/architecture.md` §待验证）。spike 代码放在任务分支的 `spikes/<slug>/` 下，审查通过后先以一个提交删除该目录，再合并；合并进 `main` 的只有写回 `docs/architecture.md` 的结论，代码留在分支历史中，可从合并提交的第二父提交找回。
 
 ### 步骤
 
