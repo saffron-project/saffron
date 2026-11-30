@@ -30,7 +30,7 @@
 
   const S = {
     files: true, history: true, publish: true, sample: false, detached: false, focus: false, settings: null,
-    library: true, article: true, save: 'saved', words: 1024, conflict: false,
+    library: true, article: true, newDoc: null, save: 'saved', words: 1024, conflict: false,
     tableFocus: false, theme: 'system', statusbar: true,
   };
 
@@ -124,7 +124,7 @@
     if (S.settings) c.innerHTML = `设置 / <b>${{ general: '通用', plugins: '插件管理', wordpress: 'WordPress' }[S.settings]}</b>`;
     else if (!S.library) c.innerHTML = '<b>Saffron</b>';
     else if (!S.article) c.innerHTML = '<b>我的文章库</b>';
-    else c.innerHTML = '我的文章库 / 随笔 / <b>春天的第一篇.md</b>';
+    else c.innerHTML = `我的文章库 / 随笔 / <b>${esc(S.newDoc || '春天的第一篇')}.md</b>`;
   }
 
   function toggle(name) {
@@ -142,8 +142,14 @@
       ? `<li><div class="row" data-folder="${esc(n.name)}" tabindex="-1" style="padding-left:${10 + depth * 15}px">${icon(n.open ? 'angle-down' : 'angle-right')}<span class="name">${esc(n.name)}</span></div>
          ${n.open ? `<ul>${n.kids.map(k => row(k, depth + 1)).join('')}</ul>` : ''}</li>`
       : `<li><div class="row${n.sel ? ' sel' : ''}" data-file="${esc(n.name)}" tabindex="-1" style="padding-left:${10 + depth * 15}px"><span class="leaf"></span><span class="name">${esc(n.name)}</span></div></li>`;
-    $('#tree').innerHTML = S.library ? tree.map(n => row(n, 0)).join('') : '<li class="tree-empty"><button class="btn" data-cmd="打开文章库">打开文件夹…</button></li>';
+    $('#tree').innerHTML = S.library ? tree.map(n => row(n, 0)).join('') : '<li class="tree-empty"><button class="btn primary" data-cmd="打开文章库">打开文件夹…</button></li>';
+    $$('#files .head .ibtn').forEach(b => { b.style.display = S.library ? '' : 'none'; });
     $('#lib-name').textContent = S.library ? '我的文章库' : '';
+  }
+
+  function selectFile(name) {
+    const walk = l => l.forEach(n => { if (n.kids) walk(n.kids); else n.sel = n.name === name; });
+    walk(tree);
   }
 
   function findNode(name, list = tree) {
@@ -158,8 +164,8 @@
     const r = e.target.closest('.row');
     if (!r) return;
     if (r.dataset.folder) { const n = findNode(r.dataset.folder); n.open = !n.open; return renderTree(); }
-    const walk = l => l.forEach(n => { if (n.kids) walk(n.kids); else n.sel = n.name === r.dataset.file; });
-    walk(tree);
+    selectFile(r.dataset.file);
+    if (r.dataset.file === '春天的第一篇' && S.newDoc) { S.newDoc = null; S.words = 1024; return renderAll(); }
     renderTree();
   });
 
@@ -203,6 +209,10 @@
     const tbar = S.tableFocus ? `<div class="tbar" role="toolbar">
       <button class="on" title="左对齐">左</button><button title="居中">中</button><button title="右对齐">右</button><span class="sp"></span>
       <button>+行</button><button>+列</button><button>−行</button><button>−列</button></div>` : '';
+    if (S.newDoc) {
+      w.innerHTML = '<article class="doc"><h1 class="title" contenteditable="true" spellcheck="false" data-ph="标题"></h1></article>';
+      return;
+    }
     w.innerHTML = `<article class="doc">${conflict}
       <h1 class="title" contenteditable="true" spellcheck="false">春天的第一篇</h1>
       <p>三月的风还带着凉意，楼下那棵玉兰却已经开了。每年这个时候，我都会写一篇长一点的文章，记下这一季想做的事，也记下那些<strong>还没想清楚</strong>的事。</p>
@@ -239,6 +249,14 @@
     renderStatus();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => { S.save = 'saved'; renderStatus(); }, 800);
+  });
+
+  $('#status').addEventListener('click', e => {
+    if (!e.target.closest('[data-save-detail]')) return;
+    showLayer(`<div class="dialog" role="alertdialog"><h2>保存失败</h2>
+      <p class="msg">ENOSPC: no space left on device, write '~/Writing/随笔/春天的第一篇.md'</p>
+      <div class="foot"><button class="btn" data-x>关闭</button></div></div>`);
+    $('[data-x]', layer).onclick = hideLayer;
   });
 
   $('#writing').addEventListener('click', e => {
@@ -344,7 +362,7 @@
     const left = {
       saved: '<span>已保存</span>',
       saving: '<span>保存中…</span>',
-      failed: `<span class="fail">${icon('x-circle')}保存失败 · 磁盘已满<button>详情</button></span>`,
+      failed: `<span class="fail">${icon('x-circle')}保存失败 · 磁盘已满<button data-save-detail>详情</button></span>`,
       paused: '<span>自动保存已暂停</span>',
     }[S.save];
     if (!win.isConnected) return;
@@ -605,7 +623,18 @@
       '发布当前卡片': () => { const c = cards.find(x => enabled(x.platform)); if (c) publishCard(c.id); },
       '打开文章库': () => { S.library = true; S.article = true; S.files = true; renderAll(); },
       '快速打开文章': () => palette(''),
-      '新建文章': () => { S.article = true; renderAll(); },
+      '新建文章': () => {
+        if (!S.library) return;
+        let i = 2;
+        while (findNode('未命名-' + i)) i++;
+        const name = '未命名-' + i, folder = findNode('随笔');
+        selectFile(null);
+        folder.kids.push({ name, sel: true });
+        folder.open = true;
+        Object.assign(S, { article: true, newDoc: name, words: 0, save: 'saved' });
+        renderAll();
+        $('#writing .title').focus();
+      },
       '开关文章列表': () => toggle('files'),
       '开关发布历史面板': () => toggle('history'),
       '开关便捷发布面板': () => toggle('publish'),
@@ -918,7 +947,7 @@
     A3() { S.focus = true; },
     A4() { Object.assign(S, { library: false, files: false, history: false, publish: false }); },
     'A4-2'() { Object.assign(S, { article: false, history: false, publish: false }); findNode('春天的第一篇').sel = false; },
-    B1() { S.sample = true; },
+    B1() {},
     B2() { findNode('草稿').open = true; return () => { const m = ctxOn('春天的第一篇'); const it = $('.it', m.el); setHot(m, it); openSub(m, it); setHot(m.child, $('.it', m.child.el)); }; },
     B3() { Object.assign(S, { files: false, history: false, publish: false, tableFocus: true }); return () => { $('#writing').scrollTop = $('#table').offsetTop - 120; $('pre.zone').classList.add('pin'); }; },
     B4() { S.save = 'failed'; },

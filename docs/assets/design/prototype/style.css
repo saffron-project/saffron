@@ -191,6 +191,8 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .doc h1.title { margin: 0 0 30px; font-size: 36px; line-height: 47px; font-weight: 700; color: var(--title); outline: none; }
 
+.doc h1.title:empty::before { content: attr(data-ph); color: var(--faint); }
+
 .doc p, .doc ul, .doc ol, .doc blockquote, .doc .table, .doc pre, .doc figure { margin: 0 0 15px; }
 
 .doc p, .doc li { font-size: 18px; line-height: 32px; color: var(--text); }
@@ -497,6 +499,8 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .dialog { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 480px; background: var(--surface); border-radius: 32px; box-shadow: var(--float); padding: 30px; }
 
 .dialog h2 { margin: 0 0 20px; font-size: 20px; line-height: 29px; font-weight: 600; color: var(--title); }
+
+.dialog .msg { margin: 0; color: var(--text); font: 400 13px/20px var(--mono); overflow-wrap: anywhere; }
 
 .dialog .list { list-style: none; margin: 0; padding: 0; }
 
