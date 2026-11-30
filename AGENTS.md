@@ -31,7 +31,7 @@
 | `docs/architecture.md` | 架构：模块划分、插件机制、数据与数据流、文件布局、待验证的 spike | 修改模块边界、插件机制、数据流、存储结构或目录布局时；编写模块 Spec 前 |
 | `docs/develop.md` | 技术选型、测试流程、基于 git 的 agent 开发流程、Git hooks | 编写代码、引入依赖、构建/测试/提交前；创建、执行、审查、合并任务时；涉及技术选型时 |
 | `.githooks/` | Git hooks（启用方式与检查内容见 `docs/develop.md` §Git hooks） | 修改提交规则或 hook 行为时；hook 报错需要排查时 |
-| `docs/specs/` | 各模块 Spec 及其索引（待编写） | 实现或修改某模块前，读取该模块的 Spec |
+| `docs/specs/` | 各模块 Spec，索引为 `docs/specs/index.md` | 实现或修改某模块前，按索引读取该模块的 Spec |
 
 代码目录随脚手架任务补充到此处，布局见 `docs/architecture.md` §文件布局。
 

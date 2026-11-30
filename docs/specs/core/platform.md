@@ -1,0 +1,63 @@
+# platform Spec
+
+模块：`internal/platform` · 需求：WS-3、WP-1、CP-1、PB-1、PH-2、NF-1 · 待验证：`docs/architecture.md` §待验证 SP-3
+
+## 职责
+
+封装各操作系统的能力，其他模块不直接调用系统 API。按平台分文件实现（`*_darwin.go` / `*_windows.go` / `*_linux.go`），对外是同一个接口，便于测试时替换为假实现。
+
+## 接口
+
+```go
+type Platform interface {
+    OS() string // "darwin" | "windows" | "linux"
+
+    SecretGet(pluginID, key string) (string, bool, error)
+    SecretSet(pluginID, key, value string) error
+    SecretDelete(pluginID, key string) error
+
+    Trash(absPath string) error
+    Reveal(absPath string) error
+
+    WriteClipboard(c Clipboard) error
+    OpenExternal(url string) error
+
+    PickFolder(title string) (string, error)                 // 取消返回 ""
+    PickFiles(opts PickFilesOptions) ([]PickedFile, error)   // 取消返回空；直接返回内容，选中的文件可在文章库外
+}
+
+type Clipboard struct {
+    Text string `json:"text"`
+    HTML string `json:"html,omitempty"`
+}
+
+type PickedFile struct {
+    Name string `json:"name"` // 文件名，不含路径
+    Data []byte `json:"data"` // 绑定中为 base64；单个文件不超过 20 MB，超过返回 invalid
+}
+
+type PickFilesOptions struct {
+    Title    string   `json:"title"`
+    Exts     []string `json:"exts,omitempty"` // 如 ["png","jpg"]
+    Multiple bool     `json:"multiple"`
+}
+```
+
+绑定给前端的服务只暴露 `OS`、`Secret*`、`WriteClipboard`、`OpenExternal`、`PickFolder`、`PickFiles`；`Trash` 与 `Reveal` 只经 `workspace` 调用，以保证路径在文章库内。
+
+## 行为
+
+| 能力 | 实现 | 说明 |
+| --- | --- | --- |
+| 钥匙串 | `zalando/go-keyring`；服务名 `Saffron`，账户名 `<插件 id>/<key>` | 值不写入日志；Linux 没有 Secret Service 时返回 `unsupported`，插件提示用户（WP-1） |
+| 回收站 | 由 SP-3 决定：macOS `NSFileManager trashItemAtURL`，Windows `IFileOperation`（`FOFX_RECYCLEONDELETE`），Linux 按 freedesktop Trash 规范或 `gio trash` | 不支持回收站的位置返回 `unsupported`，不改为直接删除（WS-3） |
+| 在文件管理器中显示 | macOS `open -R`，Windows `explorer /select,`，Linux D-Bus `org.freedesktop.FileManager1.ShowItems`，失败时打开所在文件夹 | — |
+| 剪贴板 | 由 SP-3 决定；同时写入纯文本与 HTML（CP-1） | 只有 `Text` 时写纯文本 |
+| 打开链接 | Wails 的浏览器 API | 只允许 `http`、`https`、`mailto`，其他返回 `invalid`（PH-2、PB-1） |
+| 文件选择框 | Wails 的对话框 API | — |
+
+## 测试
+
+- 单元测试使用假实现 `platform/fake`，供其他模块的测试注入。
+- 真实实现按 `docs/develop.md` §测试 的原生冒烟清单在三个平台验证：钥匙串存取、回收站、在文件管理器中选中、HTML 剪贴板粘贴到富文本编辑器、外部链接。
+- `OpenExternal` 拒绝 `file:`、`javascript:` 等协议。

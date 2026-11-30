@@ -1,0 +1,304 @@
+# plugin-api Spec
+
+模块：`packages/plugin-api/`（npm 包 `@saffron/plugin-api`） · 需求：PL-1 ~ PL-5、PB-1、PH-3、UI-6、UI-7 · 架构：`docs/architecture.md` §插件机制
+
+## 职责
+
+插件与核心之间的契约：清单格式、Worker 插件的 `ctx` API、声明式视图节点、编辑器插件契约、主题插件契约、发布目标契约。包内提供这些类型与 Worker 端运行时（RPC、心跳应答、错误上报），插件打包时把运行时一并打入。
+
+本 Spec 是这些契约的唯一定义；`docs/develop.md` §文档 中的插件开发文档写成后，以文档站点为对外说明，本 Spec 仍是实现依据，两者不一致时以本 Spec 为准并修正文档。
+
+## 清单
+
+插件目录根部的 `saffron-plugin.json`：
+
+```ts
+interface Manifest {
+  id: string;            // 小写，点分，如 "saffron.wordpress"；正则 ^[a-z0-9]+(\.[a-z0-9-]+)+$
+  name: string;          // 显示名称，如 "WordPress"
+  version: string;       // semver
+  apiVersion: 1;         // 本 Spec 的版本；不匹配的插件不能启用
+  type: 'editor' | 'publish' | 'feature' | 'theme';
+  main?: string;         // 入口文件，相对插件目录；theme 类型不需要
+  contributes?: Contributes;
+}
+
+interface Contributes {
+  commands?: { id: string; title: string; keybinding?: string }[];  // id 以插件 id 的最后一段开头，如 "wordpress.addAccount"
+  settings?: SettingDecl[];
+  settingsPage?: { view: string; keywords?: string[] };             // 插件自己的设置页视图（E3）
+  panels?: { id: string; title: string; icon: string; window?: boolean }[]; // 每个面板在侧边栏有一个图标；window 为 true 时可移到外置窗口
+  statusItems?: { id: string; align: 'left' | 'right' }[];
+  publishTargets?: PublishTargetDecl[];
+  editor?: { id: string; name: string };                            // type 为 editor 时必填
+  themes?: { id: string; name: string; kind: 'light' | 'dark'; css: string }[]; // type 为 theme 时必填
+}
+```
+
+- `keybinding` 语法与核心快捷键相同（`docs/specs/frontend/commands.md` §快捷键）；与已有快捷键冲突时插件的绑定不生效，命令面板中不显示该快捷键。
+- `icon`：`reicon:<名称>` 使用核心内置的 Reicon 图标（`docs/design.md` §图标），或相对插件目录的 SVG 文件路径。
+
+### 设置项
+
+```ts
+type SettingDecl =
+  | { key: string; title: string; type: 'boolean'; default: boolean }
+  | { key: string; title: string; type: 'string'; default: string; placeholder?: string }
+  | { key: string; title: string; type: 'number'; default: number; min?: number; max?: number }
+  | { key: string; title: string; type: 'enum'; default: string; options: { value: string; label: string }[] };
+```
+
+核心按声明生成 E3 中的设置行（选项不超过 3 个用分段选择，否则用下拉框）。设置搜索（UI-7）匹配 `title` 与 `settingsPage.keywords`。凭据不得作为设置项保存，使用 `ctx.secrets`。
+
+### 发布目标声明
+
+```ts
+interface PublishTargetDecl {
+  id: string;              // 全局唯一，写入发布记录的 platform 字段；如 "wordpress"
+  name: string;            // 卡片与 D4 中显示的平台名
+  mode: 'api' | 'copy';    // PB-1；copy 不参与一键发布全部（PB-3）
+  needsAccount: boolean;   // false 时 D4 跳过选账号（PB-2）
+  options?: { key: string; choices: { value: string; label: string }[]; default: string }[]; // 卡片上的发布选项，如 WP-4 的草稿 / 公开
+}
+```
+
+## Worker 插件
+
+### 入口
+
+```ts
+import { definePlugin } from '@saffron/plugin-api';
+
+export default definePlugin({
+  activate(ctx: PluginContext): void | Promise<void>,
+  deactivate?(): void | Promise<void>,
+});
+```
+
+`activate` 中注册清单声明的命令、发布目标与视图的实现；声明了却没有注册实现的命令执行时报错并归到该插件（PL-4）。
+
+### ctx
+
+所有返回 `Promise` 的方法经 RPC 调用核心；`Disposable.dispose()` 撤销注册。插件停用时核心撤销全部注册，插件无需自行清理。
+
+```ts
+interface Disposable { dispose(): void }
+
+interface PluginContext {
+  readonly pluginId: string;
+
+  commands: {
+    register(id: string, run: (...args: unknown[]) => unknown): Disposable;
+    execute(id: string, ...args: unknown[]): Promise<unknown>;
+  };
+
+  settings: {
+    get<T>(key: string): T;                                   // 同步，读取激活时下发并随变更更新的快照，已补默认值
+    set(key: string, value: unknown): Promise<void>;
+    onDidChange(cb: (key: string, value: unknown) => void): Disposable;
+  };
+
+  storage: {                                                  // 本插件的键值存储，值须可 JSON 序列化
+    get<T>(key: string): Promise<T | undefined>;
+    set(key: string, value: unknown): Promise<void>;
+    delete(key: string): Promise<void>;
+  };
+
+  secrets: {                                                  // 系统钥匙串，只能访问本插件的条目
+    get(key: string): Promise<string | undefined>;
+    set(key: string, value: string): Promise<void>;
+    delete(key: string): Promise<void>;
+  };
+
+  workspace: {
+    current(): Promise<ArticleRef | null>;                    // 写作区当前文章
+    onDidChangeCurrent(cb: (a: ArticleRef | null) => void): Disposable;
+    getCurrentContent(): Promise<Article | null>;            // 含未保存的改动
+    onDidChangeContent(cb: (a: Article) => void): Disposable; // 当前文章内容变化，合并 300 ms 内的变化
+    onDidChangeMeta(cb: (path: string) => void): Disposable;  // 任意文章的 front matter 被核心更新（如追加发布记录）
+    readArticle(path: string): Promise<Article>;              // 磁盘上的内容
+    readFile(path: string): Promise<Uint8Array>;              // 文章库内的文件
+    resolve(articlePath: string, ref: string): string | null; // 文章中的相对引用 → 文章库路径；URL 或越界返回 null
+    writeAsset(articlePath: string, fileName: string, data: Uint8Array): Promise<string>; // 返回相对文章的引用
+    pickFiles(opts: { title: string; exts?: string[]; multiple?: boolean }): Promise<{ name: string; data: Uint8Array }[]>;
+  };
+
+  publishHistory: {                                           // PH-3：只读与追加
+    list(path: string): Promise<PublishRecord[]>;             // 按时间倒序
+    add(path: string, record: PublishRecord): Promise<void>;
+  };
+
+  publish: {
+    registerTarget(id: string, impl: PublishTargetImpl): Disposable; // id 须在本插件清单的 publishTargets 中
+    list(): Promise<TargetInfo[]>;                            // 所有已启用插件的发布目标
+    onDidChangeTargets(cb: () => void): Disposable;
+    listAccounts(targetId: string): Promise<Account[]>;
+    addAccount(targetId: string): Promise<Account | null>;    // 用户取消返回 null
+    run(targetId: string, req: RunRequest, onProgress?: (text: string) => void): Promise<PublishResult>;
+  };
+
+  net: {
+    fetch(url: string, init?: FetchInit): Promise<FetchResponse>; // 经 Go netproxy，无 CORS 限制
+  };
+
+  clipboard: {
+    write(c: { text: string; html?: string }): Promise<void>;
+  };
+
+  shell: {
+    openExternal(url: string): Promise<void>;                 // http / https / mailto
+  };
+
+  ui: {
+    setView(viewId: string, tree: ViewNode): void;            // viewId 为面板 id、settingsPage.view 或对话框内的视图
+    onAction(viewId: string, cb: (a: ViewAction) => void): Disposable;
+    showPanel(panelId: string): Promise<void>;
+    openWindow(panelId: string): Promise<void>;               // 把面板移到外置窗口（UI-6）
+    closeWindow(panelId: string): Promise<void>;              // 关闭外置窗口并回到插件区
+    onDidCloseWindow(cb: (panelId: string) => void): Disposable;
+    setStatus(itemId: string, item: { text: string; command?: string } | null): void;
+    showDialog(d: DialogSpec): Promise<DialogResult>;
+    updateDialog(view: ViewNode): void;                       // 只在 showDialog 未完成时有效
+    closeDialog(result: DialogResult): void;
+    notify(n: { level: 'info' | 'error'; title: string; detail?: string }): void;
+    openSettings(pluginId?: string): Promise<void>;           // 打开设置页并定位到该插件（默认本插件）
+  };
+
+  editor: {
+    insertMarkdown(md: string): Promise<void>;                // 在当前文章的光标处插入
+    registerDropHandler(opts: { mimeTypes: string[] }, handler: DropHandler): Disposable; // 粘贴与拖入
+  };
+}
+
+interface ArticleRef { path: string; title: string }
+interface Article { path: string; title: string; meta: Record<string, unknown>; body: string }
+// title 取 meta.title，缺失时为文件名（不含 .md）
+
+interface PublishRecord { platform: string; account: string; at?: string; url: string; id?: string; status?: string }
+// 字段含义见 docs/specs/core/history.md §记录格式
+
+interface FetchInit {
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string | Uint8Array | { multipart: { name: string; fileName?: string; contentType?: string; data: string | Uint8Array }[] };
+  timeoutMs?: number;
+  responseType?: 'text' | 'json' | 'bytes';
+}
+interface FetchResponse { status: number; headers: Record<string, string>; body: string | unknown | Uint8Array }
+
+type DropHandler = (files: { name: string; type: string; data: Uint8Array }[], article: ArticleRef)
+  => Promise<string | undefined>;  // 返回要插入的 Markdown；undefined 表示不处理，交给下一个处理者
+```
+
+### 发布目标实现
+
+```ts
+interface Account { id: string; label: string }  // id 写入发布记录的 account；label 显示在卡片与 D4
+
+interface PublishTargetImpl {
+  listAccounts?(): Promise<Account[]>;            // needsAccount 为 true 时必须实现
+  addAccount?(): Promise<Account | null>;         // 由插件弹出自己的对话框（如 D5）
+  publish(req: PublishRequest, progress: (text: string) => void): Promise<PublishResult>;
+}
+
+interface PublishRequest {
+  article: Article;                               // 发布开始时的内容，已先保存
+  account: Account | null;
+  options: Record<string, string>;                // 按 PublishTargetDecl.options 的 key
+}
+
+type PublishResult =
+  | { kind: 'published'; url: string }            // 发布记录由插件调用 ctx.publishHistory.add 写入
+  | { kind: 'copied' };                           // copy 模式：插件已写入剪贴板并按需打开编辑页（PB-1）
+
+interface TargetInfo extends PublishTargetDecl { pluginId: string }
+interface RunRequest { path: string; accountId: string | null; options: Record<string, string> }
+```
+
+- `publish` 抛出的错误视为发布失败，`error.message` 作为卡片上的失败原因（PB-3）。
+- `progress` 的文字显示在卡片状态行（如「图片 2/5」，`docs/design.md` §C2）。
+
+## 声明式视图
+
+插件界面一律以视图树描述，由核心渲染（`docs/specs/frontend/ui-kit.md` §视图渲染）。节点只表达结构与语义，样式由核心按 `docs/design.md` §设计风格 统一决定。
+
+```ts
+type ViewNode =
+  | { type: 'stack'; gap?: 5 | 10 | 15 | 20; children: ViewNode[] }
+  | { type: 'row'; gap?: 5 | 10 | 15 | 20; justify?: 'start' | 'between' | 'end'; children: ViewNode[] }
+  | { type: 'text'; text: string; tone?: 'title' | 'body' | 'muted' | 'accent'; mono?: boolean; truncate?: boolean }
+  | { type: 'icon'; name: string }
+  | { type: 'status'; state: 'success' | 'progress' | 'failed' | 'attention' | 'idle'; text: string; trailing?: ViewNode }
+  | { type: 'button'; id: string; label: string; variant?: 'primary' | 'neutral' | 'text'; small?: boolean; disabled?: boolean; badge?: string }
+  | { type: 'link'; id: string; label: string }
+  | { type: 'segmented'; id: string; value: string; options: { value: string; label: string }[] }
+  | { type: 'input'; id: string; value: string; label?: string; placeholder?: string; secret?: boolean }
+  | { type: 'select'; id: string; value: string; options: { value: string; label: string }[] }
+  | { type: 'toggle'; id: string; value: boolean }
+  | { type: 'error'; text: string }                                    // 表单错误，强调色（D5）
+  | { type: 'card'; id: string; children: ViewNode[]; menu?: { id: string; label: string }[] }
+  | { type: 'list'; id?: string; sortable?: boolean; items: { key: string; node: ViewNode }[] }
+  | { type: 'section'; title: string; children: ViewNode[] }           // 设置页分组
+  | { type: 'setting'; label: string; control: ViewNode }              // 设置页的一行
+  | { type: 'empty'; text: string };                                   // 空状态，如「暂无记录」
+
+interface ViewAction {
+  nodeId: string;
+  action: 'click' | 'change' | 'menu' | 'reorder' | 'submit';
+  value?: unknown;  // change：新值；menu：菜单项 id；reorder：新的 key 顺序；submit：表单中全部 input 的值
+}
+
+interface DialogSpec {
+  title: string;
+  view: ViewNode;
+  buttons: { id: string; label: string; variant?: 'primary' | 'neutral' }[];
+  defaultButton?: string;    // 默认焦点，如 D3 为「取消」
+  dismissible?: boolean;     // false 时只能用按钮关闭（D3）
+  busyButton?: string;       // 点击后显示为忙碌并保持对话框打开，等待插件 updateDialog / closeDialog
+}
+interface DialogResult { button: string | null; values: Record<string, unknown> } // Esc / 点背景关闭时 button 为 null
+```
+
+- 同一 `viewId` 再次 `setView` 时整体替换；核心按 `id` / `key` 保留焦点与输入中的内容。
+- 需要异步校验的对话框（如 D5 的「校验并保存」）设置 `busyButton`；插件通过 `ctx.ui.updateDialog` 显示错误、`ctx.ui.closeDialog` 关闭。
+
+## 编辑器插件
+
+入口为主线程 ES 模块，导出 `createEditor`：
+
+```ts
+export function createEditor(host: EditorHost): EditorInstance;
+
+interface EditorHost {
+  container: HTMLElement;                               // 写作区内容区域，最大宽度与居中由核心负责（UI-3）
+  markDirty(): void;                                    // 内容或元数据变化
+  setMeta(key: string, value: unknown): void;           // 修改 front matter 顶层字段，如 title（ED-4）
+  titleCommitted(title: string): void;                  // 用户结束编辑标题（Enter 或失焦）
+  resolveImage(ref: string): string;                    // 文章中的图片引用 → 可加载的地址（ED-6）
+  drop(files: File[]): Promise<string | undefined>;     // 粘贴 / 拖入的文件交给插件处理，返回要插入的 Markdown
+}
+
+interface EditorInstance {
+  load(doc: { path: string; meta: Record<string, unknown>; body: string }, state?: unknown): void;
+  getBody(): string;                                    // 当前正文的 Markdown
+  updateMeta(meta: Record<string, unknown>): void;      // 核心更新了 front matter（document:meta-changed）
+  insertMarkdown(md: string): void;
+  saveState(): unknown;                                 // 撤销历史、选区等，只保存在内存中（ED-5）
+  getCursor(): unknown;                                 // 可 JSON 序列化，重启后恢复（WS-1）
+  setCursor(cursor: unknown): void;
+  focus(): void;
+  destroy(): void;
+}
+```
+
+## 主题插件
+
+- 每个主题一个 CSS 文件，只在 `:root` 上声明变量；变量清单见 `docs/specs/frontend/ui-kit.md` §主题变量，缺失的变量回退到浅色主题的值。
+- 字体以 `@font-face` 声明，`src` 使用相对 CSS 文件的路径或 `/plugins/_shared/`（只限内置插件）。
+- 同一时间只加载一个主题的 CSS。
+
+## 测试
+
+- 清单校验：合法清单通过；缺字段、`apiVersion` 不符、id 不合法、`publishTargets` 重复 id 被拒绝。
+- Worker 运行时：请求 / 响应配对、插件抛错的序列化、心跳应答、`Uint8Array` 以可转移对象传递。
+- `testdata/plugins/` 中每项能力一个测试插件（PL-2），清单见 `docs/specs/frontend/plugin-host.md` §测试插件。

@@ -1,0 +1,114 @@
+# shell Spec
+
+模块：`frontend/src/shell/` · 需求：WS-1 ~ WS-3、UI-1 ~ UI-7、PH-2、PL-3、PL-5 · 界面：`docs/design.md` §A1 ~ §A4、§B1、§B2、§B4、§C1、§C3、§D6、§D7、§设置页、§E1 ~ §E3
+
+## 职责
+
+界面外壳：启动流程、布局、侧边栏、文章列表、插件区与面板、底栏、专注模式、设置页、通知与对话框宿主、发布历史面板、主题应用，以及外置窗口的渲染入口。各界面的视觉与交互以 `docs/design.md` 对应小节为准，本 Spec 只定义状态与行为。
+
+## 启动
+
+启动顺序由 `frontend/src/main.ts` 编排，它是前端的组装入口，依次调用 `shell`、`editor-host`、`plugin-host`（与 Go 侧 `app` 的作用相同，图 1 中省略）。
+
+1. 读取地址参数：`window=plugin` 时进入 §外置窗口，否则继续。
+2. 并行读取 `settings.getAll('core')`、`appstate.get('layout')`、`appstate.get('library')`、`plugin.list()`、`platform.os()`。
+3. 应用主题（§主题）与布局，渲染外壳。
+4. 有 `library` 时 `workspace.open`；失败（文件夹已不存在）时进入 A4 并通知。有 `lastArticle` 且属于该文章库时 `editorHost.openArticle`（WS-1）；文章已不存在时进入「未打开文章」状态（A4-2）。
+5. 文章可输入后调用 `app.markReady()`，再由 `main.ts` 调用 `pluginHost.start()`。
+
+## 注册表
+
+`plugin-host` 通过以下注册表把插件界面交给 `shell`，回调由 `shell` 在用户操作时调用；插件停用时 `plugin-host` 调用返回的注销函数。
+
+```ts
+export const registry: {
+  panel(p: { id: string; pluginId: string; title: string; icon: string; window: boolean }): () => void;
+  view(key: { pluginId: string; viewId: string }, tree: ViewNode, onAction: (a: ViewAction) => void): () => void;
+  status(s: { id: string; pluginId: string; align: 'left' | 'right'; text: string; command?: string }): () => void;
+  settingsPage(p: { pluginId: string; name: string; decls: SettingDecl[]; viewId?: string; keywords: string[] }): () => void;
+  publishTarget(t: { id: string; name: string }): () => void;   // 发布历史面板显示平台名
+  dialog(d: DialogSpec, onClose: (r: DialogResult) => void): { update(view: ViewNode): void; close(r: DialogResult): void };
+  notify(n: { level: 'info' | 'error'; title: string; detail?: string; pluginId?: string }): void;
+};
+```
+
+## 布局状态（UI-1、UI-2）
+
+```ts
+interface LayoutState {                        // 存于 appstate.layout
+  articleList: { open: boolean; width: number };
+  pluginArea: { width: number };
+  panels: { id: string; open: boolean; height: number }[];   // 数组顺序即上下顺序；id 为 "core.history" 或 "<插件 id>/<面板 id>"
+  sidebarOrder: string[];                      // 插件面板图标的顺序
+}
+```
+
+- 默认值取自 `docs/design.md` §间距 的默认宽度；面板高度默认平分。拖动结束后 500 ms 写入 `appstate`。
+- 面板全部关闭时插件区收起；文章列表也关闭时为「无插件开启」布局（UI-2、A2）。
+- 新启用的插件的面板图标追加到 `sidebarOrder` 末尾；停用的插件从界面移除，但其在 `sidebarOrder` 与 `panels` 中的记录保留，重新启用后回到原位置。
+- 文章列表、发布历史的图标固定在顶部，不参与拖动；设置图标固定在底部（B1）。
+- 面板标题行可拖动调整上下顺序（UI-1）。
+
+## 专注模式（UI-4）
+
+- `core.toggleFocus` 或专注模式中按 Esc：进入时记住当前的文章列表与各面板开关，只保留写作区；退出时恢复。专注模式不写入 `appstate`。
+
+## 文章列表（WS-2、WS-3）
+
+- 数据来自 `workspace.tree()`，收到 `workspace:tree-changed` 时重新获取并保留展开状态与选中项；展开状态只保存在内存中。
+- 新建、重命名（内联输入）、删除、在文件管理器中显示都执行对应的核心命令（`docs/specs/frontend/commands.md` §核心命令）；右键菜单按 B2。
+- 删除当前文章：`editorHost` 收到 `document:removed` 后关闭文章。
+
+## 写作区
+
+- 写作区由 `shell` 提供容器交给 `editor-host`；正文上方的冲突提示（D6）由 `shell` 按 `editorHost.conflict` 渲染，按钮调用 `editorHost.resolveConflict`。
+- `editorHost.errors` 有值时显示 D7 通知。
+- 菜单项名称按平台：macOS「在访达中显示」，其他平台「在文件管理器中显示」。
+
+## 发布历史面板（PH-2）
+
+- 核心面板 `core.history`，内容为 `history.list(当前文章)`，按 C1 显示：平台名称取发布目标的 `name`（目标所属插件未安装时显示 `platform` 原值），账号显示记录中的 `account`。
+- 刷新时机：切换文章、收到当前文章的 `document:meta-changed`、文章被外部修改后重新加载。
+- 点击链接调用 `platform.openExternal`。
+- 没有打开文章或没有记录时显示「暂无记录」。
+
+## 底栏（SV-2、UI-5）
+
+- 左侧为保存状态（`editorHost.status`，B4，失败原因用 `i18n.errorText`），右侧为插件状态项（按 `align` 与插件启用顺序）。
+- 设置 `statusBar.visible` 为 `false` 时不渲染底栏；保存失败改为 D7 样式的通知，插件的 `setStatus` 照常接收但不显示。
+
+## 设置页（UI-7）
+
+- 主窗口中的独立视图，进入与返回按 `docs/design.md` §设置页。
+- 通用（E1）：当前文章库（`[更改…]` 执行 `core.openLibrary`）、主题、编辑器插件、显示底栏，分别读写 `settings` 的 `theme`、`editor`、`statusBar.visible`。
+- 插件管理（E2）：`plugin.list()` 的结果；开关调用 `plugin.setEnabled`，返回 `locked` 时开关复原；`[从文件夹安装…]` 用 `platform.pickFolder` 后 `plugin.installFromDir`；`[卸载]` 调用 `plugin.uninstall`。
+- 插件设置（E3）：先渲染清单声明的设置项，再渲染插件的 `settingsPage` 视图。
+- 搜索：匹配核心设置项名称、插件清单中 `settings[].title` 与 `settingsPage.keywords`；只保留含匹配项的分类（UI-7）。
+- 修改即写入 `settings`，各窗口收到 `settings:changed` 后生效，无需重启。
+
+## 主题（PL-5）
+
+- `theme` 为 `system` 时，按 `prefers-color-scheme` 在已启用主题中选第一个对应 `kind` 的主题，并监听系统切换；否则使用指定主题，该主题不可用时回退到 `system`。
+- 应用：在 `<head>` 中替换唯一的 `<link id="theme">` 指向 `/plugins/<id>/<css>`；外置窗口同样处理，因此覆盖主窗口与插件界面。
+- `core.switchTheme` 打开列表，选项为「跟随系统」与已启用的全部主题。
+
+## 通知与对话框
+
+- 通知（D7 等）从右下角叠放，不抢焦点；插件出错的通知带「详情」「停用插件」（`docs/specs/frontend/plugin-host.md` §故障隔离）。
+- 对话框宿主：同一时间只显示一个对话框，后来的排队；核心对话框（D3 等）与插件对话框共用。
+
+## 外置窗口（UI-6、C3）
+
+- 地址带 `window=plugin&plugin=<id>&view=<viewId>` 时，只渲染顶栏（插件面板标题）、该视图与底部的 `[回到插件区]`；应用同一主题。
+- 加载后发送 `view:request`，之后按 `view:updated` 渲染、把操作以 `view:action` 回传（`docs/specs/frontend/plugin-host.md` §视图）。
+- `[回到插件区]` 调用 `app.closePluginWindow`。
+
+## 测试
+
+- 布局尺寸、面板顺序与开关、图标顺序在重启后保持（UI-1、UI-2，端到端）。
+- 停用全部可停用插件后，文章列表与发布历史仍可开关（UI-2）。
+- 专注模式从常规布局与「无插件开启」布局进入并退出后恢复原布局（UI-4）。
+- 隐藏底栏后状态项不显示、插件功能正常（UI-5）。
+- 设置搜索只保留含匹配项的分类（UI-7）。
+- 发布历史面板随文章切换与追加记录刷新（PH-2、PB-5）。
+- 截图基线：`docs/design.md` §界面清单 中的每个界面，浅色与深色。

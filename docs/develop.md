@@ -16,7 +16,7 @@
 | YAML | `go.yaml.in/yaml/v3`（节点 API，保留字段顺序与未知字段） |
 | 前端框架 | Svelte 5 + TypeScript，Vite 构建，pnpm workspace 管理前端、`packages/` 与 `plugins/` |
 | 编辑器内核 | 待 spike SP-1 决定（`docs/architecture.md` §待验证）；候选 ProseMirror、CodeMirror 6 |
-| Markdown 处理 | unified / remark：`remark-parse`、`remark-gfm`、`remark-frontmatter`、`remark-stringify`、`remark-rehype`、`rehype-stringify` |
+| Markdown 处理 | unified / remark：`remark-parse`、`remark-gfm`、`remark-frontmatter`、`remark-stringify`、`remark-rehype`、`rehype-stringify`，类型包 `@types/mdast` |
 | 测试 | Go `testing`、Vitest、Playwright |
 | 代码检查与格式化 | `gofmt`、`go vet`、golangci-lint；TS / CSS 用 Biome，Svelte 类型检查用 `svelte-check` |
 | 任务入口 | Taskfile（`task`） |

@@ -1,0 +1,73 @@
+# store Spec
+
+模块：`internal/store` · 架构：`docs/architecture.md` §SQLite
+
+## 职责
+
+打开应用数据库、执行迁移，并为 `settings`、`appstate`、`plugin` 提供键值表的读写。不向前端暴露绑定。
+
+## 接口
+
+```go
+type DB struct{ /* *sql.DB，单连接 */ }
+
+func Open(path string) (*DB, error) // 创建所在目录、打开、设置 PRAGMA、执行迁移
+func (db *DB) Close() error
+func (db *DB) Tx(ctx context.Context, fn func(*sql.Tx) error) error
+
+// 键值表：表名限于本 Spec 定义的表
+type KV struct{ /* table, scopeColumn */ }
+func (db *DB) KV(table string) *KV
+func (kv *KV) Get(ctx context.Context, scope, key string) (json.RawMessage, bool, error)
+func (kv *KV) All(ctx context.Context, scope string) (map[string]json.RawMessage, error)
+func (kv *KV) Set(ctx context.Context, scope, key string, value json.RawMessage) error
+func (kv *KV) Delete(ctx context.Context, scope, key string) error
+```
+
+`app_state` 没有 scope 列，`KV` 对它忽略 `scope` 参数（传空字符串）。
+
+## 表结构
+
+迁移文件为 `internal/store/migrations/0001_init.sql`：
+
+```sql
+CREATE TABLE settings (
+  scope TEXT NOT NULL,            -- 'core' 或插件 id
+  key   TEXT NOT NULL,
+  value TEXT NOT NULL,            -- JSON
+  PRIMARY KEY (scope, key)
+);
+CREATE TABLE app_state (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL             -- JSON
+);
+CREATE TABLE plugins (
+  id           TEXT PRIMARY KEY,
+  version      TEXT NOT NULL,
+  source       TEXT NOT NULL CHECK (source IN ('builtin', 'user')),
+  enabled      INTEGER NOT NULL,  -- 0 / 1
+  installed_at TEXT NOT NULL      -- RFC 3339
+);
+CREATE TABLE plugin_storage (
+  plugin_id TEXT NOT NULL,
+  key       TEXT NOT NULL,
+  value     TEXT NOT NULL,        -- JSON
+  PRIMARY KEY (plugin_id, key)
+);
+```
+
+## 行为
+
+- PRAGMA：`journal_mode=WAL`、`synchronous=NORMAL`、`foreign_keys=ON`、`busy_timeout=5000`；`SetMaxOpenConns(1)`。
+- 迁移：内嵌 `migrations/NNNN_<name>.sql`，按编号顺序执行 `PRAGMA user_version` 之后的文件，每个文件在一个事务中执行并更新 `user_version`。
+- 数据库版本高于程序已知的最大版本（用户运行了更旧的 Saffron）：返回 `invalid` 错误，`app` 提示「数据由更新版本的 Saffron 创建」后退出，不改动数据库。
+- 数据库无法打开或 `PRAGMA quick_check` 失败：把原文件改名为 `saffron.db.corrupt-<时间戳>` 后新建；`app` 用通知告知用户设置已重置。文章不受影响（NF-5）。
+- 值一律为 JSON；`Set` 校验 `json.Valid`，不合法返回 `invalid`。
+
+## 测试
+
+- 空目录中 `Open` 创建数据库并执行全部迁移；再次 `Open` 不重复执行。
+- `user_version` 高于已知版本时返回 `invalid` 且文件不变。
+- 损坏的数据库文件被改名保留并新建。
+- `KV` 的增、改、查、删与 `All`；非法 JSON 被拒绝。
+- 并发调用被串行化，不出现 `database is locked`。
