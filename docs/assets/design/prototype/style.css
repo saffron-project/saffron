@@ -229,7 +229,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .doc a { color: var(--accent); text-decoration: none; }
 
-.doc code { font: 400 15px/15px var(--mono); background: var(--bg); padding: 3px 6px; border-radius: 6px; color: var(--title); }
+.doc code { font-family: var(--mono); font-size: 15px; font-weight: 400; background: var(--bg); padding: 3px 6px; border-radius: 6px; color: var(--title); }
 
 .doc strong { color: var(--title); font-weight: 600; }
 
@@ -418,7 +418,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .search input { border: 0; background: none; outline: none; flex: 1; min-width: 0; color: var(--title); }
 
-.search input::placeholder { color: var(--muted); }
+.search input::placeholder { color: var(--faint); }
 
 .snav .grp + .grp { margin-top: 20px; }
 
@@ -512,7 +512,9 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .dialog .pick li { padding: 0 15px; margin: 0 -15px; border-radius: 12px; cursor: default; }
 
-.dialog .pick li:hover, .dialog .pick li.sel { background: var(--hover); }
+.dialog .pick li:hover { background: color-mix(in srgb, var(--hover) 60%, transparent); }
+
+.dialog .pick li.sel { background: var(--hover); }
 
 .dialog .pick li .ico { color: var(--muted); }
 

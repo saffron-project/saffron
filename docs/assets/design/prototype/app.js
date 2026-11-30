@@ -318,7 +318,7 @@
     const close = t.closest('[data-close]');
     if (close) { S[close.dataset.close] = false; return apply(); }
     if (t.closest('[data-detach]')) {
-      pubWin = window.open('?s=C3&from=main' + themeQ, 'saffron-publish', 'width=420,height=860');
+      pubWin = window.open('?s=C3&from=main&theme=' + root.dataset.theme, 'saffron-publish', 'width=420,height=860');
       S.publish = false; S.detached = true;
       return apply();
     }
@@ -337,6 +337,8 @@
   addEventListener('message', e => {
     const m = e.data || {};
     if (m.saffron === 'hello') return e.source.postMessage({ saffron: 'cards', cards }, '*');
+    if (m.saffron === 'theme') { root.dataset.theme = m.theme; return; }
+    if (m.saffron === 'settings') { window.focus(); return openSettings(m.page); }
     if (m.saffron === 'cards') { cards = m.cards; return renderPublishAll(); }
     if (m.saffron === 'dock' || m.saffron === 'closed') {
       cards = m.cards; S.detached = false; pubWin = null;
@@ -371,7 +373,16 @@
 
   // ---------------------------------------------------------------- settings
 
-  function openSettings(page) { S.settings = page; renderSettings(); apply(); }
+  // Settings live in the main window; the detached publish window forwards there.
+  function openSettings(page) {
+    if (!win.isConnected) {
+      const main = params.get('from') === 'main' && window.opener;
+      if (main) main.postMessage({ saffron: 'settings', page }, '*');
+      else location.href = '?s=' + { general: 'E1', plugins: 'E2', wordpress: 'E3' }[page] + themeQ;
+      return;
+    }
+    S.settings = page; renderSettings(); apply();
+  }
   function closeSettings() { S.settings = null; apply(); }
 
   function renderSettings(filter = '') {
@@ -434,6 +445,7 @@
 
   function setTheme() {
     root.dataset.theme = S.theme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : S.theme;
+    if (pubWin && !pubWin.closed) pubWin.postMessage({ saffron: 'theme', theme: root.dataset.theme }, '*');
   }
 
   // ---------------------------------------------------------------- layer: palette and dialogs
@@ -519,7 +531,10 @@
       const ordered = [...commands].sort((a, b) => (recent.includes(b[0]) - recent.includes(a[0])) || (recent.indexOf(a[0]) - recent.indexOf(b[0])));
       items = ordered.map(c => ({ ...match(c[0], c[1], q), c, recent: recent.includes(c[0]), run: () => { hideLayer(); run(c[0]); } })).filter(x => x.html !== null);
     } else {
-      items = articles.map(a => ({ ...match(a[0], a[1], q), a, run: () => hideLayer() })).filter(x => x.html !== null);
+      items = articles.map(a => {
+        const dir = a[1].slice(0, a[1].lastIndexOf('/') + 1), m = match(a[0], a[1].slice(dir.length), q);
+        return { ...m, sub: esc(dir) + (m.sub || ''), a, run: () => hideLayer() };
+      }).filter(x => x.html !== null);
     }
     pal.items = items;
     const firstOther = items.findIndex(x => !x.recent);
