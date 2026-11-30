@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Saffron 字体渲染对比</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  @font-face { font-family: "SHS Static"; font-weight: 300; src: url("fonts/source-han-serif-sc/SourceHanSerifSC-Light.woff2") format("woff2"); }
+  @font-face { font-family: "SHS Static"; font-weight: 400; src: url("fonts/source-han-serif-sc/SourceHanSerifSC-Regular.woff2") format("woff2"); }
+  @font-face { font-family: "SHS Static"; font-weight: 600; src: url("fonts/source-han-serif-sc/SourceHanSerifSC-SemiBold.woff2") format("woff2"); }
+  @font-face { font-family: "Geist Variable"; font-weight: 100 900; src: url("fonts/Geist-Variable.woff2") format("woff2-variations"); }
+  body { overflow: auto; background: var(--bg); }
+  .page { max-width: 1320px; margin: 0 auto; padding: 40px 30px 80px; }
+  .env { font: 400 13px/20px var(--mono); color: var(--muted); margin-bottom: 15px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 30px; font-size: 14px; line-height: 21px; color: var(--text); }
+  .controls label, .controls output { white-space: nowrap; }
+  .controls input[type=range] { width: 240px; min-width: 120px; flex-shrink: 1; accent-color: var(--accent); }
+  .controls .input { width: 72px; height: 32px; background: var(--surface); }
+  .controls output { font-family: var(--mono); font-size: 13px; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 15px; }
+  .page > h1 { margin: 40px 0 15px; font: 600 20px/29px var(--font-bold); color: var(--title); }
+  .page > h1:first-of-type { margin-top: 0; }
+  .case { background: var(--surface); border-radius: 16px; padding: 20px; }
+  .case h2 { margin: 0 0 15px; font-size: 15px; line-height: 21px; font-weight: 600; color: var(--title); }
+  .case p { margin: 0 0 10px; color: var(--text); }
+  :root { --art-size: 18px; --art-lh: 32px; }
+  .art { font-size: var(--art-size); }
+  .ui { font-size: 14px; line-height: 21px; }
+  .s13 { font-size: 13px; line-height: 20px; color: var(--muted) !important; }
+  .s12 { font-size: 12px; line-height: 17px; color: var(--muted) !important; }
+  .w300 { font-weight: 300; }
+  b { font-weight: 600; color: var(--title); }
+  .v1 { font-family: "Geist Serif", "Noto Serif SC", serif; }
+  .v1 .art { line-height: 1.8; }
+  .v2 { font-family: "Geist Serif", "Noto Serif SC", serif; }
+  .v2 .art, .v3 .art, .v4 .art, .v5 .art { line-height: var(--art-lh); }
+  .v3 { font-family: "Geist Serif", "SHS Static", serif; }
+  .v4 { font-family: "Geist Serif", SimSun, "Songti SC", serif; }
+  .v5 { font-family: "Geist Variable", "Microsoft YaHei", "PingFang SC", sans-serif; }
+  .e1, .e2 { font-family: "Geist Serif", serif; }
+  .e1 b, .e1 h3, .e1 h4 { font-family: "Geist Variable", serif; }
+  .e2 b, .e2 h3, .e2 h4 { font-family: "Geist", serif; }
+  .e3 { font-family: Georgia, serif; }
+  .e3 b, .e3 h3, .e3 h4 { font-family: "Segoe UI", "Helvetica Neue", sans-serif; }
+  .case h3 { margin: 0 0 10px; font-size: 15px; line-height: 21px; font-weight: 600; color: var(--title); }
+  .case h4 { margin: 0 0 10px; font-size: 30px; line-height: 40px; font-weight: 700; color: var(--title); }
+  .case h3 span { font-family: "Geist Serif", serif; font-weight: 400; color: var(--text); }
+  .e3 h3 span { font-family: Georgia, serif; }
+  .e1 .art, .e2 .art, .e3 .art { line-height: var(--art-lh); }
+  .v1 b, .v2 b { font-family: "Geist", "Noto Serif SC", serif; }
+  .v3 b { font-family: "Geist", "SHS Static", serif; }
+  .v4 b { font-family: "Geist", SimSun, "Songti SC", serif; }
+  .v5 b { font-family: "Geist", "Microsoft YaHei", "PingFang SC", sans-serif; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="env" id="env"></div>
+  <div class="controls">
+    <label for="size-range">正文字号</label>
+    <input type="range" id="size-range" min="12" max="32" step="1">
+    <input type="number" class="input" id="size-num" min="12" max="32" step="1"> px
+    <output id="size-info"></output>
+  </div>
+  <h1>中文</h1>
+  <div class="grid">
+    <section class="case v1"><h2>1 当前：Noto Serif SC 可变字体（无对齐信息），行高 1.8</h2><div class="sample"></div></section>
+    <section class="case v2"><h2>2 同一字体，整像素行高 <span class="lh"></span></h2><div class="sample"></div></section>
+    <section class="case v3"><h2>3 Adobe 思源宋体静态字体（带对齐信息），行高 <span class="lh"></span></h2><div class="sample"></div></section>
+    <section class="case v4"><h2>4 参照：系统宋体（Windows 为 SimSun）</h2><div class="sample"></div></section>
+    <section class="case v5"><h2>5 参照：系统黑体（Windows 为微软雅黑）</h2><div class="sample"></div></section>
+  </div>
+  <h1>英文</h1>
+  <div class="grid">
+    <section class="case e1"><h2>A 旧方案：Geist Serif（带对齐信息）+ 加粗用 Geist 可变字体（无对齐信息）</h2><div class="sample-en"></div></section>
+    <section class="case e2"><h2>B 已采用：Geist Serif + 加粗用 Geist 静态 SemiBold / Bold（带对齐信息）</h2><div class="sample-en"></div></section>
+    <section class="case e3"><h2>C 参照：系统字体（Windows 为 Georgia + Segoe UI）</h2><div class="sample-en"></div></section>
+  </div>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  document.documentElement.dataset.theme = q.get('theme') || 'dark';
+  const sample = `
+    <p class="art">三月的风还带着凉意，楼下那棵玉兰却已经开了。每年这个时候，我都会写一篇长一点的文章，记下这一季想做的事，也记下那些<b>还没想清楚</b>的事。</p>
+    <p class="ui">发布历史　便捷发布　一键发布全部　草稿　公开　需要配置账号</p>
+    <p class="s13">13px 400：发布中 · 图片 2/5　已复制　401 应用密码无效</p>
+    <p class="s13 w300">13px 300：发布中 · 图片 2/5　已复制　401 应用密码无效</p>
+    <p class="s12">12px 400：已保存　自动保存已暂停　1,024 字</p>`;
+  document.querySelectorAll('.sample').forEach(el => { el.innerHTML = sample; });
+  const sampleEn = `
+    <h4>Spring Notes, 2026</h4>
+    <h3>WordPress <span>baba.blog</span></h3>
+    <p class="art">The spring wind is still cold, yet the magnolia downstairs has already opened. Every year I write <b>one longer essay</b> about what I want to do this season.</p>
+    <p class="ui">Publish all · Draft · Public · Add account · Settings</p>
+    <p class="s13">13px 400: 2026-11-27 14:02 · 401 Invalid application password</p>
+    <p class="s13 w300">13px 300: 2026-11-27 14:02 · 401 Invalid application password</p>
+    <p class="s12">12px 400: Saved · Autosave paused · 1,024 words</p>`;
+  document.querySelectorAll('.sample-en').forEach(el => { el.innerHTML = sampleEn; });
+  const range = document.getElementById('size-range'), num = document.getElementById('size-num');
+  const setSize = v => {
+    const n = v === null || String(v).trim() === '' ? NaN : Number(v);
+    const size = Number.isFinite(n) ? Math.min(32, Math.max(12, Math.round(n))) : 18;
+    const lh = Math.round(size * 16 / 9);
+    document.documentElement.style.setProperty('--art-size', `${size}px`);
+    document.documentElement.style.setProperty('--art-lh', `${lh}px`);
+    range.value = num.value = size;
+    document.querySelectorAll('.lh').forEach(el => { el.textContent = `${lh}px`; });
+    document.getElementById('size-info').textContent = `行高 ${lh}px（方案 1 为 1.8 倍 = ${+(size * 1.8).toFixed(1)}px）`;
+    q.set('size', size); history.replaceState(null, '', `?${q}`);
+  };
+  range.addEventListener('input', () => setSize(range.value));
+  num.addEventListener('change', () => setSize(num.value));
+  setSize(q.get('size') || 18);
+  const env = () => { document.getElementById('env').textContent =
+    `devicePixelRatio=${devicePixelRatio}  ${screen.width}×${screen.height}  ${navigator.userAgent}`; };
+  env(); addEventListener('resize', env);
+</script>
+</body>
+</html>
