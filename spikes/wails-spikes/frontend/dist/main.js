@@ -97,6 +97,8 @@ async function runSP6() {
     results.checks.cryptoDigestLength = new Uint8Array(digest).length;
   }
 
+  const workerResponse = await fetch('/plugins/test/worker.js');
+  results.checks.moduleWorkerRoute = workerResponse.ok && workerResponse.headers.get('x-spike-plugin-route') === 'true';
   results.checks.moduleWorker = await new Promise(resolve => {
     const timeout = setTimeout(() => resolve(false), 3000);
     const worker = new Worker('/plugins/test/worker.js', {type: 'module'});

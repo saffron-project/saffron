@@ -3,6 +3,7 @@ package main
 import (
 	"embed"
 	"log"
+	"net/http"
 	"os"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -11,6 +12,9 @@ import (
 
 //go:embed all:frontend/dist
 var assets embed.FS
+
+//go:embed testdata/plugin-worker.js
+var pluginWorkerSource string
 
 func init() {
 	application.RegisterEvent[string]("spike-event")
@@ -33,7 +37,7 @@ func main() {
 			application.NewService(service),
 		},
 		Assets: application.AssetOptions{
-			Handler: application.AssetFileServerFS(assets),
+			Handler: spikeAssetHandler{fallback: application.AssetFileServerFS(assets)},
 		},
 		Server: application.ServerOptions{
 			Host: "127.0.0.1",
@@ -80,6 +84,20 @@ func main() {
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+type spikeAssetHandler struct {
+	fallback http.Handler
+}
+
+func (h spikeAssetHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/plugins/test/worker.js" {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("X-Spike-Plugin-Route", "true")
+		_, _ = w.Write([]byte(pluginWorkerSource))
+		return
+	}
+	h.fallback.ServeHTTP(w, r)
 }
 
 func getenv(key, fallback string) string {

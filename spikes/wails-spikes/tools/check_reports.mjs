@@ -32,11 +32,13 @@ if (mode === 'sp5') {
   const two = read('sp6-results');
   assert(one.checks.cryptoSubtle === true, 'window one crypto.subtle unavailable');
   assert(one.checks.cryptoDigestLength === 32, 'window one SHA-256 digest length mismatch');
+  assert(one.checks.moduleWorkerRoute === true, 'window one module Worker did not use Go resource route');
   assert(one.checks.moduleWorker === true, 'window one module worker failed');
   assert(one.checks.pasteFile === true, 'window one paste File object failed');
   assert(one.checks.crossWindowSent === true, 'window one did not report event send');
   assert(two.checks.cryptoSubtle === true, 'window two crypto.subtle unavailable');
   assert(two.checks.cryptoDigestLength === 32, 'window two SHA-256 digest length mismatch');
+  assert(two.checks.moduleWorkerRoute === true, 'window two module Worker did not use Go resource route');
   assert(two.checks.moduleWorker === true, 'window two module worker failed');
   assert(two.checks.pasteFile === true, 'window two paste File object failed');
   assert(two.checks.crossWindowReceived === true, 'window two did not receive cross-window event');
