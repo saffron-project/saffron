@@ -1,6 +1,6 @@
 # 内置编辑器 Spec
 
-插件：`plugins/editor-default/`，id `saffron.editor`，类型 `editor` · 需求：ED-1 ~ ED-7、NF-3 · 界面：`docs/design.md` §B3、§全局交互 · 待验证：`docs/architecture.md` §待验证 SP-1
+插件：`plugins/editor-default/`，id `saffron.editor`，类型 `editor` · 需求：ED-1 ~ ED-7、NF-3 · 界面：`docs/design.md` §B3、§全局交互
 
 ## 职责
 
@@ -75,7 +75,15 @@
 
 ## 实现
 
-待 SP-1 结束后补充：内核、文档模型与 Markdown 节点的对应、块级原文保留的实现方式、性能实测结果。
+- 内核：ProseMirror（SP-1 结论见 `docs/architecture.md` §待验证）。不 fork ProseMirror；输入转换、表格操作与原文保留都用公开的 schema、plugin、transform 能力实现。
+- Markdown 解析：优先复用 `@saffron/markdown` 的 remark / mdast 结果取得顶层块类型与 source position；编辑器自行把块映射为 ProseMirror 节点。mdast 不覆盖或无法可靠往返的顶层语法映射为 `rawBlock`。
+- 文档模型：顶层块对应 ProseMirror 节点。每个块节点保存 `raw`（该块原始字节对应的字符串）与 `suffix`（块后的原样空行）；支持的块同时保存结构化内容，`rawBlock` 是可编辑的等宽文本块。行内粗体、斜体、删除线、行内代码与链接对应 mark；代码块语言、表格对齐等写回所需的语法信息保存在节点 attrs。
+- 块级原文保留：序列化一个块时先比较结构化内容与 `raw` 的语义内容。未编辑时直接拼接 `raw + suffix`；语义内容变化时只对该块按 §序列化规范重建，`suffix` 仍原样保留。`getBody()` 拼接各块缓存，不重新序列化未编辑块。
+- 输入转换：Markdown 输入规则只扫描当前输入块，不得全文扫描并改写打开时已经存在的 Markdown；这是 SP-1 原型暴露的约束。快捷键用 ProseMirror keymap 实现，与输入规则共用同一组块 / mark 命令。
+- 表格：`table` / `tableRow` / `tableCell` 是结构化节点，单元格只允许 inline 内容。增删行列与对齐操作修改结构化节点并更新该表的 `raw` 缓存；不得用整篇 Markdown 文本替换实现。
+- 原文块：`rawBlock` 显示为等宽源码并可编辑；编辑后按编辑后的文本写出，不做语法转换。未编辑的 `rawBlock` 逐字节保留。
+- 性能基线：SP-1 在本机 macOS WKWebView 中，约 10 万字文档按 10 次连续输入事务为一批取平均，批平均值的中位数 / p95 为末尾 0.5 / 0.6 ms、中部 0.6 / 0.7 ms（共 400 次输入）。该数字不是逐键人工输入或像素合成耗时；实现仍须按 NF-3 用真实输入与真实 Wails WebView 复测。
+- 禁止：不得为了保留原文而 fork 编辑器内核；不得在每次输入时重新解析并重建整篇文档；不得把不支持的块变成只读图片或不可编辑装饰。
 
 ## 测试
 

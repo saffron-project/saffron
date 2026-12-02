@@ -32,7 +32,7 @@
 | `docs/develop.md` | 技术选型、测试流程、基于 git 的 agent 开发流程、Git hooks | 编写代码、引入依赖、构建/测试/提交前；创建、执行、审查、合并任务时；涉及技术选型时 |
 | `.githooks/` | Git hooks（启用方式与检查内容见 `docs/develop.md` §Git hooks） | 修改提交规则或 hook 行为时；hook 报错需要排查时 |
 | `docs/specs/` | 各模块 Spec，索引为 `docs/specs/index.md` | 实现或修改某模块前，按索引读取该模块的 Spec |
-| `spikes/` | 临时 spike 代码（流程见 `docs/develop.md` §Spike 任务） | 执行或审查 spike 时 |
+| `testdata/markdown/` | Markdown 往返语料（ED-3） | 修改 Markdown 解析、序列化或编辑器往返行为时 |
 
 代码目录随脚手架任务补充到此处，布局见 `docs/architecture.md` §文件布局。
 

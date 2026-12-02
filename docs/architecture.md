@@ -198,12 +198,27 @@ saffron/
 
 | 编号 | 问题 | 通过标准 |
 | --- | --- | --- |
-| SP-1 | 编辑器内核：ProseMirror（配 remark）与 CodeMirror 6 实时预览二选一 | 两个候选各实现同一组最小原型：ED-1 中标题 / 粗体 / 列表 / 代码块 / 表格的输入与快捷键，ED-2 的增删行列，`testdata/markdown/` 语料往返不丢字节（ED-3）；10 万字文档在 WebKit 中按键到显示延迟满足 NF-3。选择不需要 fork 内核即可实现块级原文保留（`docs/specs/plugins/editor-default.md` §往返不丢信息）的一方；两方都需要 fork 时 spike 失败 |
+| SP-1 | 编辑器内核：ProseMirror（配 remark）与 CodeMirror 6 实时预览二选一 | **已通过，选择 ProseMirror**；验证方法、实测数据与限制见本节下「SP-1 结论」，实现约束见 `docs/specs/plugins/editor-default.md` §实现 |
 | SP-2 | Wails server 构建能否承载端到端测试 | 绑定调用与事件在浏览器中可用，Playwright 可驱动真实 Go 后端 |
 | SP-3 | 原生能力：回收站、HTML 剪贴板、在文件管理器中选中文件 | 三个平台各有可用实现，确定是自写还是引入依赖 |
 | SP-4 | 退出前保存：Wails v3 能否拦截主窗口关闭并等待前端保存完成 | 三个平台上，点关闭按钮与 `Mod+Q` 两条路径都能按 `docs/specs/core/app.md` §退出 的状态机完成：首次关闭被取消、前端保存完成后才真正退出 |
 | SP-5 | 顶栏：前端绘制顶栏（`docs/design.md` §全局交互）的同时保留各平台的系统窗口控制按钮 | 三个平台逐一验证：顶栏空白处可拖动窗口、双击切换最大化；最小化 / 最大化 / 关闭按钮存在且样式与各平台原生应用一致（macOS 为左上角红绿灯，Windows 为右上角三键）；按钮点击效果正确 |
 | SP-6 | 插件运行环境：三平台 WebView 中 module Worker、`crypto.subtle`、粘贴的文件对象、跨窗口事件是否可用（PL-4、UI-6 的前提） | 在真实 Wails 壳中验证：`new Worker('/plugins/<id>/x.js', { type: 'module' })` 能加载资源路由提供的文件；`crypto.subtle` 可用（否则评估退化方案）；粘贴事件携带 `File` 对象；两个窗口能互收 Wails 事件。任一失败时改用 blob Worker 或内联运行时后重验 |
+
+### SP-1 结论
+
+结论：选择 ProseMirror，不需要 fork 内核即可实现块级原文保留。spike 代码已从最终文档状态删除，保留在本分支 `Prototype editor kernel candidates` 提交中；本机 macOS WKWebView 实测输出保留为同一提交中的 `spikes/editor-kernel/results.webkit.json`。
+
+验证覆盖：标题、粗体、列表、代码块、表格的 Markdown 输入与快捷键原型；表格增删行列；5 份 Markdown 语料不编辑时逐字节往返；原样块可编辑；约 10 万字文档末尾与中部连续输入。实测按 10 次连续输入事务为一批取平均，表中为该批平均值的 median / p95 / max；不是像素合成耗时：
+
+| 候选 | 末尾 median / p95 / max | 中部 median / p95 / max | 结论 |
+| --- | --- | --- | --- |
+| ProseMirror | 0.5 / 0.6 / 4.2 ms | 0.6 / 0.7 / 3.0 ms | 即使再加一帧渲染时间也显著低于 NF-3 的 50 ms |
+| CodeMirror 6 | 2.9 / 3.2 / 3.7 ms | 2.9 / 3.0 / 3.0 ms | 同样低于 NF-3；数值受 spike 中朴素全量表格扫描影响，不作为否决依据 |
+
+选择依据：CodeMirror 的源码模型使未编辑原文保留很直接，但表格等结构化所见即所得编辑需要在源码、装饰、控件和光标映射之外再实现一层；spike 中跨行表格预览装饰与行内装饰组合不能稳定工作，原型只能保留源码式表格。ProseMirror 的结构化文档模型直接支持表格行列与单元格编辑、输入规则、标记和撤销历史；通过在块节点上保留 `raw` 与块间空行也能满足 ED-3，不需要 fork。性能不是选择 ProseMirror 的唯一依据，但实测没有构成否决项。
+
+限制：spike 是能力原型，不是最终编辑器；列表、嵌套结构、行内解析、IME 与完整表格交互仍需在实现任务中按 Spec 完成。性能数字来自本机 WKWebView 与程序化输入事务，不是逐键人工输入或像素合成测量；正式发布前仍按 NF-3 在真实 Wails WebView 做手工验证。
 
 ## 待确认问题
 

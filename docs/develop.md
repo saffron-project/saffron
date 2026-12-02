@@ -15,7 +15,7 @@
 | 钥匙串 | `github.com/zalando/go-keyring` |
 | YAML | `go.yaml.in/yaml/v3`（节点 API，保留字段顺序与未知字段） |
 | 前端框架 | Svelte 5 + TypeScript，Vite 构建，pnpm workspace 管理前端、`packages/` 与 `plugins/` |
-| 编辑器内核 | 待 spike SP-1 决定（`docs/architecture.md` §待验证）；候选 ProseMirror、CodeMirror 6 |
+| 编辑器内核 | ProseMirror：`prosemirror-model`、`prosemirror-state`、`prosemirror-view`、`prosemirror-transform`、`prosemirror-commands`、`prosemirror-history`、`prosemirror-inputrules`、`prosemirror-keymap`（SP-1 结论见 `docs/architecture.md` §待验证；实现约束见 `docs/specs/plugins/editor-default.md` §实现） |
 | Markdown 处理 | unified / remark：`remark-parse`、`remark-gfm`、`remark-rehype`、`rehype-stringify`，类型包 `@types/mdast`；front matter 由 Go 处理，序列化由编辑器插件自己实现，不引入对应 remark 包 |
 | 测试 | Go `testing`、Vitest、Playwright；WordPress 契约测试用 Docker（compose 文件放在 `e2e/wordpress/`，镜像 tag 与初始化方式随该任务确定） |
 | 代码检查与格式化 | `gofmt`、`go vet`、golangci-lint；TS / CSS 用 Biome，Svelte 类型检查用 `svelte-check` |
