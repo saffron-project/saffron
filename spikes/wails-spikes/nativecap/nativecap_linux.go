@@ -172,16 +172,20 @@ func Reveal(path string) error {
 		return err
 	}
 	uri := (&url.URL{Scheme: "file", Path: abs}).String()
+	var showItemsErr error
 	if _, err := exec.LookPath("dbus-send"); err == nil {
 		cmd := exec.Command("dbus-send", "--session", "--print-reply", "--dest=org.freedesktop.FileManager1", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems", "array:string:"+uri, "string:")
 		if output, err := cmd.CombinedOutput(); err == nil {
 			return nil
 		} else {
-			return fmt.Errorf("FileManager1 ShowItems: %v: %s", err, strings.TrimSpace(string(output)))
+			showItemsErr = fmt.Errorf("FileManager1 ShowItems: %v: %s", err, strings.TrimSpace(string(output)))
 		}
 	}
 	cmd := exec.Command("xdg-open", filepath.Dir(abs))
 	if err := cmd.Start(); err != nil {
+		if showItemsErr != nil {
+			return fmt.Errorf("%v; fallback xdg-open: %w", showItemsErr, err)
+		}
 		return err
 	}
 	go func() { _ = cmd.Wait() }()

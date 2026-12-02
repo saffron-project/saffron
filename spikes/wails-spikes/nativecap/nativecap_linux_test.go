@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestNativeTrashHTMLClipboardAndReveal(t *testing.T) {
@@ -50,4 +51,39 @@ func TestNativeTrashHTMLClipboardAndReveal(t *testing.T) {
 	if err := Reveal(revealPath); err != nil {
 		t.Fatalf("reveal: %v", err)
 	}
+}
+
+func TestRevealFallsBackToDirectoryWhenFileManagerDBusFails(t *testing.T) {
+	bin := t.TempDir()
+	dbusSend := filepath.Join(bin, "dbus-send")
+	if err := os.WriteFile(dbusSend, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(bin, "xdg-open-args")
+	xdgOpen := filepath.Join(bin, "xdg-open")
+	script := "#!/bin/sh\nprintf '%s' \"$1\" > " + marker + "\n"
+	if err := os.WriteFile(xdgOpen, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "reveal-me.txt")
+	if err := os.WriteFile(path, []byte("reveal"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Reveal(path); err != nil {
+		t.Fatalf("reveal fallback: %v", err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if data, err := os.ReadFile(marker); err == nil {
+			if string(data) != dir {
+				t.Fatalf("xdg-open argument mismatch: %q", data)
+			}
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("xdg-open fallback was not invoked")
 }
