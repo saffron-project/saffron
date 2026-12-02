@@ -28,6 +28,7 @@ func main() {
 	app := application.New(application.Options{
 		Name:        "saffron-spikes",
 		Description: "Temporary Wails capability spike",
+		ShouldQuit:  service.shouldQuit,
 		Services: []application.Service{
 			application.NewService(service),
 		},

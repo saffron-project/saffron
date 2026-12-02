@@ -21,6 +21,8 @@ stop_process() {
   if kill -0 "$pid" 2>/dev/null; then
     if command -v taskkill >/dev/null 2>&1; then
       taskkill //PID "$pid" //F >/dev/null 2>&1 || true
+      sleep 2
+      return 0
     else
       kill "$pid" 2>/dev/null || true
       sleep 1
@@ -47,6 +49,26 @@ fi
 wait "$sp4_pid" || true
 cat results/saffron-sp4-close.json
 node -e 'const fs=require("fs"); const x=JSON.parse(fs.readFileSync("results/saffron-sp4-close.json","utf8")); if(x.stage!=="closing") throw new Error("unexpected stage "+x.stage); if(!x.events.some(e=>e.type==="cancelled")||!x.events.some(e=>e.type==="save-complete")) throw new Error("missing close events"); console.log("sp4 close state accepted")'
+
+if [ "$(uname -s)" = "Darwin" ]; then
+  rm -f results/saffron-sp4-close.json
+  SPIKE_CLOSE_LOG="$PWD/results/saffron-sp4-close.json" SPIKE_MODE=sp4quit SPIKE_REPORT_DIR="$PWD/results" "$BIN" >results/sp4quit-app.log 2>&1 &
+  sp4quit_pid=$!
+  sp4quit_done=0
+  for ((i=0; i<25; i++)); do
+    if ! kill -0 "$sp4quit_pid" 2>/dev/null; then sp4quit_done=1; break; fi
+    sleep 1
+  done
+  if [ "$sp4quit_done" != 1 ]; then
+    echo "sp4quit process did not exit after save-complete quit" >&2
+    cat results/sp4quit-app.log >&2 || true
+    stop_process "$sp4quit_pid"
+    exit 1
+  fi
+  wait "$sp4quit_pid" || true
+  cat results/saffron-sp4-close.json
+  node -e 'const fs=require("fs"); const x=JSON.parse(fs.readFileSync("results/saffron-sp4-close.json","utf8")); if(x.stage!=="closing") throw new Error("unexpected quit stage "+x.stage); if(!x.events.some(e=>e.type==="cancelled")||!x.events.some(e=>e.type==="save-complete")) throw new Error("missing quit events"); console.log("sp4 quit state accepted")'
+fi
 
 rm -f results/saffron-sp5-results.json
 SPIKE_MODE=sp5 SPIKE_REPORT_DIR="$PWD/results" "$BIN" >results/sp5-app.log 2>&1 &

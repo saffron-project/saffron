@@ -40,6 +40,13 @@ export function RequestClose() {
 /**
  * @returns {$CancellablePromise<string>}
  */
+export function RequestQuit() {
+    return $Call.ByID(3211933259);
+}
+
+/**
+ * @returns {$CancellablePromise<string>}
+ */
 export function SaveComplete() {
     return $Call.ByID(156355749);
 }

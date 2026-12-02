@@ -71,17 +71,13 @@ func readClipboardBytesForTest(t *testing.T, format uintptr) []byte {
 		t.Fatalf("GlobalLock read failed: %v", err)
 	}
 	defer procGlobalUnlock.Call(handle)
-	// Clipboard data in this test is small and NUL-terminated.
-	bytesLen := 0
-	for bytesLen < 1<<20 {
-		if *(*byte)(unsafe.Pointer(locked + uintptr(bytesLen))) == 0 {
-			break
-		}
-		bytesLen++
+	size, _, err := procGlobalSize.Call(handle)
+	if size == 0 {
+		t.Fatalf("GlobalSize failed: %v", err)
 	}
-	out := make([]byte, bytesLen)
-	copy(out, unsafe.Slice((*byte)(unsafe.Pointer(locked)), bytesLen))
-	return out
+	out := make([]byte, int(size))
+	copy(out, unsafe.Slice((*byte)(unsafe.Pointer(locked)), int(size)))
+	return bytes.TrimRight(out, "\x00")
 }
 
 func readHTMLClipboardForTest(t *testing.T) string {

@@ -80,11 +80,38 @@ func (s *SpikeService) SaveComplete() string {
 	})
 	s.writeCloseStateLocked()
 	window := s.window
+	mode := s.mode
 	s.mu.Unlock()
-	if window != nil {
-		window.Close()
+	if mode == "sp4quit" {
+		requestNativeQuit()
+	} else if window != nil {
+		requestNativeClose(window)
 	}
 	return "closing"
+}
+
+func (s *SpikeService) shouldQuit() bool {
+	if s.mode != "sp4quit" {
+		return true
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closeState == nil {
+		s.closeState = map[string]any{"stage": "listening", "events": []map[string]any{}}
+	}
+	stage, _ := s.closeState["stage"].(string)
+	if stage == "ready-to-close" {
+		s.closeState["stage"] = "closing"
+		s.writeCloseStateLocked()
+		return true
+	}
+	s.closeState["stage"] = "cancelled-waiting-save"
+	s.closeState["events"] = append(s.closeState["events"].([]map[string]any), map[string]any{
+		"type": "cancelled", "at": time.Now().UTC().Format(time.RFC3339Nano),
+	})
+	s.writeCloseStateLocked()
+	s.app.Event.Emit("sp4-save-request", "save-and-quit")
+	return false
 }
 
 func (s *SpikeService) InspectWindow() string {
@@ -96,9 +123,12 @@ func (s *SpikeService) InspectWindow() string {
 }
 
 func (s *SpikeService) RequestClose() string {
-	if s.window != nil {
-		s.window.Close()
-	}
+	requestNativeClose(s.window)
+	return "requested"
+}
+
+func (s *SpikeService) RequestQuit() string {
+	requestNativeQuit()
 	return "requested"
 }
 

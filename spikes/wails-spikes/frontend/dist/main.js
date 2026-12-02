@@ -1,12 +1,12 @@
 import {Events} from '/runtime.js';
-import {Ping, TriggerEvent, ReportJSON, SaveComplete, RequestClose, InspectWindow} from '/bindings/spike/spikeservice.js';
+import {Ping, TriggerEvent, ReportJSON, SaveComplete, RequestClose, RequestQuit, InspectWindow} from '/bindings/spike/spikeservice.js';
 
 const params = new URLSearchParams(location.search);
 const mode = params.get('mode') || 'sp2';
 const windowName = params.get('window') || '';
 document.getElementById('mode').textContent = `mode=${mode} window=${windowName}`;
 
-const results = {mode, windowName, checks: {}};
+const results = {mode: windowName ? 'sp6' : mode, windowName, checks: {}};
 if (navigator.userAgent.includes('Windows')) document.body.classList.add('windows');
 async function flush(name = 'spike-results') {
   await ReportJSON(name, JSON.stringify(results, null, 2));
@@ -64,8 +64,8 @@ if (mode === 'sp3') {
   }, 800);
 }
 
-if (mode === 'sp4') {
-  setTimeout(() => RequestClose(), 5000);
+if (mode === 'sp4' || mode === 'sp4quit') {
+  setTimeout(() => mode === 'sp4quit' ? RequestQuit() : RequestClose(), 5000);
   Events.On('sp4-save-request', async () => {
     document.getElementById('sp4-state').textContent = 'saving';
     await new Promise(resolve => setTimeout(resolve, 300));

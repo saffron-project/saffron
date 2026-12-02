@@ -50,6 +50,7 @@ var (
 	procGlobalAlloc             = kernel32.NewProc("GlobalAlloc")
 	procGlobalLock              = kernel32.NewProc("GlobalLock")
 	procGlobalUnlock            = kernel32.NewProc("GlobalUnlock")
+	procGlobalSize              = kernel32.NewProc("GlobalSize")
 )
 
 // Trash uses SHFileOperationW with FOF_ALLOWUNDO. Despite its deprecated status,

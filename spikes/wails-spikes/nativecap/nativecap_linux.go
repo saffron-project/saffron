@@ -152,11 +152,11 @@ func ReadHTMLClipboardForTest() (string, error) {
 }
 
 func ReadPlainClipboardForTest() (string, error) {
-	cTarget := C.CString("UTF8_STRING")
+	cTarget := C.CString("text/plain")
 	defer C.free(unsafe.Pointer(cTarget))
 	out := C.read_clipboard_target(cTarget)
 	if out == nil {
-		return "", errors.New("no UTF8_STRING clipboard data")
+		return "", errors.New("no text/plain clipboard data")
 	}
 	defer C.free(unsafe.Pointer(out))
 	return C.GoString(out), nil
