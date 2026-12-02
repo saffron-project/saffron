@@ -4,7 +4,7 @@
 
 ## 职责
 
-所见即所得的 Markdown 编辑器，实现编辑器插件契约（`docs/specs/packages/plugin-api.md` §编辑器插件）。编辑器内核（ProseMirror 或 CodeMirror 6）由 SP-1 决定；本 Spec 只定义与内核无关的行为，SP-1 完成后补充 §实现。
+所见即所得的 Markdown 编辑器，实现编辑器插件契约（`docs/specs/packages/plugin-api.md` §编辑器插件）。编辑器内核按 SP-1 结论使用 ProseMirror；实现约束见 §实现。
 
 ## 清单
 

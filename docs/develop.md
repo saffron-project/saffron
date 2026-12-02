@@ -15,7 +15,7 @@
 | 钥匙串 | `github.com/zalando/go-keyring` |
 | YAML | `go.yaml.in/yaml/v3`（节点 API，保留字段顺序与未知字段） |
 | 前端框架 | Svelte 5 + TypeScript，Vite 构建，pnpm workspace 管理前端、`packages/` 与 `plugins/` |
-| 编辑器内核 | ProseMirror：`prosemirror-model`、`prosemirror-state`、`prosemirror-view`、`prosemirror-transform`、`prosemirror-commands`、`prosemirror-history`、`prosemirror-inputrules`、`prosemirror-keymap`（SP-1 结论见 `docs/architecture.md` §架构验证；实现约束见 `docs/specs/plugins/editor-default.md` §实现） |
+| 编辑器内核 | ProseMirror：`prosemirror-model`、`prosemirror-state`、`prosemirror-view`、`prosemirror-transform`、`prosemirror-commands`、`prosemirror-history`、`prosemirror-inputrules`、`prosemirror-keymap`、`prosemirror-tables`（SP-1 结论见 `docs/architecture.md` §架构验证；实现约束见 `docs/specs/plugins/editor-default.md` §实现） |
 | Markdown 处理 | unified / remark：`remark-parse`、`remark-gfm`、`remark-rehype`、`rehype-stringify`，类型包 `@types/mdast`；front matter 由 Go 处理，序列化由编辑器插件自己实现，不引入对应 remark 包 |
 | 测试 | Go `testing`、Vitest、Playwright；WordPress 契约测试用 Docker（compose 文件放在 `e2e/wordpress/`，镜像 tag 与初始化方式随该任务确定） |
 | 代码检查与格式化 | `gofmt`、`go vet`、golangci-lint；TS / CSS 用 Biome，Svelte 类型检查用 `svelte-check` |
@@ -42,7 +42,7 @@ Playwright 的 Chromium / WebKit 只是近似回归环境，不是真实的 WKWe
 
 - `task check` 的必过项：代码检查、类型检查、Go 与前端单元测试（建站任务完成后再加上 `hugo --gc --minify` 构建无错误，见 §文档）；各层的具体命令随脚手架任务写入 `AGENTS.md` §构建与验证。
 - Git hooks 只做快速检查（§Git hooks），不运行测试。
-- CI 在三个平台上各构建一次并运行 `task check`。
+- CI 在三个平台上各构建一次、运行 `task check`，并运行可用的端到端测试；合并前必须完成该矩阵或在本机执行同一端到端命令。
 
 ## 文档
 

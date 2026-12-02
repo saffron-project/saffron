@@ -80,6 +80,7 @@ func ValidName(name string) error
 ### 新建与重命名
 
 - `CreateArticle(dir)` 在 `dir` 中创建空文件 `未命名.md`，重名时依次尝试 `未命名 2.md`、`未命名 3.md`……
+- `CreateDir(parent, name)` 按 `ValidName` 校验；重名返回 `already_exists`，不自动编号。创建成功后发出目录树变化事件。
 - `Rename` 只改名，不移动到其他文件夹；`newName` 按 `ValidName` 校验，文章的 `newName` 不含 `.md` 时自动补上。`uniquify` 为 `false` 时重名返回 `already_exists`，为 `true` 时按上一条规则加序号。
 - 改名后调用 `document.Moved(旧路径, 新路径)`；对文件夹同样调用，由 document 按前缀处理。
 
@@ -98,13 +99,13 @@ func ValidName(name string) error
 
 ### 标题索引
 
-- 第一次调用 `Index` 时构建：读取每篇文章开头不超过 64 KB 的内容，解析 front matter 的 `title`；之后随监听增量更新。
+- 第一次调用 `Index` 时构建：读取每篇文章开头不超过 64 KB 的内容，并调用 `document` 提供的标题提取接口解析 front matter 的 `title`；该接口与完整文章解析共用同一 BOM、CRLF、结束符与非法 YAML 规则，`workspace` 不实现自己的 front matter 解析。之后随监听增量更新。
 - 解析 front matter 失败时以文件名为标题。
 
 ### 读取与资源写入
 
 - `ReadFile` 用于插件读取文章库内的文件，超过 50 MB 返回 `invalid`，提示含上限（NF-7）。
-- `WriteAsset` 把数据写入 `<文章所在文件夹>/assets/<fileName>`（IMG-1），文件夹不存在时创建；文件名按 `ValidName` 校验，重名时在扩展名前加 `-2`、`-3`……；数据超过 20 MB 返回 `invalid`（NF-7）。
+- `WriteAsset` 把数据写入 `<文章所在文件夹>/assets/<fileName>`（IMG-1），文件夹不存在时创建；文件名按 `ValidName` 校验；用 no-clobber 原子创建，重名时在扩展名前加 `-2`、`-3`……并重新尝试，快速连续插入不会产生竞态覆盖。数据超过 20 MB 返回 `invalid`（NF-7）。
 - 返回值为相对文章的引用路径，如 `assets/image-20261127-140200.png`。
 
 ### 资源路由

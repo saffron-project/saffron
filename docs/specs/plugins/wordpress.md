@@ -49,7 +49,7 @@
 
 `publish({ article, account, options }, progress)`：
 
-0. **补偿**：检查 `storage` 中 `pending:<article.path>:<account.id>`；存在（上次发布成功但写记录失败）时先按其中的内容重试写发布记录，成功后删除该键，再继续本次发布。
+0. **补偿**：检查 `storage` 中 `pending:<article.path>:<account.id>`；存在（上次发布成功但写记录失败）时先按其中的内容重试写发布记录，成功后删除该键，再继续本次发布；补偿重试失败时立即中止本次发布，不创建或更新任何远端对象，避免把同一文章重复发布。
 1. **图片（WP-3）**：`markdown.images(parse(article.body))` 中 `ctx.workspace.resolve` 能解析为文章库路径的图片，逐个 `readFile` 后 `POST apiUrl('media')`（multipart，字段 `file`），进度「图片 i/n」。上传结果按 `<账号 id>:<文件内容 SHA-256>` 缓存在 `storage` 的 `media` 中，再次发布时不重复上传；已上传的媒体在 WordPress 上被删除后再次发布不会重新上传（WP-3 验收的已知限制，`docs/prd.md` §功能需求）。
 2. **HTML（WP-2）**：`toHtml(tree, { rewriteImage })`，本地图片换成媒体库地址；本地文章正文与图片文件不变。
 3. **分类与标签（WP-5）**：`article.meta.categories`、`article.meta.tags`（字符串或字符串数组）。每个名称 `GET apiUrl('categories', 'context=edit&per_page=100&search=<名称>')`，在结果（含分页，最多 5 页）中找名称完全相同（不区分大小写）的项，没有则 `POST` 创建；标签同理用 `tags`。创建返回 403 时发布失败，原因「该账号没有创建分类的权限，请先在 WordPress 中创建「<名称>」」；标签创建 403 同理。

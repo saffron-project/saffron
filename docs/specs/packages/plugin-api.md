@@ -180,7 +180,7 @@ interface PluginContext {
     closeWindow(panelId: string): Promise<void>;              // 关闭外置窗口并回到插件区
     onDidCloseWindow(cb: (panelId: string) => void): Disposable;
     setStatus(itemId: string, item: { text: string; command?: string } | null): void; // null 清除；command 为已注册的命令 id，点击时执行
-    showDialog(d: DialogSpec): Promise<DialogResult>;
+    showDialog(d: DialogSpec, opts?: { windowId?: string }): Promise<DialogResult>; // windowId 缺省为 'main'
     updateDialog(view: ViewNode): void;                       // 更新本插件当前对话框的视图
     closeDialog(result: DialogResult): void;                  // 关闭本插件当前对话框
     notify(n: { level: 'info' | 'error'; title: string; detail?: string }): void;
@@ -207,15 +207,15 @@ interface FetchInit {
   timeoutMs?: number;
   responseType?: 'text' | 'json' | 'bytes';
 }
-interface FetchResponse { status: number; headers: Record<string, string>; body: string | unknown | Uint8Array }
+interface FetchResponse { status: number; headers: Record<string, string>; body: unknown } // text 为 string，bytes 为 Uint8Array，json 为解析后的 JSON 值；调用方按请求的 responseType 收窄
 ```
 
 ### 相对引用的解析
 
 `ctx.workspace.resolve(articlePath, ref)` 是纯字符串处理，在 Worker 运行时本地完成，不经 RPC：
 
-1. `ref` 为 `http:` / `https:` / `data:` / `#` 开头：返回 `null`（不是库内文件）。
-2. 百分号解码一次；含 `\` 或解码后含控制字符：返回 `null`。
+1. `ref` 为 `http:` / `https:` / `data:` / `#` 开头、以 `/` 或 `//` 开头，或含任意 URI scheme（`<字母数字开头>:…`）：返回 `null`（不是库内相对文件）。
+2. 百分号解码一次；非法百分号序列、含 `\` 或解码后含控制字符：返回 `null`。
 3. 以 `articlePath` 所在目录为基准按 `/` 拼接，逐段归一化：去掉 `.` 段，`..` 段向上一层。
 4. 结果越出文章库根（`..` 超出顶层）时返回 `null`；否则返回文章库内的相对路径。
 
@@ -284,7 +284,7 @@ type ViewNode =
   | { type: 'select'; id: string; value: string; options: { value: string; label: string }[] }
   | { type: 'toggle'; id: string; value: boolean }
   | { type: 'error'; text: string }                                    // 表单错误，强调色（D5）
-  | { type: 'card'; id: string; children: ViewNode[]; menu?: { id: string; label: string }[] }
+  | { type: 'card'; id: string; children: ViewNode[]; menu?: { id: string; label: string }[]; selectable?: boolean; selected?: boolean }
   | { type: 'list'; id?: string; sortable?: boolean; items: { key: string; node: ViewNode }[] }
   | { type: 'section'; title: string; children: ViewNode[] }           // 设置页分组
   | { type: 'setting'; label: string; control: ViewNode }              // 设置页的一行
@@ -292,14 +292,15 @@ type ViewNode =
 
 interface ViewAction {
   nodeId: string;
-  action: 'click' | 'change' | 'menu' | 'reorder' | 'submit';
-  value?: unknown;  // change：新值；menu：菜单项 id；reorder：新的 key 顺序；submit：表单中全部 input 的值
+  action: 'click' | 'change' | 'menu' | 'reorder' | 'submit' | 'select';
+  value?: unknown;  // change：新值；menu：菜单项 id；reorder：新的 key 顺序；submit：表单中全部 input 的值；select：选中状态或 key
+  windowId: string; // 来源窗口；主窗口固定为 'main'
 }
 
 interface DialogSpec {
   title: string;
   view: ViewNode;
-  buttons: { id: string; label: string; variant?: 'primary' | 'neutral' }[];
+  buttons: { id: string; label: string; variant?: 'primary' | 'neutral'; closes?: boolean }[]; // closes 缺省 true；false 时点击不关闭，转为对话框视图操作
   defaultButton?: string;    // 默认焦点，如 D3 为「取消」
   dismissible?: boolean;     // false 时只能用按钮关闭（D3）
   busyButton?: string;       // 点击后显示为忙碌并保持对话框打开
@@ -308,9 +309,9 @@ interface DialogSpec {
 interface DialogResult { button: string | null; values: Record<string, unknown> } // Esc / 点背景关闭时 button 为 null
 ```
 
-- 点击普通按钮：对话框关闭，`showDialog` 以 `DialogResult` 解决。点击 `busyButton`：对话框保持打开并显示忙碌，`showDialog` 不解决，调用 `onBusyClick`；插件随后用 `updateDialog` 显示进度或错误（如 D5「校验并保存」），用 `closeDialog` 关闭——`closeDialog` 的 `result` 即 `showDialog` 的最终解决值。
+- 对话框内容视图使用保留 viewId `dialog`；插件可用 `onAction('dialog', cb)` 接收其中按钮、列表与表单操作。点击普通按钮且 `closes` 不为 `false`：对话框关闭，`showDialog` 以 `DialogResult` 解决。`closes: false` 的底部按钮不关闭，核心向 `dialog` 视图回传 `{ nodeId: 'dialog-button:<id>', action: 'click' }`，供「上一步」等向导按钮使用。点击 `busyButton`：对话框保持打开并显示忙碌，`showDialog` 不解决，调用 `onBusyClick`；插件随后用 `updateDialog` 显示进度或错误（如 D5「校验并保存」），用 `closeDialog` 关闭——`closeDialog` 的 `result` 即 `showDialog` 的最终解决值。对话框关闭后开始中的异步校验必须检查代际：若结果返回时对话框已关闭或已重开，不得再保存账号、更新或关闭新对话框。
 - 同一 `viewId` 再次 `setView` 时整体替换；核心按 `id` / `key` 保留焦点、输入内容与滚动位置（渲染端的实现见 `docs/specs/frontend/ui-kit.md` §视图渲染）。
-- 触发对话框的视图操作来自外置窗口时，对话框显示在该外置窗口（`docs/specs/frontend/plugin-host.md` §视图）。
+- 触发对话框的视图操作来自外置窗口时，插件应把该操作的 `windowId` 传给 `showDialog`；未传递时默认主窗口。宿主不猜测异步调用来源（`docs/specs/frontend/plugin-host.md` §视图）。
 
 ## 编辑器插件
 

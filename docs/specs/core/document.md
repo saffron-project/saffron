@@ -17,6 +17,7 @@ type Doc struct {
     MetaError string         `json:"metaError,omitempty"` // front matter 无法解析或根不是映射时的原因
     Body      string         `json:"body"`                // 正文，换行统一为 \n
     Hash      string         `json:"hash"`                // 整个文件字节的 SHA-256（十六进制）
+    RootEpoch int            `json:"rootEpoch"`           // 当前文章库代际，切换文章库时递增
 }
 
 type MetaOp struct {
@@ -30,6 +31,8 @@ type SaveRequest struct {
     BaseHash string   `json:"baseHash"`          // 编辑器内容所基于的磁盘版本
     Body     *string  `json:"body,omitempty"`    // nil 表示正文不变
     Meta     []MetaOp `json:"meta,omitempty"`
+    FullMeta map[string]any `json:"fullMeta,omitempty"` // 编辑器版本的完整元数据；提供时替代 Meta 操作作为合成基础
+    RootEpoch int    `json:"rootEpoch"`        // 必须等于当前 root 代际，否则返回 conflict
     Resolve  string   `json:"resolve,omitempty"` // "" | "mine"：用户在冲突中选择保留当前版本，跳过比较
 }
 
@@ -77,18 +80,18 @@ func (s *Service) Moved(from, to string)                                        
 
 ### 保存
 
-同一路径的保存与 front matter 更新串行执行（每路径一把锁）。
+同一路径的保存与 front matter 更新串行执行（每路径一把锁）。`workspace` 的文章 / 文件夹重命名、移入回收站与 `document` 的写入共用文章库级写锁：结构变化开始时等待在途写入完成，变化完成后递增受影响路径代际；此后仍携带旧路径或旧 `RootEpoch` 的保存返回 `conflict`，不会在旧路径复活文件。`SetRoot` 递增全局 `RootEpoch` 并清空监视与哈希血缘，旧文章库的在途请求完成后若代际不符一律失败，绝不写入新库。
 
-1. 读取磁盘当前内容并计算哈希 `disk`。`Resolve` 为空且 `disk != BaseHash` 时返回 `conflict`，不写入。文件已不存在时同样返回 `conflict`。
+1. 读取磁盘当前内容并计算哈希 `disk`，先校验 `RootEpoch`。`Resolve` 为空且 `disk != BaseHash` 时，若 `disk` 是 `BaseHash` 经 `document` 自身 front matter 写入形成的后继、且两边正文相同，则允许在该后继上重放本次正文与完整元数据；否则返回 `conflict`，不写入。文件已不存在时同样返回 `conflict`。
 2. 合成：
-   - 没有 `Meta` 操作时，front matter 使用原始字节。
+   - 提供 `FullMeta` 时，以打开时的 front matter 映射为基础应用该完整对象所代表的字段结果；未提供且没有 `Meta` 操作时，front matter 使用原始字节。`Resolve: "mine"` 必须同时写回编辑器版本的正文与 `FullMeta`，不会只保留正文而混入外部元数据。
    - 有 `Meta` 操作时在映射节点上修改：`set` 已有字段时原位替换值，新字段追加到末尾；`delete` 删除字段；再以 2 空格缩进编码。其余字段的顺序、注释与不认识的字段保留（ED-4）。原文件没有 front matter 且修改后映射为空时，不写入 `---` 块。
    - `Body` 为 `nil` 时使用磁盘上的当前正文。
 3. 原子写入，分两段处理失败：
    - **rename 之前**：在同一文件夹写 `.<文件名>.saffron-tmp`，按原文件的权限位 `chmod`（Windows 只保留只读属性），`fsync`，`rename` 覆盖原文件。任何一步失败都删除临时文件并返回 `io`，原文件不变（SV-1）。
    - **rename 之后**：对所在文件夹 `fsync`（Windows 跳过）。这一步失败时新内容已生效，记录警告日志并按成功返回。
    - 不保留扩展属性、ACL、资源叉与硬链接关系；文章是符号链接的情况不会出现（`docs/specs/core/workspace.md` §路径）。
-4. 记录新哈希为该路径的「自己最后写入」，返回新哈希。
+4. 记录新哈希为该路径的「自己最后写入」，并记录 `(父哈希 → 新哈希, 是否只改 front matter)` 的短期写血缘，用于识别第 1 步中 Saffron 自己的元数据写入；外部写入不在血缘中。
 
 残留竞争窗口：第 1 步比较之后、第 3 步 rename 之前，若有其他程序写入同一文件，它的写入会被覆盖且无法察觉。窗口只有一次本地写入的时长，MVP 接受这一限制，不做额外加固。
 

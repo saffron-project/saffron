@@ -23,7 +23,7 @@ type Platform interface {
     OpenExternal(url string) error
 
     PickFolder(title string) (string, error)                 // 取消返回 ""
-    PickFiles(opts PickFilesOptions) ([]PickedFile, error)   // 取消返回空；直接返回内容，选中的文件可在文章库外
+    PickFiles(opts PickFilesOptions) (PickFilesResult, error) // 取消返回空；直接返回内容，选中的文件可在文章库外
 }
 
 type SecretValue struct {
@@ -46,6 +46,11 @@ type PickFilesOptions struct {
     Exts     []string `json:"exts,omitempty"` // 如 ["png","jpg"]
     Multiple bool     `json:"multiple"`
 }
+
+type PickFilesResult struct {
+    Files   []PickedFile `json:"files"`
+    Skipped []struct{ Name, Reason string } `json:"skipped,omitempty"` // 如超过 20 MB
+}
 ```
 
 绑定适配器 `platform.Binding` 只暴露 `OS`、`WriteClipboard`、`OpenExternal`、`PickFolder`、`PickFiles` 以及：
@@ -64,10 +69,10 @@ func (b *Binding) SecretDelete(pluginID, key string) error
 | --- | --- | --- |
 | 钥匙串 | `zalando/go-keyring`；服务名 `Saffron`，账户名 `<插件 id>/<key>` | 值不写入日志；Linux 没有 Secret Service 时返回 `unsupported`，插件提示用户（WP-1） |
 | 回收站 | macOS `NSFileManager trashItemAtURL`；Windows `SHFileOperationW` + `FOF_ALLOWUNDO`；Linux 优先 `gio trash`，不可用时按 freedesktop Trash 规范移动 | 不支持回收站的位置返回 `unsupported`，不改为直接删除（WS-3）。`SHFileOperationW` 虽已被 Microsoft 标记为 deprecated，但仍受支持；这里只用于“单个路径送入回收站”的窄场景，避免为 COM `IFileOperation` 引入额外依赖，若未来被移除再在同一接口后替换实现 |
-| 在文件管理器中显示 | macOS `NSWorkspace activateFileViewerSelectingURLs`，Windows `explorer /select,`，Linux D-Bus `org.freedesktop.FileManager1.ShowItems`，失败时打开所在文件夹 | — |
+| 在文件管理器中显示 | macOS `NSWorkspace activateFileViewerSelectingURLs`，Windows `explorer /select,`，Linux D-Bus `org.freedesktop.FileManager1.ShowItems`，失败时返回 `unsupported`，不冒充选中成功 | — |
 | 剪贴板 | macOS `NSPasteboardTypeHTML` + `NSPasteboardTypeString`；Windows `CF_HTML` + `CF_UNICODETEXT`；Linux GTK4 `GdkClipboard` 同时提供 `text/html` 与 `text/plain`；同时写入纯文本与 HTML（CP-1） | 只有 `Text` 时写纯文本；不依赖需要用户激活的浏览器 Clipboard API |
 | 打开链接 | Wails 的浏览器 API | 只允许 `http`、`https`、`mailto`，其他返回 `invalid`（PH-2、PB-1） |
-| 文件选择框 | Wails 的对话框 API | — |
+| 文件选择框 | Wails 的对话框 API | 单文件超过 20 MB 时跳过并列入 `skipped`，其余文件照常（NF-7） |
 
 ## 测试
 

@@ -31,7 +31,7 @@ interface Backend {
   platform: { os(): Promise<'darwin' | 'windows' | 'linux'>; secretGet(pluginId: string, key: string): Promise<string | null>; // 由 Go 的 SecretValue{value,found} 转换，found 为 false 时返回 null
               secretSet(pluginId: string, key: string, value: string): Promise<void>; secretDelete(pluginId: string, key: string): Promise<void>;
               writeClipboard(c: { text: string; html?: string }): Promise<void>; openExternal(url: string): Promise<void>;
-              pickFolder(title: string): Promise<string>; pickFiles(o: PickFilesOptions): Promise<{ name: string; data: Uint8Array }[]> };
+              pickFolder(title: string): Promise<string>; pickFiles(o: PickFilesOptions): Promise<PickFilesResult> };
   events: {
     on<K extends keyof EventMap>(name: K, cb: (payload: EventMap[K]) => void): () => void;
     emit<K extends keyof UiEventMap>(name: K, payload: UiEventMap[K]): void;   // 前端之间（跨窗口）的事件
@@ -62,7 +62,7 @@ export const backend: Backend;   // 运行时选用的实现
 | `PluginInfo` | `docs/specs/core/plugin.md` 的 `Info` | `PluginInfo` 是别名；合法 JSON 的 `manifest` 在前端解析为对象，非法时为 `null` |
 | `NetproxyRequest` | `docs/specs/core/netproxy.md` 的 `Request` | 与插件 API 的 `FetchInit` 区分 |
 | `NetproxyResponse` | `docs/specs/core/netproxy.md` 的 `Response` | 与插件 API 的 `FetchResponse` 区分 |
-| `PickFilesOptions` | `docs/specs/core/platform.md` 的 `PickFilesOptions` | 同字段 |
+| `PickFilesOptions` / `PickFilesResult` | `docs/specs/core/platform.md` 的同名类型 | 同字段 |
 
 `PluginInfo` 的 TypeScript 形状：
 

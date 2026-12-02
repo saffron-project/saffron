@@ -27,7 +27,7 @@ export const registry: {
   status(s: { id: string; pluginId: string; align: 'left' | 'right'; text: string; command?: string }): StatusHandle;
   settingsPage(p: { pluginId: string; name: string; decls: SettingDecl[]; viewId?: string; keywords: string[] }): () => void;
   publishTarget(t: { id: string; name: string }): () => void;   // 发布历史面板显示平台名
-  dialog(d: DialogSpec, source: { pluginId?: string; windowId?: string }, onClose: (r: DialogResult) => void): { update(view: ViewNode): void; close(r: DialogResult): void };
+  dialog(d: DialogSpec, source: { pluginId?: string; windowId?: string }, onClose: (r: DialogResult) => void, onAction: (a: ViewAction) => void): { update(view: ViewNode): void; close(r: DialogResult): void };
   notify(n: { level: 'info' | 'error'; title: string; detail?: string; pluginId?: string }): void;
 };
 
@@ -42,6 +42,11 @@ export function openSettingsPage(pluginId?: string): void;
 
 - 状态项带 `command` 时显示为可点击（悬停背景），点击经 `commands.execute` 执行该命令。
 - 对话框的 `source.windowId` 非空时渲染在对应外置窗口，否则渲染在主窗口；同一插件的对话框排队规则见 `docs/specs/packages/plugin-api.md` §ctx。
+
+
+## 核心命令的实现
+
+`commands` 只提供注册表、快捷键分发与弹出框。`core.*` 命令全部由 `shell` 在启动时注册并实现；需要打开或保存文章时调用 `editor-host` 的公开接口，需要文件操作时调用 `bridge.workspace`，需要布局时直接修改自身状态。`core.openLibrary` 的流程为：先 `editorHost.flushAll()`，有保存失败或冲突时中止并通知；成功后 `platform.pickFolder`、`workspace.open`、写入 `appstate.library` 并关闭当前文章。`core.newArticle` / `core.newFolder` 按 `commands` Spec 的目录规则调用 `workspace`，新建文章后 `editorHost.openArticle(path, { isNew: true })`。
 
 ## 布局状态（UI-1、UI-2）
 
@@ -93,7 +98,7 @@ interface LayoutState {                        // 存于 appstate.layout
 - 主窗口中的独立视图，进入与返回按 `docs/design.md` §设置页。
 - 通用（E1）：当前文章库（`[更改…]` 执行 `core.openLibrary`）、主题、编辑器插件、显示底栏，分别读写 `settings` 的 `theme`、`editor`、`statusBar.visible`；主题与编辑器的选项不超过 3 个时用分段选择，超过时用下拉框（与插件设置项的规则一致）。
 - 插件管理（E2）：`plugin.list()` 的结果；开关调用 `plugin.setEnabled`，返回 `locked` 时开关复原；`[从文件夹安装…]` 用 `platform.pickFolder` 后 `plugin.installFromDir`；`[卸载]` 调用 `plugin.uninstall`。
-- 插件设置（E3）：先渲染清单声明的设置项，再渲染插件的 `settingsPage` 视图。
+- 插件设置（E3）：先渲染清单声明的设置项，再渲染插件的 `settingsPage` 视图。清单声明式设置项由 `shell` 按 `SettingDecl` 校验类型、枚举与数值范围后才调用 `settings.set`；非法值不写入并显示原因。
 - 搜索：匹配核心设置项名称、插件清单中 `settings[].title` 与 `settingsPage.keywords`；只保留含匹配项的分类（UI-7）。
 - 修改即写入 `settings`，各窗口收到 `settings:changed` 后生效，无需重启。
 
@@ -105,7 +110,7 @@ interface LayoutState {                        // 存于 appstate.layout
 
 ## 通知与对话框
 
-- 通知（D7 等）从右下角叠放，不抢焦点；插件出错的通知带「详情」「停用插件」（`docs/specs/frontend/plugin-host.md` §故障隔离）。
+- 通知（D7 等）从右下角叠放，不抢焦点；启动时若收到 `app:notice`（如数据库损坏后重置）也按通知显示。插件出错的通知带「详情」「停用插件」（`docs/specs/frontend/plugin-host.md` §故障隔离）。
 - 对话框宿主：同一时间只显示一个对话框，后来的排队；核心对话框（D3 等）与插件对话框共用。
 
 ## 外置窗口（UI-6、C3）

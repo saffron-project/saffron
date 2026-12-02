@@ -23,9 +23,9 @@
 ```go
 type Service struct{ /* store.KV */ }
 
-func (s *Service) GetAll(scope string) (map[string]json.RawMessage, error) // scope: "core" 或插件 id；core 补齐默认值
-func (s *Service) Set(scope, key string, value json.RawMessage) error
-func (s *Service) Reset(scope, key string) error                          // 删除，回到默认值
+func (b *Binding) GetAll(scope string) (map[string]json.RawMessage, error) // scope: "core" 或插件 id；core 补齐默认值
+func (b *Binding) Set(scope, key string, value json.RawMessage) error
+func (b *Binding) Reset(scope, key string) error                          // 删除，回到默认值
 ```
 
 ## 事件

@@ -41,7 +41,7 @@ interface Card {
 
 ### 卡片显示（C2）
 
-- 每张卡片：平台名（`TargetInfo.name`）、账号 `label`、状态行、发布选项、发布按钮；`[...]` 菜单为「账号设置」（`ctx.ui.openSettings(目标所属插件)`）与「删除卡片」。
+- 每张卡片使用 `card` 的 `selectable` 能力渲染：平台名（`TargetInfo.name`）、账号 `label`、状态行、发布选项、发布按钮；`[...]` 菜单为「账号设置」（`ctx.ui.openSettings(目标所属插件)`）与「删除卡片」。卡片选中 / 焦点变化以 `select` 操作回传，插件保存最后选中的卡片 id，供 `publishCard` 命令使用。
 - 状态行优先级与按钮文字按 `docs/design.md` §C2。各状态的来源：
   - 需要配置账号：`accountId` 不在 `listAccounts(targetId)` 的结果中，或目标不可用（所属插件停用）。
   - 最近一次成功发布：`ctx.publishHistory.list(当前文章)` 中 `platform === targetId && account === accountId` 的第一条（列表已倒序）；`needsAccount` 为 `false` 的目标只按 `platform` 匹配。
@@ -53,8 +53,9 @@ interface Card {
 
 1. 对话框列出 `ctx.publish.list()` 的全部目标。
 2. 选中 `needsAccount` 为 `false` 的目标：直接添加卡片。
-3. 否则列出 `listAccounts(targetId)`，外加「添加新账号」（调用 `addAccount`，成功后回到列表并选中新账号）；选中后添加卡片，`options` 取各选项的默认值。
-4. 同一目标与账号可以重复添加（PB-2 允许同一平台多个账号；完全相同的卡片也不阻止）。
+3. 否则列出 `listAccounts(targetId)`，外加「添加新账号」。点击「添加新账号」时先关闭 D4 并在内存中保存向导状态，再调用 `addAccount`；账号流程结束（成功、取消或失败）后重新打开 D4 并恢复到账号选择步骤，成功时选中新账号。这样可以避免跨插件对话框在全局单对话框队列中相互等待。
+4. 选中账号后添加卡片，`options` 取各选项的默认值。
+5. 同一目标与账号可以重复添加（PB-2 允许同一平台多个账号；完全相同的卡片也不阻止）。
 
 ### 发布
 

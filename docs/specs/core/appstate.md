@@ -19,8 +19,8 @@
 ## 接口（绑定）
 
 ```go
-func (s *Service) Get(key string) (json.RawMessage, error) // 不存在返回 null
-func (s *Service) Set(key string, value json.RawMessage) error
+func (b *Binding) Get(key string) (json.RawMessage, error) // 不存在返回 null
+func (b *Binding) Set(key string, value json.RawMessage) error
 ```
 
 ## 行为

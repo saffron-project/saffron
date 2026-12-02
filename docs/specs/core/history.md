@@ -44,8 +44,8 @@ type Record struct {
     Status   string `json:"status,omitempty"`
 }
 
-func (s *Service) List(path string) ([]Record, error) // 按 at 倒序
-func (s *Service) Add(path string, r Record) error
+func (b *Binding) List(path string) ([]Record, error) // 按 at 倒序
+func (b *Binding) Add(path string, r Record) error
 ```
 
 不提供修改与删除（PH-3）。

@@ -50,6 +50,7 @@ func (a *AppBinding) MarkReady()  // 前端报告文章可输入
 | --- | --- | --- |
 | `app:flush` | `{}` | 主窗口即将关闭，要求前端立即保存 |
 | `app:plugin-window-closed` | `WindowInfo` | 外置窗口被关闭（用户关闭或 `ClosePluginWindow`） |
+| `app:notice` | `{level, title, detail?}` | 启动或初始化产生需要告知用户的警告（如数据库损坏后重置） |
 
 ## 外置插件窗口（UI-6）
 

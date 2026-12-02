@@ -19,7 +19,7 @@
 - 激活时 `ctx.editor.registerDropHandler({ mimeTypes: ['image/*'] }, handler)`，并注册 `saffron.image.insert`。
 - `saffron.image.insert`：`ctx.workspace.pickFiles({ title: '插入图片', exts: ['png','jpg','jpeg','gif','webp','svg','avif'], multiple: true })`，对每个文件执行保存与插入。
 - 保存：`ctx.workspace.writeAsset(当前文章, 文件名, 数据)`，得到引用路径；文件名：
-  - 有原文件名（拖入、选择文件）时使用原文件名，空格替换为 `-`；
+  - 有原文件名（拖入、选择文件）时使用原文件名；先按 `ValidName` 清洗：`/ \ : * ? " < > |` 与控制字符替换为 `-`，空格替换为 `-`，去掉首尾空白与结尾 `.`，结果为空则用 `image`；
   - 没有文件名（截图粘贴）时为 `image-YYYYMMDD-HHmmss.<扩展名>`，扩展名按 MIME 类型；
   - 重名由 `workspace` 加序号（`docs/specs/core/workspace.md` §读取与资源写入）。
 - 插入：每张图片一行 `![](assets/文件名)`，多张图片之间换行；`ctx.editor.insertMarkdown` 插入在光标处。文件名中的 `(`, `)`, `#`, `%`, `?` 在写入前百分号编码，保证任何合法文件名都解析为正确的目标地址。

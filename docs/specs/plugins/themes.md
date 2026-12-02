@@ -10,10 +10,10 @@
 
 ```json
 { "id": "saffron.theme-light", "name": "浅色主题", "version": "0.1.0", "apiVersion": 1, "type": "theme",
-  "contributes": { "themes": [{ "id": "light", "name": "浅色", "kind": "light", "css": "theme.css" }] } }
+  "contributes": { "themes": [{ "id": "light", "name": "浅色", "kind": "light", "css": "dist/theme.css" }] } }
 ```
 
-深色主题相同，`id` 为 `saffron.theme-dark`、主题 `dark`、`kind: "dark"`。
+深色主题相同，`id` 为 `saffron.theme-dark`、主题 `dark`、`kind: "dark"`。主题的源 CSS 构建后必须复制到插件的 `dist/theme.css`，与核心只嵌入 `dist/` 的规则一致。
 
 ## 取值
 

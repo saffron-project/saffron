@@ -66,9 +66,9 @@ func (b *Binding) StorageDelete(pluginID, key string) error
 
 ### 安装
 
-1. 读取 `absDir/saffron-plugin.json` 并校验；失败返回 `invalid`，原因写入 `Message`。
+1. 读取 `absDir/saffron-plugin.json` 并校验；失败返回 `invalid`，原因写入错误 `message`。
 2. id 与内置插件相同：返回 `already_exists`。
-3. 复制整个目录到 `<配置目录>/plugins/<id>.installing/`，完成后对目录 `fsync`。源目录中的符号链接不跟随、按目标内容复制；复制后目录内仍有符号链接（如指向绝对路径）时按 `invalid` 拒绝，避免资源路由越出插件目录。
+3. 复制整个目录到 `<配置目录>/plugins/<id>.installing/`，完成后对目录 `fsync`。源目录中任何符号链接都按 `invalid` 拒绝，不跟随也不复制，避免资源路由越出插件目录。
 4. 切换（同 id 的已安装插件视为升级）：
    1. 存在 `<id>/` 时先改名为 `<id>.backup/`；
    2. 把 `<id>.installing/` 改名为 `<id>/`；
@@ -80,12 +80,12 @@ func (b *Binding) StorageDelete(pluginID, key string) error
 ### 卸载
 
 - 内置插件返回 `locked`。
-- 删除插件目录与 `plugins` 表中的行；该插件的设置、`plugin_storage` 与钥匙串条目保留，重新安装后恢复。`StorageGet` 对未安装插件正常返回数据（表中没有插件时不做限制）。
+- 删除插件目录与 `plugins` 表中的行；该插件的设置、`plugin_storage` 与钥匙串条目保留，重新安装后恢复。存储数据仅保留在表中；插件卸载后不可再经 API 访问，重新安装同 id 后恢复可访问。
 - 卸载的插件正在启用时，先按停用处理（先发事件，再删除文件）。
 
 ### 插件私有存储
 
-- 存于 `plugin_storage` 表（`docs/specs/core/store.md` §表结构），按 `pluginID` 隔离；`pluginID` 为空或不存在的插件 id 返回 `invalid`。
+- 存于 `plugin_storage` 表（`docs/specs/core/store.md` §表结构），按 `pluginID` 隔离；`pluginID` 为空或当前未安装的插件 id 返回 `invalid`。
 - 值必须是合法 JSON，否则返回 `invalid`。单个值不超过 1 MB，超出返回 `invalid`（卡片、账号与媒体缓存之外的用途不属于 MVP）。
 
 ### 资源路由

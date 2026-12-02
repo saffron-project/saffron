@@ -41,8 +41,8 @@
 1. [x] 初始化仓库、AGENTS.md
 2. [x] 完善设计
 3. [x] 设置基于 agents 的开发流程
-4. [ ] 完成 prd、design、develop 三份文档
-5. [ ] 技术选型、模块拆分、各模块 Spec
+4. [x] 完成 prd、design、develop 三份文档
+5. [x] 技术选型、模块拆分、各模块 Spec
 
 ## 工作约定
 

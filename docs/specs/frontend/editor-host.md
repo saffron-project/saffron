@@ -15,6 +15,7 @@ interface Tracked {
   path: string;
   baseHash: string;          // 编辑器内容所基于的磁盘版本，随保存成功与 meta-changed 更新
   body: string;              // 最新正文（含未保存改动）
+  baseMeta: Record<string, unknown>; // 打开时的完整 meta；FullMeta 由它应用 metaOps 得到
   metaOps: MetaOp[];         // 尚未写入的元数据操作
   saveState: unknown;        // 编辑器插件的撤销历史等
   state: 'clean' | 'dirty' | 'saving' | 'failed' | 'paused';
@@ -42,7 +43,7 @@ interface EditorError { pluginId: string; error: Error }
 export function openArticle(path: string, opts?: { isNew?: boolean; cursor?: unknown }): Promise<void>;
 export function closeArticle(): Promise<void>;
 export function current(): { path: string; title: string } | null;
-export function getContent(): Article | null;          // 当前文章，含未保存的改动
+export function getContent(): Article | null;          // 当前文章，含未保存改动；meta 为 baseMeta 应用 metaOps 的结果
 export function flush(path?: string): Promise<void>;   // 立即保存；无参数为当前文章，有参数可为背景文章
 export function flushAll(): Promise<void>;             // 保存全部脏文章（退出前）
 export function insertMarkdown(md: string): void;
@@ -60,7 +61,7 @@ export function onDidChangeContent(cb): () => void;    // 合并 300 ms
 ### 加载编辑器插件
 
 - 读取设置 `editor`（`docs/specs/core/settings.md`），以 `import('/plugins/<id>/<main>?v=<插件版本>')` 加载并调用 `createEditor`（版本号避免插件升级后仍命中模块缓存）；设置指向的插件未启用或加载失败时，回退到内置编辑器并在 `errors` 中报告。
-- 切换编辑器（ED-7）：先 `flush`，记下光标，销毁旧实例，用同一篇文章创建新实例；不同编辑器的 `saveState` 不通用，切换后撤销历史清空。
+- 切换编辑器（ED-7）：订阅 `settings:changed` 与 `plugin:changed`；当前编辑器被停用或设置改变时，先 `flush`，记下光标，销毁旧实例，选择设置指向且已启用的编辑器，不可用时按 `plugin.list()` 顺序回退到第一个启用的编辑器插件，并用同一篇文章创建新实例。不同编辑器的 `saveState` 不通用，切换后撤销历史清空；没有可用编辑器时写作区显示错误状态并保留后台脏记录。
 - 编辑器插件抛出的异常归到该插件并写入 `errors`（由 `shell` 显示 D7）；写作区保持最后一次成功渲染的内容。
 
 ### 打开与切换
@@ -72,7 +73,7 @@ export function onDidChangeContent(cb): () => void;    // 合并 300 ms
 
 ### 自动保存（SV-1）
 
-- `markDirty` 后：该文章的记录置为 `dirty`，若没有计划中的保存，计划在 1000 ms 后保存；保存执行时取记录中的正文与累积的元数据操作，连同 `baseHash` 调用 `document.save`。因此停止输入 1 秒后、或连续输入每 1 秒都会写入一次。背景文章的脏记录按计划同样保存，不限于当前文章。
+- `markDirty` 后：该文章的记录置为 `dirty`，若没有计划中的保存，计划在 1000 ms 后保存；保存执行时取记录中的正文、由 `baseMeta` 与累积操作合成的 `fullMeta`、以及累积的元数据操作，连同 `baseHash` 与打开时的 `rootEpoch` 调用 `document.save`；若 `document` 识别出磁盘后继只是它自己的 front matter 写入，保存会在该后继上重放，不进入用户冲突。因此停止输入 1 秒后、或连续输入每 1 秒都会写入一次。背景文章的脏记录按计划同样保存，不限于当前文章。
 - 立即保存：切换文章、主窗口失焦（`blur`）、切换编辑器、收到 `app:flush`、发布前（`docs/specs/frontend/plugin-host.md` §发布）。
 - 同一篇文章同一时间最多一个保存请求；请求进行中又变脏时，结束后立即再计划一次。
 - 只有调用过 `markDirty` 的文章才会保存，打开后未编辑的文章不写回磁盘（ED-3）。
@@ -95,17 +96,17 @@ export function onDidChangeContent(cb): () => void;    // 合并 300 ms
 ### 元数据
 
 - `setMeta(key, value)` 累积为该文章记录的 `MetaOp`，随下一次保存发送；同一 key 只保留最后一次。
-- 收到 `document:meta-changed {path, meta, fromHash, hash}`：受影响记录的 `baseHash` 等于 `fromHash` 时更新为 `hash`；不等说明磁盘已被外部修改，保留旧值，下一次保存按冲突处理（`docs/specs/core/document.md` §front matter 更新）。当前文章额外调用 `updateMeta(meta)`，不影响正文与撤销历史；累积中尚未发送的元数据操作仍在下一次保存时应用。
+- 收到 `document:meta-changed {path, meta, fromHash, hash}`：受影响记录的 `baseHash` 等于 `fromHash` 时更新为 `hash`；不等说明磁盘已被外部修改，保留旧值，下一次保存按冲突处理（`docs/specs/core/document.md` §front matter 更新）。当前文章额外调用 `updateMeta(meta)`，不影响正文与撤销历史；`baseMeta` 合并该事件，尚未发送的 `metaOps` 优先，下一次保存仍在合并后的元数据上应用，不被事件覆盖。
 
 ### 新建文章（ED-4）
 
-- `core.newArticle`：`workspace.createArticle(dir)` 后 `openArticle(path, { isNew: true })`，焦点进入标题输入（`docs/design.md` §B2）。
+- `shell` 的 `core.newArticle` 以 `{ isNew: true }` 打开新文章后，焦点进入标题输入（`docs/design.md` §B2）。
 - `isNew` 的文章在第一次 `titleCommitted(title)` 且标题非空时，清洗标题后调用 `workspace.rename(path, 清洗结果, true)`，之后不再随标题改名；用户未输入标题就离开时保留「未命名」文件名。
 - 清洗规则：`/ \ : * ? " < > |` 与控制字符替换为 `-`，去掉首尾空白与结尾的 `.`；结果为空则不 rename。
 
 ### 光标（WS-1）
 
-- 每次保存成功、切换文章、`app:flush` 时，把 `{ library, path, cursor: getCursor() }` 写入 `appstate.lastArticle`。
+- 只有当前文章的保存成功、切换文章、`app:flush` 时，才把 `{ library, path, cursor: getCursor() }` 写入 `appstate.lastArticle`；背景文章保存成功不更新 `lastArticle`。
 
 ### 图片解析
 

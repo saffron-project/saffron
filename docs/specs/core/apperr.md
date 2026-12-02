@@ -15,6 +15,7 @@ type Error struct {
     Code    Code   `json:"code"`
     Message string `json:"message"` // 英文，供日志与「详情」
     Detail  string `json:"detail,omitempty"` // 原始错误，如系统调用返回的信息
+    Params  map[string]any `json:"params,omitempty"` // 用户提示参数，如 {"limitMB":20}
 }
 
 func New(code Code, msg string) *Error

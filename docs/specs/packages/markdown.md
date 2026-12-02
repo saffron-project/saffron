@@ -17,7 +17,7 @@ export function toHtml(tree: Root, opts?: HtmlOptions): string;
 export function wordCount(tree: Root): number;
 
 interface HtmlOptions {
-  rewriteImage?(url: string): string;               // 发布插件把本地图片换成上传后的地址（WP-3）
+  rewriteImage?(url: string): string;               // 同步查表；调用方先用 images() 收集并异步建立原 URL → 新 URL 映射
   inlineStyles?: Record<string, string>;            // 按标签名附加 style 属性（CP-1）
 }
 ```
@@ -31,7 +31,7 @@ interface HtmlOptions {
 
 ### 转 HTML
 
-- 经 `remark-rehype`（`allowDangerousHtml: true`）与 `rehype-stringify`：正文中的原始 HTML 原样输出，因为内容是作者自己写的。
+- 经 `remark-rehype`（`allowDangerousHtml: true`）与 `rehype-stringify`（`allowDangerousHtml: true`）：正文中的原始 HTML 原样输出，因为内容是作者自己写的。
 - 任务列表输出为禁用的 `<input type="checkbox">`；表格对齐输出为 `style="text-align:…"`；代码块输出 `<pre><code class="language-xx">`。
 - 标题（`title`）不输出到 HTML，由发布插件按平台单独处理。
 
