@@ -59,6 +59,10 @@ func main() {
 			Title: "Saffron spikes", Width: 900, Height: 650, URL: "/?mode=" + mode,
 		}
 		if mode == "sp5" {
+			options.Frameless = true
+			options.Windows = application.WindowsWindow{
+				WebView2CompositionHosting: true,
+			}
 			options.Mac = application.MacWindow{
 				InvisibleTitleBarHeight: 44,
 				Backdrop:                application.MacBackdropTranslucent,

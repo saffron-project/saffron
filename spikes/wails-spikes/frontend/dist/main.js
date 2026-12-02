@@ -7,6 +7,7 @@ const windowName = params.get('window') || '';
 document.getElementById('mode').textContent = `mode=${mode} window=${windowName}`;
 
 const results = {mode, windowName, checks: {}};
+if (navigator.userAgent.includes('Windows')) document.body.classList.add('windows');
 async function flush(name = 'spike-results') {
   await ReportJSON(name, JSON.stringify(results, null, 2));
 }

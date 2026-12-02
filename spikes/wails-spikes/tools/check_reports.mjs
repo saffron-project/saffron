@@ -20,6 +20,12 @@ if (mode === 'sp5') {
       assert(native[key] === true, `macOS ${key} is not true`);
     }
   }
+  if (process.platform === 'win32') {
+    const native = result.checks.nativeWindow || {};
+    for (const key of ['captionIsNative','minimizeIsNative','maximizeIsNative','closeIsNative']) {
+      assert(native[key] === true, `Windows ${key} is not true: ${JSON.stringify(native)}`);
+    }
+  }
   console.log('sp5 report accepted');
 } else if (mode === 'sp6') {
   const one = read('sp6-results-one');

@@ -59,15 +59,15 @@ func Trash(path string) error {
 	if err != nil {
 		return err
 	}
-	// SHFileOperationW expects a double-NUL-terminated path list. UTF16PtrFromString
-	// appends the final NUL after the explicit first NUL.
-	from, err := windows.UTF16PtrFromString(abs + "\x00")
+	// SHFileOperationW expects a double-NUL-terminated path list.
+	from16, err := windows.UTF16FromString(abs)
 	if err != nil {
 		return err
 	}
+	from16 = append(from16, 0)
 	op := shFileOpStruct{
 		wFunc:  foDelete,
-		pFrom:  from,
+		pFrom:  &from16[0],
 		fFlags: fofAllowUndo | fofSilent | fofNoConfirmation | fofNoErrorUI,
 	}
 	ret, _, callErr := procSHFileOperationW.Call(uintptr(unsafe.Pointer(&op)))

@@ -1,5 +1,14 @@
 body { margin: 0; font-family: system-ui, sans-serif; }
-.titlebar { --wails-draggable: drag; height: 44px; display: flex; align-items: center; padding-left: 86px; box-sizing: border-box; background: rgba(240,240,240,.86); }
+.titlebar { --wails-draggable: drag; --wails-non-client-region: caption; height: 44px; display: flex; align-items: center; padding-left: 86px; box-sizing: border-box; background: rgba(240,240,240,.86); position: relative; }
 main { padding: 24px; }
 button, input { font: inherit; }
 output { display: block; margin: 8px 0; }
+
+.window-controls { display: none; margin-left: auto; align-self: stretch; }
+body.windows .window-controls { display: flex; }
+.window-control { width: 46px; border: 0; background: transparent; color: #222; font: 15px/44px system-ui; --wails-draggable: no-drag; }
+.window-control:hover { background: rgba(0,0,0,.08); }
+.window-control.minimize { --wails-non-client-region: minimize; }
+.window-control.maximize { --wails-non-client-region: maximize; }
+.window-control.close { --wails-non-client-region: close; }
+.window-control.close:hover { background: #e81123; color: white; }

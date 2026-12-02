@@ -19,10 +19,15 @@ wait_for_file() {
 stop_process() {
   local pid="$1"
   if kill -0 "$pid" 2>/dev/null; then
-    kill "$pid" 2>/dev/null || true
-    sleep 1
-    kill -9 "$pid" 2>/dev/null || true
+    if command -v taskkill >/dev/null 2>&1; then
+      taskkill //PID "$pid" //F >/dev/null 2>&1 || true
+    else
+      kill "$pid" 2>/dev/null || true
+      sleep 1
+      kill -9 "$pid" 2>/dev/null || true
+    fi
   fi
+  wait "$pid" 2>/dev/null || true
 }
 
 rm -f results/saffron-sp4-close.json

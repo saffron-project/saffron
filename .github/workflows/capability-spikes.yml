@@ -26,7 +26,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev xvfb xauth
+          sudo apt-get install -y libgtk-4-dev xvfb xauth
       - name: Run native capability tests
         if: runner.os != 'Linux'
         working-directory: spikes/wails-spikes
@@ -66,7 +66,6 @@ jobs:
         working-directory: spikes/wails-spikes
         run: |
           python tools/install_deps.py
-          node node_modules/playwright/cli.js install chromium
       - name: Build and exercise server mode
         working-directory: spikes/wails-spikes
         shell: bash
@@ -110,7 +109,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev xvfb xauth dbus-x11
+          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev libwayland-dev build-essential pkg-config xvfb xauth dbus-x11 at-spi2-core xdg-desktop-portal-gtk
       - name: Build desktop spike
         working-directory: spikes/wails-spikes
         run: go build -o "spike-desktop${{ matrix.ext }}" .

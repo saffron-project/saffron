@@ -3,65 +3,68 @@
 package nativecap
 
 /*
-#cgo linux pkg-config: gtk+-3.0
+#cgo linux pkg-config: gtk4
 #include <gtk/gtk.h>
 #include <stdlib.h>
 #include <string.h>
 
-static char *html_copy = NULL;
-static char *text_copy = NULL;
+typedef struct {
+    GMainLoop *loop;
+    char *result;
+} ClipboardReadData;
 
-static void clipboard_get(GtkClipboard *clipboard, GtkSelectionData *selection_data, guint info, gpointer user_data) {
-    if (info == 1) {
-        gtk_selection_data_set(selection_data,
-            gdk_atom_intern_static_string("text/html"), 8,
-            (const guchar *)html_copy, strlen(html_copy));
-    } else {
-        gtk_selection_data_set_text(selection_data, text_copy, -1);
+static void clipboard_read_done(GObject *source, GAsyncResult *result, gpointer user_data) {
+    ClipboardReadData *data = (ClipboardReadData *)user_data;
+    GError *error = NULL;
+    const char *mime_type = NULL;
+    GInputStream *stream = gdk_clipboard_read_finish(GDK_CLIPBOARD(source), result, &mime_type, &error);
+    if (stream != NULL) {
+        GBytes *bytes = g_input_stream_read_bytes(stream, 1024 * 1024, NULL, &error);
+        if (bytes != NULL) {
+            gsize len = 0;
+            gconstpointer raw = g_bytes_get_data(bytes, &len);
+            data->result = malloc(len + 1);
+            memcpy(data->result, raw, len);
+            data->result[len] = 0;
+            g_bytes_unref(bytes);
+        }
+        g_object_unref(stream);
     }
-}
-
-static void clipboard_clear(GtkClipboard *clipboard, gpointer user_data) {
+    if (error != NULL) g_error_free(error);
+    g_main_loop_quit(data->loop);
 }
 
 static int write_html_clipboard(const char *html, const char *plain) {
-    if (!gtk_init_check(NULL, NULL)) return 0;
-    g_free(html_copy);
-    g_free(text_copy);
-    html_copy = g_strdup(html);
-    text_copy = g_strdup(plain);
-    GtkClipboard *clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
-    GtkTargetEntry targets[] = {
-        {(gchar *)"UTF8_STRING", 0, 0},
-        {(gchar *)"TEXT", 0, 0},
-        {(gchar *)"STRING", 0, 0},
-        {(gchar *)"text/html", 0, 1},
+    if (!gtk_init_check()) return 0;
+    GdkDisplay *display = gdk_display_get_default();
+    if (display == NULL) return 0;
+    GdkClipboard *clipboard = gdk_display_get_clipboard(display);
+    GdkContentProvider *providers[] = {
+        gdk_content_provider_new_for_bytes("text/html", g_bytes_new(html, strlen(html))),
+        gdk_content_provider_new_for_bytes("text/plain", g_bytes_new(plain, strlen(plain))),
     };
-    if (!gtk_clipboard_set_with_data(clipboard, targets, 4, clipboard_get, clipboard_clear, NULL)) return 0;
-    gtk_clipboard_store(clipboard);
-    for (int i = 0; i < 20; i++) gtk_main_iteration_do(FALSE);
-    return 1;
+    GdkContentProvider *provider = gdk_content_provider_new_union(providers, 2);
+    gboolean ok = gdk_clipboard_set_content(clipboard, provider);
+    g_object_unref(provider);
+    while (g_main_context_pending(NULL)) g_main_context_iteration(NULL, FALSE);
+    return ok ? 1 : 0;
 }
 
 static char *read_clipboard_target(const char *target_name) {
-    if (!gtk_init_check(NULL, NULL)) return NULL;
-    GtkClipboard *clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
-    GtkSelectionData *data = gtk_clipboard_wait_for_contents(clipboard, gdk_atom_intern(target_name, FALSE));
-    if (data == NULL) return NULL;
-    int len = gtk_selection_data_get_length(data);
-    if (len < 0) {
-        gtk_selection_data_free(data);
-        return NULL;
-    }
-    char *out = malloc((size_t)len + 1);
-    memcpy(out, gtk_selection_data_get_data(data), (size_t)len);
-    out[len] = 0;
-    gtk_selection_data_free(data);
-    return out;
+    if (!gtk_init_check()) return NULL;
+    GdkDisplay *display = gdk_display_get_default();
+    if (display == NULL) return NULL;
+    GdkClipboard *clipboard = gdk_display_get_clipboard(display);
+    const char *mime_types[] = {target_name, NULL};
+    ClipboardReadData data = {g_main_loop_new(NULL, FALSE), NULL};
+    gdk_clipboard_read_async(clipboard, mime_types, 0, NULL, clipboard_read_done, &data);
+    g_main_loop_run(data.loop);
+    g_main_loop_unref(data.loop);
+    return data.result;
 }
 
 static int gtk_available() {
-    return gtk_init_check(NULL, NULL) ? 1 : 0;
+    return gtk_init_check() ? 1 : 0;
 }
 */
 import "C"
