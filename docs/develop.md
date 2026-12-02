@@ -4,14 +4,58 @@
 
 | 项目 | 结论 |
 | --- | --- |
-| 跨平台框架 | Wails v3（需要多窗口以支持外置插件，见 `readme.md` §界面） |
-| 插件运行时 | JS / TS |
+| 跨平台框架 | Wails v3.1.0（需要多窗口以支持外置插件，见 `readme.md` §界面）；开发需要 Go 1.26 及以上；Linux 默认栈为 GTK4 + WebKitGTK 6.0（Ubuntu 24.04+ / Debian 13+ 等），不是 GTK3 |
+| 插件运行时 | JS / TS；运行方式见 `docs/architecture.md` §插件机制 |
+| 插件界面 | 声明式视图，由核心渲染；见 `docs/architecture.md` §声明式视图 |
 | 文章快照 | git |
 | 浏览器扩展技术 | 待定 |
-| 前端框架 | 待定 |
-| 编辑器内核 | 待定（内置编辑器的需求见 `readme.md` §插件类型 第 2 条） |
+| 后端语言 | Go |
+| 数据库 | SQLite，驱动 `modernc.org/sqlite`（纯 Go，不引入 cgo）；存放内容见 `docs/architecture.md` §SQLite |
+| 文件监听 | `github.com/fsnotify/fsnotify` |
+| 钥匙串 | `github.com/zalando/go-keyring` |
+| YAML | `go.yaml.in/yaml/v3`（节点 API，保留字段顺序与未知字段） |
+| 前端框架 | Svelte 5 + TypeScript，Vite 构建，pnpm workspace 管理前端、`packages/` 与 `plugins/` |
+| 编辑器内核 | ProseMirror：`prosemirror-model`、`prosemirror-state`、`prosemirror-view`、`prosemirror-transform`、`prosemirror-commands`、`prosemirror-history`、`prosemirror-inputrules`、`prosemirror-keymap`、`prosemirror-tables`（SP-1 结论见 `docs/architecture.md` §架构验证；实现约束见 `docs/specs/plugins/editor-default.md` §实现） |
+| Markdown 处理 | unified / remark：`remark-parse`、`remark-gfm`、`remark-rehype`、`rehype-stringify`，类型包 `@types/mdast`；front matter 由 Go 处理，序列化由编辑器插件自己实现，不引入对应 remark 包 |
+| 测试 | Go `testing`、Vitest、Playwright；WordPress 契约测试用 Docker（compose 文件放在 `e2e/wordpress/`，镜像 tag 与初始化方式随该任务确定） |
+| 代码检查与格式化 | `gofmt`、`go vet`、golangci-lint；TS / CSS 用 Biome，Svelte 类型检查用 `svelte-check` |
+| 任务入口 | Taskfile（`task`） |
+| 文档站点 | Hugo（extended）+ Hextra v0.13.0，以 Hugo Module 引入；见 §文档 |
 | 字体 | Geist Serif、Geist、Geist Mono（npm `geist`）、Noto Serif SC；用途与打包见 `docs/design.md` §字体 |
 | 图标 | Reicon（Outline）；规格见 `docs/design.md` §图标 |
+
+依赖版本：除 Wails 外，引入时选择发布超过 7 天的版本，由 `go.sum` 与 `pnpm-lock.yaml` 锁定；不使用 `latest` 等浮动版本。表中未列出的依赖需先经用户确认再加入本表。
+
+## 测试
+
+| 层级 | 工具与环境 | 用例来源 | 时机 |
+| --- | --- | --- | --- |
+| Go 单元与集成 | `go test`，`t.TempDir`、临时数据库、`httptest` | 各 Go 模块 Spec 的 §测试 | 每次提交审查前 |
+| 前端单元 | Vitest（假定时器） | 各前端模块与 `packages/` Spec 的 §测试 | 每次提交审查前 |
+| 界面 | Playwright，Chromium 与 WebKit 内核，`bridge` 换成内存实现 | `docs/design.md` §界面清单 中各界面的截图基线；另按 `docs/emphasis.md` §事项列表 第 6 条检查真实画面 | 改动界面时 |
+| 端到端 | Playwright 驱动 Wails server 构建（SP-2 已验证），临时配置目录与文章库 | 各 Spec §测试 中标注「端到端」的用例，含 `docs/specs/frontend/plugin-host.md` §测试插件 的故障隔离与能力用例 | 合并前 |
+| WordPress 契约 | Docker 中的 WordPress 5.6 与最新版（编排文件在 `e2e/wordpress/`） | `docs/specs/plugins/wordpress.md` §测试 | 发布前，或改动 WordPress 插件时 |
+| 性能 | 启动打点；10 万字文档在 Playwright WebKit 中测按键到显示的延迟 | NF-2、NF-3 | 发布前，或改动编辑器时 |
+| 原生冒烟 | macOS、Windows、Linux 手工清单 | 多窗口、钥匙串、回收站、在文件管理器中显示、HTML 剪贴板、真实用户粘贴图片、顶栏拖动 / 双击与窗口控制按钮、快捷键 | 发布前 |
+
+Playwright 的 Chromium / WebKit 只是近似回归环境，不是真实的 WKWebView / WebKitGTK / WebView2：NF-1（三平台一致）与 NF-3（输入延迟）最终以发布前的真实 Wails WebView 手工冒烟为准，Playwright 结果只用于回归。
+
+- `task check` 的必过项：代码检查、类型检查、Go 与前端单元测试（建站任务完成后再加上 `hugo --gc --minify` 构建无错误，见 §文档）；各层的具体命令随脚手架任务写入 `AGENTS.md` §构建与验证。
+- Git hooks 只做快速检查（§Git hooks），不运行测试。
+- CI 在三个平台上各构建一次、运行 `task check`，并运行可用的端到端测试；合并前必须完成该矩阵或在本机执行同一端到端命令。
+
+## 文档
+
+| 位置 | 内容 | 读者 | 形式 |
+| --- | --- | --- | --- |
+| `docs/` | 需求、界面设计、架构、模块 Spec、开发流程 | agents 与协作者 | 仓库内的 Markdown，不发布 |
+| `site/` | 使用指南、插件开发指南与插件 API 参考、更新日志 | 用户、插件开发者 | Hugo + Hextra 构建的静态站点，中文 |
+
+- 分工：`docs/` 写「要什么、为什么、怎么实现」，`site/` 写「怎么用」。插件契约（清单、`ctx` API、视图节点）的唯一权威定义是 `docs/specs/packages/plugin-api.md`；`site/` 的插件开发文档只是面向插件开发者的使用指南，两者不一致时以 Spec 为准并修正文档（`docs/emphasis.md` §事项列表 第 4 条）。
+- 同步：改变用户可见行为的任务，同时更新使用指南；改变插件 API 的任务，同时更新插件开发文档与 `packages/plugin-api/` 的类型。
+- 站点布局：`site/hugo.yaml`、`site/go.mod`（Hugo Module，独立于应用的 `go.mod`）、`site/content/`（`docs/guide/` 使用指南、`docs/plugins/` 插件开发、`changelog/` 更新日志）。构建产物 `site/public/`、`site/resources/_gen/` 与 `.hugo_build.lock` 不提交，建站任务同步更新 `.gitignore` 与 `AGENTS.md` §文件索引。
+- 验证：建站任务完成后，`hugo --gc --minify` 构建无错误纳入 `task check`；页面视觉按 `docs/emphasis.md` §事项列表 第 6 条检查。
+- 部署：待定，需要用户决定托管位置；推送与发布只在用户要求时进行（§Git 规则）。
 
 ## 开发流程
 
@@ -24,7 +68,7 @@
 | 用户 | 决定需求与取舍；批准推送远端、删除未合并分支等破坏性操作 |
 | 协调 agent | 拆分任务、创建任务、分派、合并、清理 |
 | 执行 agent | 在任务自己的 worktree 中完成该任务 |
-| 审查 agent | 独立审查任务分支，只输出问题，不提交 |
+| 审查 agent | 独立审查任务分支，输出问题或审查结论，不提交 |
 
 同一个 agent 可同时担任协调与执行；审查 agent 不能是该任务的执行 agent。
 
@@ -56,13 +100,17 @@ MSG
 | 查看任务改动 | `git diff main...task/<slug>` |
 | 查看已完成的任务 | `git log --first-parent --oneline main` |
 
+### Spike 任务
+
+用于在写 Spec 前验证技术问题（`docs/architecture.md` §架构验证）。spike 代码放在任务分支的 `spikes/<slug>/` 下。流程：先在分支内审查 spike 结论是否成立；成立则以一个提交删除 `spikes/<slug>/` 并把结论写回 `docs/architecture.md` §架构验证 与受影响的模块 Spec / 技术选型，然后对分支的最终状态再审查一次，通过后合并。合并进 `main` 的只有文档结论，代码留在分支历史中，可从合并提交的第二父提交找回。
+
 ### 步骤
 
 1. **创建**（协调）：按 §任务 创建分支、worktree 和任务说明。
 2. **执行**（执行）：在任务 worktree 中工作；按 `AGENTS.md` §文件索引 读取文档，按 `AGENTS.md` §工作约定 做事；只改 Scope 内的文件，需要超出时先回报协调 agent 修改任务说明（追加一个空提交 `Update task: ...`）。
 3. **验证**（执行）：按 `AGENTS.md` §构建与验证 自检，通过后再提交审查。
 4. **同步**（执行）：`git rebase main`，解决冲突后重新验证。任务分支未推送前允许 rebase。
-5. **审查**（审查）：读取任务说明与 `git diff main...task/<slug>`，对照验收条件、相关 Spec 和 `docs/emphasis.md` 输出问题列表，区分「必须修改」与「建议」。执行 agent 以新提交修复，重复本步直到没有「必须修改」。
+5. **审查**（审查）：读取任务说明与 `git diff main...task/<slug>`，对照验收条件、相关 Spec 和 `docs/emphasis.md` 输出问题列表，区分「必须修改」与「建议」。首次审查必须一次性提出当时能找到的全部问题，不得留到后续轮次。执行 agent 以新提交修复后，复审只核对既有问题是否已修复；除非发现会导致数据丢失、安全风险或验收条件不成立的重大问题，不得新增问题。若确认既有问题均已修复且无重大问题，结论写「确认修复，且无重大问题」。重复本步直到没有「必须修改」。
 6. **合并**（协调）：在主 worktree 中执行 `git merge --no-ff task/<slug>`，合并提交信息格式：
 
    ```text

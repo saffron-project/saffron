@@ -26,21 +26,23 @@
 | `.editorconfig` | 编辑器格式约定 | 新增文件类型或调整代码格式规范时 |
 | `docs/assets/wireframe.png` | 界面草图 | 涉及 UI 布局、窗口形态、插件面板或交互设计时 |
 | `docs/prd.md` | 产品需求文档：MVP 功能需求与验收标准 | 新增/修改功能、判断某功能是否在范围内时 |
-| `docs/design.md` | 界面与交互设计（架构部分待编写） | 修改模块边界、插件机制、数据流或界面结构时 |
+| `docs/design.md` | 界面与交互设计 | 修改界面结构、视觉或交互时 |
 | `docs/assets/design/prototype/` | 界面 HTML 原型（设计图），用法见 `docs/design.md` §界面清单 | 涉及界面视觉、交互或需要核对某个界面的设计图时 |
-| `docs/develop.md` | 技术选型、基于 git 的 agent 开发流程、Git hooks | 编写代码、引入依赖、构建/测试/提交前；创建、执行、审查、合并任务时；涉及技术选型时 |
+| `docs/architecture.md` | 架构：模块划分、插件机制、数据与数据流、文件布局、架构验证 | 修改模块边界、插件机制、数据流、存储结构或目录布局时；编写模块 Spec 前 |
+| `docs/develop.md` | 技术选型、测试流程、基于 git 的 agent 开发流程、Git hooks | 编写代码、引入依赖、构建/测试/提交前；创建、执行、审查、合并任务时；涉及技术选型时 |
 | `.githooks/` | Git hooks（启用方式与检查内容见 `docs/develop.md` §Git hooks） | 修改提交规则或 hook 行为时；hook 报错需要排查时 |
-| `docs/specs/` | 各模块 Spec 及其索引（待编写） | 实现或修改某模块前，读取该模块的 Spec |
+| `docs/specs/` | 各模块 Spec，索引为 `docs/specs/index.md` | 实现或修改某模块前，按索引读取该模块的 Spec |
+| `testdata/markdown/` | Markdown 往返语料（ED-3） | 修改 Markdown 解析、序列化或编辑器往返行为时 |
 
-代码目录将在技术选型完成后补充到此处。
+代码目录随脚手架任务补充到此处，布局见 `docs/architecture.md` §文件布局。
 
 ## 项目路线
 
 1. [x] 初始化仓库、AGENTS.md
 2. [x] 完善设计
 3. [x] 设置基于 agents 的开发流程
-4. [ ] 完成 prd、design、develop 三份文档
-5. [ ] 技术选型、模块拆分、各模块 Spec
+4. [x] 完成 prd、design、develop 三份文档
+5. [x] 技术选型、模块拆分、各模块 Spec
 
 ## 工作约定
 
@@ -57,4 +59,4 @@
 
 - 首次克隆后启用 Git hooks：见 `docs/develop.md` §Git hooks。
 - 提交前：hooks 自动执行文件追溯与提交信息检查；也可手动运行 `.githooks/check-traceability`。
-- 尚无代码。技术选型完成后在此补充：安装、开发、构建、测试、Lint 命令。
+- 尚无代码。测试分层见 `docs/develop.md` §测试；安装、开发、构建、测试、Lint 命令随脚手架任务补充到此处。
