@@ -91,6 +91,15 @@ if (windowName) {
 }
 
 async function runSP6() {
+  let markCrossWindowReceived;
+  const crossWindowReceived = new Promise(resolve => { markCrossWindowReceived = resolve; });
+  if (windowName === 'two') {
+    results.checks.crossWindowReceived = false;
+    Events.On('sp6-cross-window', event => {
+      results.checks.crossWindowReceived = event.data === 'from-one';
+      markCrossWindowReceived();
+    });
+  }
   results.checks.cryptoSubtle = !!(crypto.subtle && crypto.subtle.digest);
   if (results.checks.cryptoSubtle) {
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('saffron'));
@@ -127,12 +136,6 @@ async function runSP6() {
     setTimeout(() => resolve(false), 1000);
   });
 
-  if (windowName === 'two') {
-    Events.On('sp6-cross-window', async event => {
-      results.checks.crossWindowReceived = event.data === 'from-one';
-      await flush('sp6-results');
-    });
-  }
   if (windowName === 'one') {
     setTimeout(async () => {
       Events.Emit('sp6-cross-window', 'from-one');
@@ -140,6 +143,10 @@ async function runSP6() {
       await flush('sp6-results-one');
     }, 1000);
   } else {
-    setTimeout(() => flush('sp6-results'), 5000);
+    await Promise.race([
+      crossWindowReceived,
+      new Promise(resolve => setTimeout(resolve, 3000)),
+    ]);
+    await flush('sp6-results');
   }
 }
