@@ -27,7 +27,7 @@ interface Backend {
             installFromDir(absDir: string): Promise<PluginInfo>; uninstall(id: string): Promise<void>;
             storageGet<T>(pluginId: string, key: string): Promise<T | null>; storageAll(pluginId: string): Promise<Record<string, unknown>>;
             storageSet(pluginId: string, key: string, value: unknown): Promise<void>; storageDelete(pluginId: string, key: string): Promise<void> };
-  netproxy: { fetch(req: FetchRequest): Promise<FetchResponse> };
+  netproxy: { fetch(req: NetproxyRequest): Promise<NetproxyResponse> };
   platform: { os(): Promise<'darwin' | 'windows' | 'linux'>; secretGet(pluginId: string, key: string): Promise<string | null>; // 由 Go 的 SecretValue{value,found} 转换，found 为 false 时返回 null
               secretSet(pluginId: string, key: string, value: string): Promise<void>; secretDelete(pluginId: string, key: string): Promise<void>;
               writeClipboard(c: { text: string; html?: string }): Promise<void>; openExternal(url: string): Promise<void>;
@@ -39,16 +39,96 @@ interface Backend {
   };
 }
 
-class SaffronError extends Error { code: ErrorCode; detail?: string }
-
 export function createWailsBackend(): Backend;
 export function createMemoryBackend(seed?: MemorySeed): Backend & { control: MemoryControl };
 export const backend: Backend;   // 运行时选用的实现
 ```
 
-- 各类型与 Go 侧一一对应，字段定义见对应的 Go 模块 Spec；`EventMap` 汇总各 Go 模块 Spec 中「事件」小节定义的事件。
-- `UiEventMap` 为前端之间的事件，定义见 `docs/specs/frontend/plugin-host.md` §视图。
-- 二进制数据（`Uint8Array`）在绑定中以 base64 传输，由 `bridge` 编解码。
+## 类型归属与对应
+
+`ErrorCode` 与 `SaffronError` 的 TypeScript 唯一定义在 `@saffron/plugin-api`（`docs/specs/packages/plugin-api.md` §共享错误）；`bridge` import 并使用它们，不在本模块重复定义。Go 错误码的权威清单仍是 `docs/specs/core/apperr.md` §错误码。
+
+其余跨端类型按 Go 模块 Spec 的字段定义生成或声明为 TypeScript 类型；为了避免同名歧义，`bridge` 使用下列导出名称：
+
+| `bridge` 导出名 | 权威定义 | 说明 |
+| --- | --- | --- |
+| `WindowInfo` | `docs/specs/core/app.md` 的 `WindowInfo` | 同字段 |
+| `LibraryInfo` | `docs/specs/core/workspace.md` 的 `LibraryInfo` | 同字段 |
+| `TreeNode` | `docs/specs/core/workspace.md` 的 `Node` | `TreeNode` 是别名，避免与 DOM `Node` 混淆 |
+| `IndexEntry` | `docs/specs/core/workspace.md` 的 `IndexEntry` | 同字段 |
+| `Doc` | `docs/specs/core/document.md` 的 `Doc` | 同字段 |
+| `SaveRequest` | `docs/specs/core/document.md` 的 `SaveRequest` | 同字段 |
+| `PublishRecord` | `docs/specs/packages/plugin-api.md` 的 `PublishRecord` | TypeScript 侧共用同一类型；字段对应 `docs/specs/core/history.md` 的 `Record` |
+| `PluginInfo` | `docs/specs/core/plugin.md` 的 `Info` | `PluginInfo` 是别名；合法 JSON 的 `manifest` 在前端解析为对象，非法时为 `null` |
+| `NetproxyRequest` | `docs/specs/core/netproxy.md` 的 `Request` | 与插件 API 的 `FetchInit` 区分 |
+| `NetproxyResponse` | `docs/specs/core/netproxy.md` 的 `Response` | 与插件 API 的 `FetchResponse` 区分 |
+| `PickFilesOptions` | `docs/specs/core/platform.md` 的 `PickFilesOptions` | 同字段 |
+
+`PluginInfo` 的 TypeScript 形状：
+
+```ts
+interface PluginInfo {
+  id: string;                       // 清单无效时也有稳定 id，见 core plugin Spec
+  manifest: Manifest | null;        // 合法 JSON 解析为对象；Manifest 定义见 @saffron/plugin-api
+  source: 'builtin' | 'user';
+  enabled: boolean;
+  removable: boolean;
+  locked: boolean;
+  error?: string;
+}
+```
+
+`EventMap` 由 `bridge` 定义并导出，键与载荷对应各 Go 模块 Spec 的「事件」小节：
+
+```ts
+interface EventMap {
+  'app:flush': {};
+  'app:plugin-window-closed': WindowInfo;
+  'workspace:tree-changed': {};
+  'workspace:index-changed': {};
+  'document:external-change': { path: string; hash: string };
+  'document:meta-changed': { path: string; meta: Record<string, unknown>; fromHash: string; hash: string };
+  'document:moved': { from: string; to: string };
+  'document:removed': { path: string };
+  'settings:changed': { scope: string; key: string; value: unknown };
+  'plugin:changed': { id: string };
+}
+```
+
+`UiEventMap` 也由 `bridge` 定义并导出；事件行为由 `docs/specs/frontend/plugin-host.md` §视图 规定。`UiDialogEvent` 中不使用函数字段，因为跨窗口事件必须可序列化：
+
+```ts
+type SerializableDialogSpec = Omit<DialogSpec, 'onBusyClick'>;
+
+type UiDialogEvent =
+  | { kind: 'spec'; pluginId: string; windowId: string; spec: SerializableDialogSpec }    // 宿主 → 渲染窗口
+  | { kind: 'busy'; pluginId: string; windowId: string; values: Record<string, unknown> } // 渲染窗口 → 宿主
+  | { kind: 'result'; pluginId: string; windowId: string; result: DialogResult };         // 双向：用户关闭，或宿主按要求关闭
+
+interface UiEventMap {
+  'view:updated': { pluginId: string; viewId: string; tree: ViewNode };
+  'view:request': { pluginId: string; viewId: string };
+  'view:action': { pluginId: string; viewId: string; action: ViewAction; windowId: string };
+  'view:dialog': UiDialogEvent;
+}
+```
+
+内存实现的种子与控制接口：
+
+```ts
+interface MemorySeed {
+  library?: { path: string; files: Record<string, string | Uint8Array> }; // files 的键为文章库内相对路径；提供时表示已打开该文章库
+  settings?: Record<string, Record<string, unknown>>;                     // scope → key → value
+  appState?: Record<string, unknown>;
+  plugins?: PluginInfo[];                                                 // 缺省为空列表，由测试显式提供所需插件
+}
+
+interface MemoryControl {
+  writeExternal(path: string, content: string): void;                     // 模拟外部修改并发出事件
+  failNextSave(code: ErrorCode): void;                                    // 下一次 save 以该错误失败，只生效一次
+  setFetchHandler(handler: ((req: NetproxyRequest) => NetproxyResponse | Promise<NetproxyResponse>) | null): void;
+}
+```
 
 ## 行为
 
@@ -58,7 +138,7 @@ export const backend: Backend;   // 运行时选用的实现
 - 选用实现：`import.meta.env.VITE_BACKEND === 'memory'` 时使用内存实现，否则使用 Wails 实现。
 - 内存实现：
   - 用内存文件树模拟文章库，行为（路径校验、重名、冲突、front matter 合成）与 Go Spec 一致；front matter 合成只需覆盖测试语料用到的情况。
-  - `control` 用于测试：`writeExternal(path, content)` 模拟外部修改并发出事件、`failNextSave(code)` 注入保存失败、`setFetchHandler(fn)` 模拟网络。
+  - `control` 用于测试：`writeExternal(path, content)` 模拟外部修改并发出事件、`failNextSave(code)` 注入保存失败、`setFetchHandler(fn)` 模拟网络；handler 为 `null` 或缺省时网络请求以 `network` 错误拒绝。
   - 内存实现与 Go 实现的一致性由同一组契约测试保证：端到端测试（SP-2 通过后）对两者运行相同的用例。
 
 ## 测试
@@ -66,3 +146,4 @@ export const backend: Backend;   // 运行时选用的实现
 - 错误解析：合法 JSON、非 JSON、缺字段。
 - base64 编解码往返。
 - 内存实现：保存、外部修改冲突、重命名重名的结果与 Go Spec 的测试用例一致。
+- `PluginInfo.manifest` 的合法 / 非法 JSON 转换；`NetproxyRequest` 与插件 API 的 `FetchInit` 不混用。

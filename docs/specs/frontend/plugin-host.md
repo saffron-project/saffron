@@ -37,7 +37,7 @@ Worker 与宿主之间以 `postMessage` 传递结构化克隆消息：
 | `activate` | 宿主 → 插件 | `manifest`、`settings` 快照 |
 | `deactivate` | 宿主 → 插件 | — |
 | `req` | 双向 | `id`、`method`、`args` |
-| `res` | 双向 | `id`、`ok`、`value` 或 `error: { message, stack?, code? }` |
+| `res` | 双向 | `id`、`ok`、`value` 或 `error: { message, stack?, code?, detail? }` |
 | `evt` | 双向 | `name`、`data`（设置变更、视图操作、当前文章变化、发布进度等） |
 | `ping` / `pong` | 宿主 ↔ 插件 | `n` |
 | `error` | 插件 → 宿主 | 未捕获的异常与未处理的 Promise 拒绝 |
@@ -45,6 +45,7 @@ Worker 与宿主之间以 `postMessage` 传递结构化克隆消息：
 - 函数与回调：结构化克隆不能传函数。运行时在序列化参数时把函数替换为 `{ $cb: <回调 id> }`；对端调用该引用时向持有方发送 `req`（`method` 为 `cb.<回调 id>`），结果经 `res` 返回。`Disposable.dispose()` 或调用方插件终止时，持有的回调引用全部释放；调用已释放的引用以错误拒绝。
 - 实现对象（`PublishTargetImpl`、拖放处理者）同样按回调引用注册：宿主调用目标插件的 `publish` 是宿主 → 插件 Worker 的反向 `req`。
 - `Uint8Array` 不是 Transferable：发送方转移其底层 `ArrayBuffer`（随消息附带 `byteOffset` / `byteLength`），接收方据此重建视图。转移后发送方原视图失效（长度归 0），插件需要继续使用时必须先复制。
+- 错误接收方按 `{code, message, detail}` 重建 `SaffronError`；没有 `code` 时按 `internal` 处理（`docs/specs/packages/plugin-api.md` §共享错误）。
 - 每个 `req` 有超时（30 秒），超时以 `timeout` 错误拒绝；Worker 被 `terminate` 时，它的全部未完成 `req` 立即以错误拒绝，它注册的回调与贡献点全部撤销。
 
 ### ctx 到核心的映射
@@ -92,13 +93,18 @@ Worker 与宿主之间以 `postMessage` 传递结构化克隆消息：
 - 状态项：`setStatus` 写入 `shell` 的状态项注册表后返回内部句柄，再次调用只更新文本不改动顺序；点击执行 `command` 指定的命令（须为该插件已注册的命令，否则忽略）。
 - 外置窗口（UI-6）：视图树与用户操作以前端事件同步，事件名以 `view:` 开头（这是前端跨窗口事件，不是 Go 模块事件）：
 
-| 前端事件（`UiEventMap`） | 载荷 | 方向 |
+`UiEventMap` 的类型由 `bridge` 定义（`docs/specs/frontend/bridge.md` §类型归属与对应），事件行为如下：
+
+| 前端事件 | 载荷种类 | 方向 |
 | --- | --- | --- |
 | `view:updated` | `{pluginId, viewId, tree}` | 主窗口 → 外置窗口 |
 | `view:request` | `{pluginId, viewId}` | 外置窗口 → 主窗口（窗口加载完成后请求当前视图树） |
 | `view:action` | `{pluginId, viewId, action: ViewAction, windowId}` | 外置窗口 → 主窗口 |
-| `view:dialog` | `{pluginId, windowId, spec}` / `{pluginId, windowId, result}` | 双向：触发操作的视图在外置窗口时，该插件的对话框显示在同一外置窗口 |
+| `view:dialog` | `kind: 'spec' / 'busy' / 'result'` | 双向：触发操作的视图在外置窗口时，该插件的对话框显示在同一外置窗口 |
 
+- `kind: 'spec'` 由宿主发往渲染窗口。宿主保留 `DialogSpec.onBusyClick`，发送前移除该函数字段，保证载荷可序列化。
+- 渲染窗口中点击 `busyButton` 时发送 `kind: 'busy'`，宿主调用保留的 `onBusyClick(values)`；对话框保持打开。
+- `kind: 'result'` 双向使用：用户在渲染窗口关闭对话框时发往宿主，宿主据此解决 `showDialog`；插件调用 `closeDialog` 时由宿主发往渲染窗口，要求其关闭。
 - 收到 `app:plugin-window-closed` 时通知插件 `onDidCloseWindow`，并在插件区重新打开该面板（`docs/design.md` §C3）。
 
 ### 发布（PB-1 ~ PB-3）
@@ -142,6 +148,7 @@ Worker 与宿主之间以 `postMessage` 传递结构化克隆消息：
 - 以上测试插件的端到端用例。
 - 停用插件后其全部界面消失（PL-3）。
 - 插件 A 无法通过 `ctx` 读取插件 B 的 `storage` / `secrets`。
-- 回调引用：双向调用、释放后调用被拒绝、Worker 终止时未完成的调用以错误返回。
+- 回调引用：双向调用、释放后调用被拒绝、Worker 终止时未完成的调用以错误返回；带 `code` / `detail` 的错误重建为 `SaffronError`。
 - 发布前文章已保存（含非当前的背景文章），发布内容与磁盘一致；保存失败或冲突时发布中止。
 - `net.fetch` 的 `json` / `bytes` / multipart 转换与 `netproxy` 的契约一致。
+- 外置窗口对话框：`view:dialog` 载荷不含函数且可序列化；`busyButton` 的 `kind: 'busy'` 能调回插件的 `onBusyClick`；用户关闭与 `closeDialog` 的 `kind: 'result'` 方向正确。

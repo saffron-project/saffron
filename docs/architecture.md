@@ -52,13 +52,13 @@
 
 | 模块 | Spec | 允许的直接依赖 / 调用 |
 | --- | --- | --- |
-| `bridge` | `docs/specs/frontend/bridge.md` | Wails 生成的绑定与事件 API；不得依赖其他前端模块 |
+| `bridge` | `docs/specs/frontend/bridge.md` | Wails 生成的绑定与事件 API、`@saffron/plugin-api` 的共享类型；不得依赖其他前端模块 |
 | `shell` | `docs/specs/frontend/shell.md` | `bridge`、`commands`、`editor-host`、`ui-kit`、`i18n`；加载主题插件提供的 CSS，但不运行主题插件代码 |
 | `commands` | `docs/specs/frontend/commands.md` | `bridge`、`ui-kit`、`i18n`；不得依赖 `editor-host` 或 `plugin-host`，打开文章等反向操作只调用 `shell` 注册进来的回调 |
 | `editor-host` | `docs/specs/frontend/editor-host.md` | `bridge`、`@saffron/plugin-api` 的编辑器契约；按契约动态加载编辑器插件，不得依赖 `shell` 或 `ui-kit` |
 | `plugin-host` | `docs/specs/frontend/plugin-host.md` | `bridge`、`shell`、`commands`、`editor-host`、`@saffron/plugin-api`；创建插件 Worker 并实现 `ctx` |
 | `ui-kit` | `docs/specs/frontend/ui-kit.md` | Svelte 与 `@saffron/plugin-api` 的视图类型；不得依赖 `bridge`、`shell`、`commands`、`editor-host` 或 `plugin-host` |
-| `i18n` | `docs/specs/frontend/i18n.md` | 无前端模块依赖 |
+| `i18n` | `docs/specs/frontend/i18n.md` | 无前端模块依赖；只允许纯类型 import `@saffron/plugin-api` 的 `ErrorCode` |
 
 反向调用只允许使用注册时附带的回调：`plugin-host` 把面板、视图、状态项、通知与命令注册到 `shell` / `commands`，用户操作由 `shell` / `commands` 调回这些回调；`shell`、`commands`、`editor-host` 不得 import 或启动 `plugin-host`。编辑器宿主与编辑器插件之间是唯一允许直接双向调用的插件边界，且只能使用 `docs/specs/packages/plugin-api.md` §编辑器插件 定义的契约。Worker 插件不得 import `plugin-host`；`plugin-host` 对 Worker 插件的反向调用只能经 RPC 调用插件注册出来的命令、发布目标、拖放处理等实现对象或回调。
 
@@ -73,7 +73,7 @@
 
 | 模块 / 插件 | Spec | 允许的依赖与调用边界 |
 | --- | --- | --- |
-| `@saffron/plugin-api` | `docs/specs/packages/plugin-api.md` | 只定义插件清单、`ctx`、视图节点、编辑器 / 主题 / 发布目标契约与 Worker 端运行时；不得依赖前端模块、Go 模块或 `@saffron/markdown` |
+| `@saffron/plugin-api` | `docs/specs/packages/plugin-api.md` | 只定义插件清单、`ctx`、共享错误、视图节点、编辑器 / 主题 / 发布目标契约与 Worker 端运行时；不得依赖前端模块、Go 模块或 `@saffron/markdown` |
 | `@saffron/markdown` | `docs/specs/packages/markdown.md` | 只依赖已确认的 Markdown 处理 npm 包；不得依赖前端模块、Go 模块或 `@saffron/plugin-api` |
 | 内置编辑器 | `docs/specs/plugins/editor-default.md` | 实现 `@saffron/plugin-api` 的编辑器契约；可复用 `@saffron/markdown` 的解析结果，序列化按自身 Spec 实现；与核心的运行时交互只通过 `editor-host` 按编辑器契约进行 |
 | 浅色主题、深色主题 | `docs/specs/plugins/themes.md` | 不运行代码，只提供清单、CSS 变量与字体资源；由 `shell` 加载 |

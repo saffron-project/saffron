@@ -4,7 +4,7 @@
 
 ## 职责
 
-插件与核心之间的契约：清单格式、Worker 插件的 `ctx` API、声明式视图节点、编辑器插件契约、主题插件契约、发布目标契约。包内提供这些类型与 Worker 端运行时（RPC、心跳应答、错误上报），插件打包时把运行时一并打入。
+插件与核心之间的契约：清单格式、Worker 插件的 `ctx` API、共享错误、声明式视图节点、编辑器插件契约、主题插件契约、发布目标契约。包内提供这些类型与 Worker 端运行时（RPC、心跳应答、错误上报），插件打包时把运行时一并打入。
 
 本 Spec 是这些契约的唯一定义。`site/` 的插件开发文档只是使用指南，两者不一致时以本 Spec 为准并修正文档。
 
@@ -12,6 +12,24 @@
 
 - `main` 必须是**单文件 bundle**：不得出现裸包名（如 `@saffron/plugin-api`）或相对路径的 `import`；运行时依赖全部打入。资源（图片、wasm 等）以 `/plugins/<id>/<路径>` 的绝对地址加载。
 - 插件的界面文案使用中文（NF-6）。
+
+## 共享错误
+
+`@saffron/plugin-api` 导出 `ErrorCode` 与 `SaffronError`，它们是 TypeScript 侧的唯一定义；核心前端与插件都从这里 import。`ErrorCode` 的取值唯一权威清单是 `docs/specs/core/apperr.md` §错误码，新增错误码时同步更新本类型与 `docs/specs/frontend/i18n.md`。
+
+```ts
+type ErrorCode =
+  | 'invalid' | 'not_found' | 'already_exists' | 'outside_library'
+  | 'conflict' | 'io' | 'network' | 'timeout' | 'unsupported' | 'locked' | 'internal';
+
+class SaffronError extends Error {
+  readonly code: ErrorCode;
+  readonly detail?: string;
+  constructor(code: ErrorCode, message: string, detail?: string);
+}
+```
+
+跨 Worker 传递的错误不依赖类实例保持身份：接收方按 `{code, message, detail}` 重建 `SaffronError`；没有 `code` 时按 `internal` 处理。
 
 ## 清单
 
@@ -204,7 +222,7 @@ interface FetchResponse { status: number; headers: Record<string, string>; body:
 `editor-host` 的图片解析复用同一规则（`docs/specs/frontend/editor-host.md` §图片解析）。
 
 - 同一插件同一时间最多一个对话框；上一个未关闭时 `showDialog` 排队等待。因此 `updateDialog` / `closeDialog` 不需要对话框 id，总是作用于本插件当前打开的对话框。
-- `net.fetch` 的错误：无法完成请求时 Promise 以 `SaffronError` 拒绝（`code` 为 `network` / `timeout` / `invalid`）；HTTP 错误状态码不拒绝，由插件判断。
+- `net.fetch` 的错误：无法完成请求时 Promise 以 `SaffronError`（§共享错误）拒绝（`code` 为 `network` / `timeout` / `invalid`）；HTTP 错误状态码不拒绝，由插件判断。
 - 长耗时任务（解析、哈希、图片处理）必须分片让出事件循环；阻塞超过 5 秒会被看门狗判定为卡死（`docs/specs/frontend/plugin-host.md` §故障隔离）。
 
 ### 拖放
@@ -332,5 +350,5 @@ interface EditorInstance {
 ## 测试
 
 - 清单校验：合法清单通过；缺字段、`apiVersion` 不符、id 不合法、命令 id 不带完整插件 id 前缀、局部 id 含 `.` / `/`、`publishTargets` 重复 id 被拒绝。
-- Worker 运行时：请求 / 响应配对、回调引用的双向调用与释放、插件抛错的序列化、心跳应答；`Uint8Array` 的底层 `ArrayBuffer` 以可转移对象传递，按 `byteOffset` / `byteLength` 重建视图。
+- Worker 运行时：请求 / 响应配对、回调引用的双向调用与释放、插件抛错的序列化与 `SaffronError` 重建、心跳应答；`Uint8Array` 的底层 `ArrayBuffer` 以可转移对象传递，按 `byteOffset` / `byteLength` 重建视图。
 - `testdata/plugins/` 中每项能力一个测试插件（PL-2），清单见 `docs/specs/frontend/plugin-host.md` §测试插件。

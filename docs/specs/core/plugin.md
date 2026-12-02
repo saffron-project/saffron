@@ -21,8 +21,9 @@
 
 ```go
 type Info struct {
-    Manifest  json.RawMessage `json:"manifest"`
-    Source    string          `json:"source"`    // "builtin" | "user"
+    ID        string          `json:"id"`       // 清单有效时为其 id；无效时为内置条目名或用户插件目录名
+    Manifest  json.RawMessage `json:"manifest"` // 清单不是合法 JSON 时为 null
+    Source    string          `json:"source"`   // "builtin" | "user"
     Enabled   bool            `json:"enabled"`
     Removable bool            `json:"removable"` // 已安装插件为 true
     Locked    bool            `json:"locked"`    // 不能停用（唯一启用的编辑器插件）
@@ -56,7 +57,7 @@ func (b *Binding) StorageDelete(pluginID, key string) error
 - 内置插件：`plugins` 表中没有的插入为启用；版本变化时更新 `version`；表中存在但程序已不再内置的删除。
 - 已安装插件：目录存在但表中没有的视为手动放入，插入为停用；表中存在但目录缺失的删除。
 - 清理安装残留：`<id>.installing/` 直接删除；`<id>.backup/` 在 `<id>/` 缺失时改名恢复为 `<id>/`，否则删除（见 §安装）。
-- 清单校验失败的插件出现在 `List` 中并带 `Error`，不能启用。
+- 清单校验失败的插件出现在 `List` 中并带 `Error`，不能启用；`ID` 仍按内置条目名或用户插件目录名填充，清单不是合法 JSON 时 `Manifest` 为 `null`。
 
 ### 启用与停用
 
@@ -104,3 +105,4 @@ func (b *Binding) StorageDelete(pluginID, key string) error
 - 卸载内置插件被拒绝；卸载已安装插件后目录与行被删除，设置与存储保留。
 - 存储：增删查、`StorageAll`、跨插件隔离（插件 A 读不到插件 B 的 key）、非法 JSON 与超限被拒绝。
 - 资源路由的越界拒绝（含符号链接逃逸）与 `Content-Type`。
+- 清单不是合法 JSON 时 `List` 仍有稳定 `ID`、`Manifest` 为 `null` 且不可启用；清单结构不合法时 `Error` 非空。

@@ -29,6 +29,8 @@ interface Tracked {
 ## 接口
 
 ```ts
+// SaffronError 从 @saffron/plugin-api import（docs/specs/packages/plugin-api.md §共享错误）
+
 type SaveStatus =
   | { kind: 'saved' }
   | { kind: 'saving' }
