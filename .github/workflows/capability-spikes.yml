@@ -26,7 +26,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-4-dev xvfb xauth
+          sudo apt-get install -y libgtk-4-dev xvfb xauth dbus-x11 nautilus
       - name: Run native capability tests
         if: runner.os != 'Linux'
         working-directory: spikes/wails-spikes
@@ -34,7 +34,7 @@ jobs:
       - name: Run Linux native capability tests under Xvfb
         if: runner.os == 'Linux'
         working-directory: spikes/wails-spikes
-        run: xvfb-run -a go test -v ./nativecap
+        run: xvfb-run -a dbus-run-session -- go test -v ./nativecap
 
   server-browser:
     name: SP-2 server + Playwright (${{ matrix.os }})

@@ -77,7 +77,7 @@ func readClipboardBytesForTest(t *testing.T, format uintptr) []byte {
 	}
 	out := make([]byte, int(size))
 	copy(out, unsafe.Slice((*byte)(unsafe.Pointer(locked)), int(size)))
-	return bytes.TrimRight(out, "\x00")
+	return out
 }
 
 func readHTMLClipboardForTest(t *testing.T) string {
@@ -89,7 +89,7 @@ func readHTMLClipboardForTest(t *testing.T) string {
 	if format == 0 {
 		t.Fatal("RegisterClipboardFormatW failed")
 	}
-	return string(readClipboardBytesForTest(t, format))
+	return strings.TrimRight(string(readClipboardBytesForTest(t, format)), "\x00")
 }
 
 func readUnicodeClipboardForTest(t *testing.T) string {
@@ -99,5 +99,8 @@ func readUnicodeClipboardForTest(t *testing.T) string {
 	}
 	words := make([]uint16, len(data)/2)
 	_ = binary.Read(bytes.NewReader(data), binary.LittleEndian, words)
+	for len(words) > 0 && words[len(words)-1] == 0 {
+		words = words[:len(words)-1]
+	}
 	return windows.UTF16ToString(words)
 }

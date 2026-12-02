@@ -42,4 +42,12 @@ func TestNativeTrashHTMLClipboardAndReveal(t *testing.T) {
 	if plain != "ci-spike" {
 		t.Fatalf("plain clipboard mismatch: %q", plain)
 	}
+
+	revealPath := filepath.Join(dir, "reveal-me.txt")
+	if err := os.WriteFile(revealPath, []byte("reveal"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Reveal(revealPath); err != nil {
+		t.Fatalf("reveal: %v", err)
+	}
 }
