@@ -192,18 +192,18 @@ saffron/
 - `plugins/*/dist/` 等构建产物不提交；Go 构建前需先构建内置插件（由 Taskfile 编排）。
 - 各目录创建时同步加入 `AGENTS.md` §文件索引（`docs/emphasis.md` §事项列表 第 1、2 条），模块 Spec 放在 `docs/specs/`。
 
-## 待验证
+## 架构验证
 
-以下问题先做 spike（做法见 `docs/develop.md` §Spike 任务），结论写回本节，并补全受影响的模块 Spec（`docs/specs/index.md`）。执行顺序：SP-1 →（SP-2、SP-3、SP-4、SP-5、SP-6 可并行）→ 全部通过后才开始脚手架与实现任务；任一 spike 失败时回到本文档修改对应决策，再复审。
+下列问题已按 spike 流程验证（做法见 `docs/develop.md` §Spike 任务），结论写回本节，并补全受影响的模块 Spec（`docs/specs/index.md`）。SP-5 的统一顶栏假设未成立，已按平台调整；SP-6 的真实系统粘贴仍有一个与模块边界无关的残留验证项。该残留不改变插件 Worker、跨窗口事件或 Web Crypto 架构，因此不阻塞脚手架与基础模块；但它阻塞 IMG-1「粘贴图片」验收，必须在图片粘贴实现任务中用真实用户粘贴补验。若补验失败，再为 `editor-host` / `platform` 增加原生剪贴板读取通道并重新审查。后续新增架构疑问时仍先做 spike，任一影响模块边界的 spike 失败时回到本文档修改对应决策，再复审。
 
-| 编号 | 问题 | 通过标准 |
+| 编号 | 问题 | 结论 |
 | --- | --- | --- |
 | SP-1 | 编辑器内核：ProseMirror（配 remark）与 CodeMirror 6 实时预览二选一 | **已通过，选择 ProseMirror**；验证方法、实测数据与限制见本节下「SP-1 结论」，实现约束见 `docs/specs/plugins/editor-default.md` §实现 |
-| SP-2 | Wails server 构建能否承载端到端测试 | 绑定调用与事件在浏览器中可用，Playwright 可驱动真实 Go 后端 |
-| SP-3 | 原生能力：回收站、HTML 剪贴板、在文件管理器中选中文件 | 三个平台各有可用实现，确定是自写还是引入依赖 |
-| SP-4 | 退出前保存：Wails v3 能否拦截主窗口关闭并等待前端保存完成 | 三个平台上，点关闭按钮与 `Mod+Q` 两条路径都能按 `docs/specs/core/app.md` §退出 的状态机完成：首次关闭被取消、前端保存完成后才真正退出 |
-| SP-5 | 顶栏：前端绘制顶栏（`docs/design.md` §全局交互）的同时保留各平台的系统窗口控制按钮 | 三个平台逐一验证：顶栏空白处可拖动窗口、双击切换最大化；最小化 / 最大化 / 关闭按钮存在且样式与各平台原生应用一致（macOS 为左上角红绿灯，Windows 为右上角三键）；按钮点击效果正确 |
-| SP-6 | 插件运行环境：三平台 WebView 中 module Worker、`crypto.subtle`、粘贴的文件对象、跨窗口事件是否可用（PL-4、UI-6 的前提） | 在真实 Wails 壳中验证：`new Worker('/plugins/<id>/x.js', { type: 'module' })` 能加载资源路由提供的文件；`crypto.subtle` 可用（否则评估退化方案）；粘贴事件携带 `File` 对象；两个窗口能互收 Wails 事件。任一失败时改用 blob Worker 或内联运行时后重验 |
+| SP-2 | Wails server 构建能否承载端到端测试 | **已通过**；三平台验证见本节下「SP-2 ~ SP-6 结论」 |
+| SP-3 | 原生能力：回收站、HTML 剪贴板、在文件管理器中选中文件 | **已通过**；三平台均自写窄平台实现，不新增依赖；实现选择见本节下「SP-2 ~ SP-6 结论」 |
+| SP-4 | 退出前保存：Wails v3 能否拦截主窗口关闭并等待前端保存完成 | **已通过**；必须使用窗口关闭钩子与 `ShouldQuit` 双层状态机，见本节下「SP-2 ~ SP-6 结论」 |
+| SP-5 | 顶栏：前端绘制顶栏（`docs/design.md` §全局交互）的同时保留各平台的系统窗口控制按钮 | **原三平台统一方案未通过，架构已调整**：macOS / Windows 可行；Linux 无法在同一区域同时自绘顶栏并保留系统按钮，改用系统标题栏加下方前端顶栏，见本节下「SP-2 ~ SP-6 结论」 |
+| SP-6 | 插件运行环境：三平台 WebView 中 module Worker、`crypto.subtle`、粘贴的文件对象、跨窗口事件是否可用（PL-4、UI-6 的前提） | **除真实系统粘贴补验外通过**：资源路由提供的 module Worker、`crypto.subtle`、跨窗口事件在三平台真实 Wails 壳中通过；粘贴文件只完成 DOM 级验证，IMG-1 实现任务必须补做真实用户粘贴验证，见本节下「SP-2 ~ SP-6 结论」 |
 
 ### SP-1 结论
 
@@ -219,6 +219,16 @@ saffron/
 选择依据：CodeMirror 的源码模型使未编辑原文保留很直接，但表格等结构化所见即所得编辑需要在源码、装饰、控件和光标映射之外再实现一层；spike 中跨行表格预览装饰与行内装饰组合不能稳定工作，原型只能保留源码式表格。ProseMirror 的结构化文档模型直接支持表格行列与单元格编辑、输入规则、标记和撤销历史；通过在块节点上保留 `raw` 与块间空行也能满足 ED-3，不需要 fork。性能不是选择 ProseMirror 的唯一依据，但实测没有构成否决项。
 
 限制：spike 是能力原型，不是最终编辑器；列表、嵌套结构、行内解析、IME 与完整表格交互仍需在实现任务中按 Spec 完成。性能数字来自本机 WKWebView 与程序化输入事务，不是逐键人工输入或像素合成测量；正式发布前仍按 NF-3 在真实 Wails WebView 做手工验证。
+
+### SP-2 ~ SP-6 结论
+
+三平台验证使用临时 `spikes/wails-spikes/` 与临时 workflow 执行，验证后按 spike 流程删除。最终 spike 代码的 GitHub Actions run `46879676596`（`https://github.com/laiaqwq/saffron/actions/runs/46879676596`）中，Windows / Linux 全部 job、macOS server 与 desktop runtime job 通过；macOS SP-3 job 因 GitHub runner 容量未完成，但该 job 覆盖的 macOS 原生实现自 run `46872289772`（`https://github.com/laiaqwq/saffron/actions/runs/46872289772`）通过后未被修改，后续只改 Linux fallback 与前端 spike harness。macOS 本机另验证了真实关闭与退出路径，以及最终 SP-6 的资源路由 Worker 与跨窗口事件。临时实现不是生产代码，只证明能力与约束。
+
+- SP-2 **通过**：macOS、Windows、Linux 的 Wails server 构建都能提供前端资源、`runtime.js` 与生成绑定；Playwright 在浏览器中调用真实 Go 方法并接收事件，结果为 `pong:browser` / `browser-event` 且无页面错误。因此端到端测试可以采用 server 构建，不必为每用例启动真实桌面窗口。Linux server 编译仍需要 GTK4 / WebKitGTK 6.0 开发包，因为 Go 编译器会编译 Wails 的 Linux 依赖。
+- SP-3 **通过**：不引入 trash 或剪贴板依赖，按平台自写窄实现。macOS 使用 `NSFileManager trashItemAtURL`、`NSPasteboardTypeHTML` + `NSPasteboardTypeString`、`NSWorkspace activateFileViewerSelectingURLs`；Windows 使用 `SHFileOperationW` + `FOF_ALLOWUNDO`（不是 Spec 原写的 `IFileOperation`）、Win32 `CF_HTML` + `CF_UNICODETEXT`、`explorer /select,`；Linux 优先 `gio trash` 并按 freedesktop Trash 规范兜底，剪贴板使用 GTK4 `GdkClipboard` 同时提供 `text/html` 与 `text/plain`，文件管理器优先 D-Bus `org.freedesktop.FileManager1.ShowItems`、失败时打开所在目录。`navigator.clipboard.write` 与 `execCommand("copy")` 在无用户激活的 WKWebView 自动化中均被拒绝，不能作为插件异步完成后的可靠实现。Linux 的 D-Bus / 文件管理器效果在 headless CI 中只能证明调用链与返回成功，视觉上的选中状态仍列入原生冒烟清单。
+- SP-4 **通过**：主窗口关闭路径使用窗口关闭钩子取消并进入保存；macOS `Cmd+Q` 走应用级 `ShouldQuit`，两者必须汇入同一个 `running/flushing/closing` 状态机。保存完成后按原始入口重新触发关闭或退出。spike 使用原生 `performClose:`、`WM_CLOSE`、`gtk_window_close` 与 `terminate:` 验证，而不是只调用 Wails 的程序化 `Close()`；首次取消、保存完成、最终退出在三平台成立。
+- SP-5 **原方案部分失败，决策已调整**：macOS 使用 hidden-inset 标题栏时三个系统按钮对象存在、窗口为 full-size content，前端拖拽区域为 `--wails-draggable: drag`。Windows 使用 frameless + `WebView2CompositionHosting` + `--wails-non-client-region` 时，程序化 `WM_NCHITTEST` 返回 caption / minimize / maximize / close 的原生值（2 / 8 / 9 / 20），因此拖动、按钮行为与 Snap Layout 走原生路径；按钮本身由前端按 Windows 样式自绘，不是系统绘制。这些程序化检查证明对象、样式掩码与 hit testing 路径存在；macOS 红绿灯外观、Windows 自绘按钮视觉、拖动与双击最大化仍需在界面实现任务或发布前做一次人工原生冒烟，不构成另一项架构阻塞。Linux 在 Wails v3.1.0 中没有等价的 non-client hit-test 支持，frameless 后无法保留系统按钮；因此 Linux 不自绘窗口控制区，使用系统标题栏，前端顶栏位于其下且不画窗口控制按钮。
+- SP-6 **除真实系统粘贴补验外通过**：两个真实 Wails 窗口在三个平台都能经 Go `http.Handler` 资源路由加载 `/plugins/test/worker.js` 的 module Worker（spike 用响应头确认没有走静态嵌入资源），`crypto.subtle.digest` 可用且 SHA-256 输出 32 字节，跨窗口事件可收发。粘贴事件能携带 `File` 对象目前只由 DOM 级 paste 事件验证支持；尝试用合成系统键事件模拟真实粘贴不足以构成可信用户激活，不能作为通过或失败证据。IMG-1 实现任务必须用真实系统剪贴板与真实用户粘贴补验；若失败，再按本节开头说明增加原生剪贴板读取通道。
 
 ## 待确认问题
 

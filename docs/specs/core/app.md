@@ -1,6 +1,6 @@
 # app Spec
 
-模块：`main.go`、`internal/app` · 需求：SV-1、UI-6、NF-2、NF-5 · 架构：`docs/assets/architecture/modules.html` 图 3、图 7、图 8（修改模块边界、插件机制或数据流时必读） · 待验证：`docs/architecture.md` §待验证 SP-4、SP-5
+模块：`main.go`、`internal/app` · 需求：SV-1、UI-6、NF-2、NF-5 · 架构：`docs/assets/architecture/modules.html` 图 3、图 7、图 8（修改模块边界、插件机制或数据流时必读） · 验证结论：`docs/architecture.md` §架构验证 SP-4、SP-5
 
 ## 职责
 
@@ -59,7 +59,7 @@ func (a *AppBinding) MarkReady()  // 前端报告文章可输入
 
 ## 退出（SP-4）
 
-Wails 的窗口关闭与应用退出钩子必须同步决策，因此退出是一个状态机：
+Wails 的窗口关闭与应用退出钩子必须同步决策。窗口关闭路径使用窗口关闭事件钩子；macOS `Cmd+Q` 等应用退出路径使用 `ShouldQuit`。两者汇入同一个状态机：
 
 1. 常态为 `running`。主窗口关闭事件或应用退出事件（如 macOS `Mod+Q`）到达时：若处于 `running`，一律取消本次关闭（`event.Cancel()` / `ShouldQuit` 返回 false），进入 `flushing` 并发出 `app:flush`；若已处于 `flushing`，同样取消（真正的退出只由第 2 步触发）。
 2. 进入 `flushing` 后启动 3 秒计时；前端调用 `FlushDone` 或计时到期（以先到者为准，重复到达忽略）时，关闭全部外置窗口并主动调用退出 / 关闭主窗口。此时不再拦截。
@@ -69,7 +69,7 @@ SP-4 必须分别验证两条路径：点主窗口关闭按钮、macOS `Mod+Q`�
 
 ## 顶栏（SP-5）
 
-顶栏由前端绘制（`docs/design.md` §全局交互），窗口控制按钮保留系统样式：macOS 使用透明标题栏并保留红绿灯，Windows / Linux 的具体方式由 SP-5 决定。
+顶栏按平台实现：macOS 使用 hidden-inset 透明标题栏并保留红绿灯；Windows 使用 frameless + WebView2 composition hosting，前端按 Windows 样式绘制三个按钮，并用 `--wails-non-client-region` 获得原生 hit testing / Snap Layout 行为；Linux 使用系统标题栏，前端顶栏位于其下且不绘制窗口控制按钮。
 
 ## 测试
 

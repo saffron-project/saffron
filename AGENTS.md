@@ -28,13 +28,11 @@
 | `docs/prd.md` | 产品需求文档：MVP 功能需求与验收标准 | 新增/修改功能、判断某功能是否在范围内时 |
 | `docs/design.md` | 界面与交互设计 | 修改界面结构、视觉或交互时 |
 | `docs/assets/design/prototype/` | 界面 HTML 原型（设计图），用法见 `docs/design.md` §界面清单 | 涉及界面视觉、交互或需要核对某个界面的设计图时 |
-| `docs/architecture.md` | 架构：模块划分、插件机制、数据与数据流、文件布局、待验证的 spike | 修改模块边界、插件机制、数据流、存储结构或目录布局时；编写模块 Spec 前 |
+| `docs/architecture.md` | 架构：模块划分、插件机制、数据与数据流、文件布局、架构验证 | 修改模块边界、插件机制、数据流、存储结构或目录布局时；编写模块 Spec 前 |
 | `docs/develop.md` | 技术选型、测试流程、基于 git 的 agent 开发流程、Git hooks | 编写代码、引入依赖、构建/测试/提交前；创建、执行、审查、合并任务时；涉及技术选型时 |
 | `.githooks/` | Git hooks（启用方式与检查内容见 `docs/develop.md` §Git hooks） | 修改提交规则或 hook 行为时；hook 报错需要排查时 |
 | `docs/specs/` | 各模块 Spec，索引为 `docs/specs/index.md` | 实现或修改某模块前，按索引读取该模块的 Spec |
 | `testdata/markdown/` | Markdown 往返语料（ED-3） | 修改 Markdown 解析、序列化或编辑器往返行为时 |
-| `spikes/wails-spikes/` | 临时 Wails 能力 spike（完成后删除） | 执行或审查 SP-2 ~ SP-6 时 |
-| `.github/workflows/capability-spikes.yml` | 临时三平台 spike 验证 workflow（完成后删除） | 修改 spike CI 或排查三平台验证结果时 |
 
 代码目录随脚手架任务补充到此处，布局见 `docs/architecture.md` §文件布局。
 

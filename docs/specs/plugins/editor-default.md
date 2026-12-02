@@ -75,7 +75,7 @@
 
 ## 实现
 
-- 内核：ProseMirror（SP-1 结论见 `docs/architecture.md` §待验证）。不 fork ProseMirror；输入转换、表格操作与原文保留都用公开的 schema、plugin、transform 能力实现。
+- 内核：ProseMirror（SP-1 结论见 `docs/architecture.md` §架构验证）。不 fork ProseMirror；输入转换、表格操作与原文保留都用公开的 schema、plugin、transform 能力实现。
 - Markdown 解析：优先复用 `@saffron/markdown` 的 remark / mdast 结果取得顶层块类型与 source position；编辑器自行把块映射为 ProseMirror 节点。mdast 不覆盖或无法可靠往返的顶层语法映射为 `rawBlock`。
 - 文档模型：顶层块对应 ProseMirror 节点。每个块节点保存 `raw`（该块原始字节对应的字符串）与 `suffix`（块后的原样空行）；支持的块同时保存结构化内容，`rawBlock` 是可编辑的等宽文本块。行内粗体、斜体、删除线、行内代码与链接对应 mark；代码块语言、表格对齐等写回所需的语法信息保存在节点 attrs。
 - 块级原文保留：序列化一个块时先比较结构化内容与 `raw` 的语义内容。未编辑时直接拼接 `raw + suffix`；语义内容变化时只对该块按 §序列化规范重建，`suffix` 仍原样保留。`getBody()` 拼接各块缓存，不重新序列化未编辑块。

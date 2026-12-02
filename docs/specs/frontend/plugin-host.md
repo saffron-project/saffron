@@ -25,7 +25,7 @@ export function state(pluginId: string): PluginState;
 2. 编辑器加载完成、文章可输入之后（不阻塞 NF-2），为每个 `feature` / `publish` 插件 `new Worker('/plugins/<id>/<main>', { type: 'module', name: id })`。没有打开文章时在外壳首轮渲染后立即开始（不等 `markReady`），保证插件面板、插件命令与发布目标在无文章时可用（PL-2、CMD-3）。
 3. Worker 运行时发送 `ready`，宿主回复 `activate`（携带清单与设置快照）；`activate` 完成后状态为 `active`。超过 10 秒未完成视为失败。
 4. 收到 `plugin:changed` 时对比启用列表，增量加载或停用。
-5. 模块 Worker、`crypto`、粘贴文件对象在三个平台 WebView 中的可行性由 SP-6 验证（`docs/architecture.md` §待验证）。
+5. 模块 Worker、`crypto` 与跨窗口事件的三平台可行性已由 SP-6 验证；真实系统粘贴产生 `File` 对象仍按 `docs/architecture.md` §架构验证 的残留项，在图片粘贴实现任务中补验。
 
 ### RPC 协议
 

@@ -139,7 +139,7 @@ interface MemoryControl {
 - 内存实现：
   - 用内存文件树模拟文章库，行为（路径校验、重名、冲突、front matter 合成）与 Go Spec 一致；front matter 合成只需覆盖测试语料用到的情况。
   - `control` 用于测试：`writeExternal(path, content)` 模拟外部修改并发出事件、`failNextSave(code)` 注入保存失败、`setFetchHandler(fn)` 模拟网络；handler 为 `null` 或缺省时网络请求以 `network` 错误拒绝。
-  - 内存实现与 Go 实现的一致性由同一组契约测试保证：端到端测试（SP-2 通过后）对两者运行相同的用例。
+  - 内存实现与 Go 实现的一致性由同一组契约测试保证：端到端测试（SP-2 已验证）对两者运行相同的用例。
 
 ## 测试
 
