@@ -33,6 +33,8 @@
 | `.githooks/` | Git hooks（启用方式与检查内容见 `docs/develop.md` §Git hooks） | 修改提交规则或 hook 行为时；hook 报错需要排查时 |
 | `docs/specs/` | 各模块 Spec，索引为 `docs/specs/index.md` | 实现或修改某模块前，按索引读取该模块的 Spec |
 | `testdata/markdown/` | Markdown 往返语料（ED-3） | 修改 Markdown 解析、序列化或编辑器往返行为时 |
+| `spikes/wails-spikes/` | 临时 Wails 能力 spike（完成后删除） | 执行或审查 SP-2 ~ SP-6 时 |
+| `.github/workflows/capability-spikes.yml` | 临时三平台 spike 验证 workflow（完成后删除） | 修改 spike CI 或排查三平台验证结果时 |
 
 代码目录随脚手架任务补充到此处，布局见 `docs/architecture.md` §文件布局。
 

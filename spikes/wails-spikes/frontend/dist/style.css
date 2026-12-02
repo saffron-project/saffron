@@ -1,0 +1,5 @@
+body { margin: 0; font-family: system-ui, sans-serif; }
+.titlebar { --wails-draggable: drag; height: 44px; display: flex; align-items: center; padding-left: 86px; box-sizing: border-box; background: rgba(240,240,240,.86); }
+main { padding: 24px; }
+button, input { font: inherit; }
+output { display: block; margin: 8px 0; }

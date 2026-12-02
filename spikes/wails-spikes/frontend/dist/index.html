@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>Saffron Wails spikes</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="titlebar" id="titlebar"><span>Saffron spike</span></div>
+  <main>
+    <h1>Wails capability spike</h1>
+    <p id="mode"></p>
+    <section id="sp2">
+      <button id="ping">Ping</button>
+      <button id="event">Emit event</button>
+      <output id="ping-result"></output>
+      <output id="event-result"></output>
+    </section>
+    <section id="sp4"><p>等待关闭请求。收到后延迟保存并调用 SaveComplete。</p><output id="sp4-state"></output></section>
+    <section id="sp6"><output id="sp6-result"></output></section>
+    <pre id="results"></pre>
+  </main>
+  <script type="module" src="/main.js"></script>
+</body>
+</html>
