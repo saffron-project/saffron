@@ -1,0 +1,16 @@
+{
+  "prosemirror-model": "^1.25.0",
+  "prosemirror-state": "^1.4.3",
+  "prosemirror-view": "^1.38.0",
+  "prosemirror-transform": "^1.10.0",
+  "prosemirror-keymap": "^1.2.0",
+  "prosemirror-history": "^1.4.0",
+  "prosemirror-inputrules": "^1.5.0",
+  "@codemirror/state": "^6.5.0",
+  "@codemirror/view": "^6.38.0",
+  "@codemirror/language": "^6.11.0",
+  "@lezer/markdown": "^1.4.0",
+  "@codemirror/commands": "^6.8.0",
+  "prosemirror-commands": "^1.7.0",
+  "@codemirror/lang-markdown": "^6.3.0"
+}

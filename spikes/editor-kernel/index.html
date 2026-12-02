@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>editor kernel spike</title>
+  <style>
+    body { font-family: system-ui, sans-serif; }
+    .cm-live-strong { font-weight: 700; }
+    .cm-live-heading { font-weight: 700; font-size: 1.3em; }
+    .raw-block { background: #f4f4f4; color: #777; }
+    .md-table td { border: 1px solid #ccc; padding: 2px 5px; }
+  </style>
+</head>
+<body>
+  <h1>editor kernel spike</h1>
+  <script>
+    window.addEventListener('error', event => {
+      const pre = document.createElement('pre');
+      pre.id = 'results';
+      pre.textContent = JSON.stringify({finished: true, fatal: event.message + '\n' + (event.error && event.error.stack || '')});
+      document.body.innerHTML = '';
+      document.body.appendChild(pre);
+    });
+  </script>
+  <script src="./bundle.js"></script>
+</body>
+</html>
