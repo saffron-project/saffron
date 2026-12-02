@@ -4,7 +4,7 @@
 
 ## 职责
 
-在写作区中加载编辑器插件（契约见 `docs/specs/packages/plugin-api.md` §编辑器插件），管理文章的打开、切换、自动保存、冲突与新建文章的命名，并把文章内容提供给 `plugin-host`。本模块不渲染界面：保存状态、冲突提示（D6）与错误通知由 `shell` 订阅下面的状态后渲染（依赖方向见 `docs/assets/architecture/modules.html` 图 1）。
+在写作区中加载编辑器插件（契约见 `docs/specs/packages/plugin-api.md` §编辑器插件），管理文章的打开、切换、自动保存、冲突与新建文章的命名，并把文章内容提供给 `plugin-host`。本模块不渲染界面：保存状态、冲突提示（D6）与错误通知由 `shell` 订阅下面的状态后渲染（依赖方向见 `docs/architecture.md` §前端模块）。
 
 ## 脏文章模型
 

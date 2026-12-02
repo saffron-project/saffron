@@ -24,7 +24,7 @@ Wails v3 会注册服务上的**全部导出方法**，且方法签名必须可�
 
 1. 单实例：使用 Wails 的单实例选项；再次启动时聚焦已有主窗口，不启动第二个进程（避免两个进程同时写同一文章与数据库）。
 2. 打开 `store`；失败按 `docs/specs/core/store.md` §行为 处理。
-3. 构造服务：`settings`、`appstate`、`plugin`（执行启动扫描）、`platform`、`workspace`、`document`、`history`、`netproxy`，注入依赖（依赖方向见 `docs/assets/architecture/modules.html` 图 2）。
+3. 构造服务：`settings`、`appstate`、`plugin`（执行启动扫描）、`platform`、`workspace`、`document`、`history`、`netproxy`，注入依赖（依赖方向见 `docs/architecture.md` §Go 核心模块）。
 4. 注册资源路由：`/plugins/` → `plugin.Service.Handler()`，`/library/` → `workspace.Service.Handler()`；其余为前端构建产物。
 5. 创建主窗口并加载 `/`。文章库的恢复由前端读取 `appstate` 后调用 `workspace.Open` 完成。
 6. 启动耗时打点（NF-2）：进程启动、窗口创建、前端报告「文章可输入」（前端调用 `MarkReady`）三个时刻写入日志。
