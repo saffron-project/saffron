@@ -8,9 +8,9 @@
 
 ## 依赖约束
 
-后续 MVP 的开发只能按照本文 §Go 核心模块、§前端模块、§共享包与内置插件 中列出的依赖关系进行 import、调用、订阅事件或注册回调。未列出的模块不得互相 import 或直接调用；反向交互只能使用本文与相关 Spec 已定义的事件或注册回调。
+后续 MVP 的开发只能按照本文 §Go 核心模块、§前端模块、§共享包与内置插件 中列出的依赖关系进行调用、订阅事件或注册回调；运行时代码的 import 必须与调用方向一致。未列出的模块不得互相 import 运行时代码或直接调用；反向交互只能使用本文与相关 Spec 已定义的事件或注册回调。纯类型 import 只允许指向对方 Spec 已公开的契约类型，不得在编译后保留运行时代码引用。
 
-确需新增依赖、事件或反向调用时，先修改本文、`docs/assets/architecture/modules.html` 与受影响模块的 Spec，审查通过后才能实现。唯一例外是装配根：`app` 可以构造并注入全部 Go 服务，前端入口可以装配全部前端模块；这不授权运行期模块越过下表互相调用。测试代码可以替换依赖边界处的实现（如内存 `bridge`、假 `platform`），不得因此绕过模块边界。
+确需新增依赖、事件或反向调用时，先修改本文、`docs/assets/architecture/modules.html` 与受影响模块的 Spec，审查通过后才能实现。装配根不视为业务调用：`app` 可以构造、注入并关闭全部 Go 服务，前端入口可以装配全部前端模块；这不授权运行期模块越过下表互相调用。测试代码可以替换依赖边界处的实现（如内存 `bridge`、假 `platform`），不得因此绕过模块边界。
 
 | 运行位置 | 内容 | 原因 |
 | --- | --- | --- |
@@ -23,18 +23,20 @@
 
 | 模块 | Spec | 允许的直接依赖 / 调用 | 允许触及的外部资源与反向事件 |
 | --- | --- | --- | --- |
-| `app` | `docs/specs/core/app.md` | 作为装配根构造并注入全部 Go 服务；运行期只调用 `plugin`（启动扫描、插件资源）与 Wails 的窗口 / 生命周期 API | 创建与关闭外置窗口；向前端发出 `app:*` 事件 |
-| `workspace` | `docs/specs/core/workspace.md` | `platform`（回收站、在文件管理器中显示）、`document`（根目录、路径变化、删除通知）、`libpath` | 读取、监听与整理文章库目录；写入非文章资源；向前端发出 `workspace:*` 事件 |
+| `app` | `docs/specs/core/app.md` | 作为装配根构造、注入并关闭全部 Go 服务；除此以外的运行期业务调用只允许 `plugin`（启动扫描、插件资源）与 Wails 的窗口 / 生命周期 API | 创建与关闭外置窗口；向前端发出 `app:*` 事件 |
+| `workspace` | `docs/specs/core/workspace.md` | `platform`（回收站、在文件管理器中显示）、`document`（根目录、路径变化、删除通知）、`libpath` | 读取、监听文章库目录并执行文件 / 文件夹操作；写入非文章资源；向前端发出 `workspace:*` 事件 |
 | `document` | `docs/specs/core/document.md` | `libpath` | 读取文章；作为唯一写入者原子写入文章文件；向前端发出 `document:*` 事件 |
 | `history` | `docs/specs/core/history.md` | `document` | 无 |
 | `settings` | `docs/specs/core/settings.md` | `store` | 向前端发出 `settings:*` 事件 |
 | `appstate` | `docs/specs/core/appstate.md` | `store` | 无 |
 | `plugin` | `docs/specs/core/plugin.md` | `store` | 内置插件嵌入资源与用户配置目录下的插件文件；向前端发出 `plugin:*` 事件 |
-| `netproxy` | `docs/specs/core/netproxy.md` | 无核心模块依赖 | 向平台 API 发 HTTP 请求 |
-| `platform` | `docs/specs/core/platform.md` | 无核心模块依赖 | 钥匙串、回收站、剪贴板、浏览器、文件选择框、文件管理器等系统 API |
-| `store` | `docs/specs/core/store.md` | 无核心模块依赖 | SQLite |
+| `netproxy` | `docs/specs/core/netproxy.md` | 无核心服务依赖 | 向平台 API 发 HTTP 请求 |
+| `platform` | `docs/specs/core/platform.md` | 无核心服务依赖 | 钥匙串、回收站、剪贴板、浏览器、文件选择框、文件管理器等系统 API |
+| `store` | `docs/specs/core/store.md` | 无核心服务依赖 | SQLite |
 | `apperr` | `docs/specs/core/apperr.md` | 无 | 错误类型与错误码定义；全部 Go 模块都可以 import |
 | `libpath` | `docs/specs/core/workspace.md` §路径 | 无 | 无状态路径校验；只允许 `workspace` 与 `document` import |
+
+上表的「无核心服务依赖」不包括通用的 `apperr`。
 
 前端 `bridge` 只能经 Wails 绑定调用 `app`、`workspace`、`document`、`history`、`settings`、`appstate`、`plugin`、`netproxy`、`platform` 的绑定方法。Go 模块不得 import 或调用前端；Go 到前端的反向通信只能使用上表列出的事件。
 
@@ -58,7 +60,7 @@
 | `ui-kit` | `docs/specs/frontend/ui-kit.md` | Svelte 与 `@saffron/plugin-api` 的视图类型；不得依赖 `bridge`、`shell`、`commands`、`editor-host` 或 `plugin-host` |
 | `i18n` | `docs/specs/frontend/i18n.md` | 无前端模块依赖 |
 
-反向调用只允许使用注册时附带的回调：`plugin-host` 把面板、视图、状态项、通知与命令注册到 `shell` / `commands`，用户操作由 `shell` / `commands` 调回这些回调；`shell`、`commands`、`editor-host` 不得 import 或启动 `plugin-host`。编辑器宿主与编辑器插件之间是唯一允许双向调用的插件边界，且只能使用 `docs/specs/packages/plugin-api.md` §编辑器插件 定义的契约。
+反向调用只允许使用注册时附带的回调：`plugin-host` 把面板、视图、状态项、通知与命令注册到 `shell` / `commands`，用户操作由 `shell` / `commands` 调回这些回调；`shell`、`commands`、`editor-host` 不得 import 或启动 `plugin-host`。编辑器宿主与编辑器插件之间是唯一允许直接双向调用的插件边界，且只能使用 `docs/specs/packages/plugin-api.md` §编辑器插件 定义的契约。Worker 插件不得 import `plugin-host`；`plugin-host` 对 Worker 插件的反向调用只能经 RPC 调用插件注册出来的命令、发布目标、拖放处理等实现对象或回调。
 
 外置窗口只允许使用 `ui-kit` 渲染插件视图，并经 `bridge` 收发 `view:*` 事件；不得在窗口页面中直接运行 Worker 插件或绕过 `plugin-host` 调用 Go 服务。
 
@@ -73,7 +75,7 @@
 | --- | --- | --- |
 | `@saffron/plugin-api` | `docs/specs/packages/plugin-api.md` | 只定义插件清单、`ctx`、视图节点、编辑器 / 主题 / 发布目标契约与 Worker 端运行时；不得依赖前端模块、Go 模块或 `@saffron/markdown` |
 | `@saffron/markdown` | `docs/specs/packages/markdown.md` | 只依赖已确认的 Markdown 处理 npm 包；不得依赖前端模块、Go 模块或 `@saffron/plugin-api` |
-| 内置编辑器 | `docs/specs/plugins/editor-default.md` | 实现 `@saffron/plugin-api` 的编辑器契约；可复用 `@saffron/markdown` 的解析结果，序列化按自身 Spec 实现；运行时只与 `editor-host` 按编辑器契约交互 |
+| 内置编辑器 | `docs/specs/plugins/editor-default.md` | 实现 `@saffron/plugin-api` 的编辑器契约；可复用 `@saffron/markdown` 的解析结果，序列化按自身 Spec 实现；与核心的运行时交互只通过 `editor-host` 按编辑器契约进行 |
 | 浅色主题、深色主题 | `docs/specs/plugins/themes.md` | 不运行代码，只提供清单、CSS 变量与字体资源；由 `shell` 加载 |
 | 图片 | `docs/specs/plugins/image.md` | 运行时为 Worker 插件，只能使用 `ctx`；不得直接 import 前端模块或调用 Go 服务 |
 | 字数统计 | `docs/specs/plugins/word-count.md` | Worker 插件；只能使用 `ctx`，可使用 `@saffron/markdown` 的字数统计 |
