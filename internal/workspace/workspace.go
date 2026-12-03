@@ -166,16 +166,20 @@ func (s *Service) monitor(root string, w *fsnotify.Watcher, stop, done chan stru
 		errs = w.Errors
 	}
 	pending := false
+	touched := map[string]bool{}
 	treeAt := time.Time{}
 	for {
 		select {
 		case <-stop:
 			return
-		case _, ok := <-ev:
+		case event, ok := <-ev:
 			if !ok {
 				ev = nil
 			} else {
 				pending = true
+				if rel, err := filepath.Rel(root, event.Name); err == nil {
+					touched[filepath.ToSlash(rel)] = true
+				}
 			}
 		case e, ok := <-errs:
 			if !ok {
@@ -190,6 +194,13 @@ func (s *Service) monitor(root string, w *fsnotify.Watcher, stop, done chan stru
 				pending = false
 				next := snapshot(root)
 				changed := false
+				for rel := range touched {
+					if strings.EqualFold(filepath.Ext(rel), ".md") {
+						s.doc.OnDiskChange(rel)
+						changed = true
+					}
+				}
+				touched = map[string]bool{}
 				unlock := s.doc.BeginLibraryMutation()
 				for p := range old {
 					if _, ok := next[p]; !ok {
