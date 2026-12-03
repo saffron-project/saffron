@@ -1,1 +1,27 @@
-{"name":"@saffron/editor-default","version":"0.1.0","private":true,"type":"module","exports":"./src/index.ts","scripts":{"build":"vite build"},"dependencies":{"@saffron/plugin-api":"workspace:*","@saffron/markdown":"workspace:*","prosemirror-model":"1.24.1","prosemirror-state":"1.4.3","prosemirror-view":"1.38.0","prosemirror-transform":"1.10.2","prosemirror-commands":"1.6.2","prosemirror-history":"1.4.1","prosemirror-inputrules":"1.4.0","prosemirror-keymap":"1.2.2","prosemirror-tables":"1.6.4"},"devDependencies":{"vite":"6.1.0","typescript":"5.9.3"}}
+{
+  "name": "@saffron/editor-default",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@saffron/plugin-api": "workspace:*",
+    "@saffron/markdown": "workspace:*",
+    "prosemirror-model": "1.24.1",
+    "prosemirror-state": "1.4.3",
+    "prosemirror-view": "1.38.0",
+    "prosemirror-transform": "1.10.2",
+    "prosemirror-commands": "1.6.2",
+    "prosemirror-history": "1.4.1",
+    "prosemirror-inputrules": "1.4.0",
+    "prosemirror-keymap": "1.2.2",
+    "prosemirror-tables": "1.6.4"
+  },
+  "devDependencies": {
+    "vite": "6.1.0",
+    "typescript": "5.9.3"
+  }
+}

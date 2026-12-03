@@ -1,2 +1,33 @@
-import {defineConfig,devices} from '@playwright/test';
-export default defineConfig({testDir:'tests',testMatch:'**/*.spec.ts',outputDir:'/tmp/saffron-playwright-results',workers:1,use:{baseURL:'http://127.0.0.1:5173',viewport:{width:1440,height:960},trace:'retain-on-failure'},projects:[{name:'chromium',use:{...devices['Desktop Chrome'],viewport:{width:1440,height:960}}},{name:'webkit',use:{...devices['Desktop Safari'],viewport:{width:1440,height:960}}}],webServer:{command:'VITE_BACKEND=memory vite --host 127.0.0.1',url:'http://127.0.0.1:5173',reuseExistingServer:false}});
+import { defineConfig, devices } from '@playwright/test';
+export default defineConfig({
+  testDir: 'tests',
+  testMatch: '**/*.spec.ts',
+  outputDir: '/tmp/saffron-playwright-results',
+  workers: 1,
+  use: {
+    baseURL: 'http://127.0.0.1:5173',
+    viewport: { width: 1440, height: 960 },
+    trace: 'retain-on-failure',
+  },
+  projects: [
+    {
+      name: 'chromium',
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1440, height: 960 },
+      },
+    },
+    {
+      name: 'webkit',
+      use: {
+        ...devices['Desktop Safari'],
+        viewport: { width: 1440, height: 960 },
+      },
+    },
+  ],
+  webServer: {
+    command: 'VITE_BACKEND=memory vite --host 127.0.0.1',
+    url: 'http://127.0.0.1:5173',
+    reuseExistingServer: false,
+  },
+});

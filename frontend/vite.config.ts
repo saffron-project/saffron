@@ -1,3 +1,6 @@
-import { defineConfig } from 'vite';
 import { svelte, vitePreprocess } from '@sveltejs/vite-plugin-svelte';
-export default defineConfig({ plugins: [svelte({preprocess:vitePreprocess({script:true})})], test: { include: ['tests/**/*.test.ts'], environment: 'node' } });
+import { defineConfig } from 'vite';
+export default defineConfig({
+  plugins: [svelte({ preprocess: vitePreprocess({ script: true }) })],
+  test: { include: ['tests/**/*.test.ts'], environment: 'node' },
+});
