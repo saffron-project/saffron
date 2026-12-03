@@ -44,7 +44,7 @@ func (b *Binding) Fetch(req Request) (Response, error)
 
 - 只允许 `http` 与 `https`；其他协议返回 `invalid`。
 - 跟随重定向最多 10 次；不保存 Cookie；使用系统代理设置（`http.ProxyFromEnvironment`）。
-- 请求体与响应体各不超过 50 MB，超过返回 `invalid`，提示含上限（NF-7）。大二进制经 base64 传输会在 Worker、主线程与 Go 之间复制多份，MVP 接受这一内存开销，不引入分块协议。
+- 请求体与响应体各不超过 50 MB，超过返回 `invalid`，错误 `params` 必须携带 `{limitMB: <上限>}`（NF-7）。大二进制经 base64 传输会在 Worker、主线程与 Go 之间复制多份，MVP 接受这一内存开销，不引入分块协议。
 - HTTP 状态码不论是否为 2xx 都正常返回，由插件判断；只有无法完成请求时返回错误：连接失败、DNS、TLS 为 `network`，超时为 `timeout`。
 - 错误脱敏：包装 `url.Error` 等错误时去掉 URL 的 userinfo 与 query，只保留 scheme、host 与路径，避免凭据进入 `Detail` 与日志。
 - 日志只记录插件 id、方法、主机名、状态码与耗时，不记录请求头与请求体（其中可能有凭据）。

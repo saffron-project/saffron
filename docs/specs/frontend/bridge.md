@@ -11,14 +11,15 @@
 ```ts
 interface Backend {
   app: { openPluginWindow(pluginId: string, viewId: string, title: string): Promise<WindowInfo>;
-         closePluginWindow(windowId: string): Promise<void>; flushDone(): Promise<void>; markReady(): Promise<void> };
+         closePluginWindow(windowId: string): Promise<void>; flushDone(): Promise<void>; markReady(): Promise<void>;
+         consumeNotices(): Promise<{ level: 'info' | 'error'; title: string; detail?: string }[]> };
   workspace: { open(absPath: string): Promise<LibraryInfo>; current(): Promise<LibraryInfo | null>; tree(): Promise<TreeNode>;
                index(): Promise<IndexEntry[]>; createArticle(dir: string): Promise<string>; createDir(parent: string, name: string): Promise<string>;
                rename(path: string, newName: string, uniquify: boolean): Promise<string>; trash(path: string): Promise<void>;
                reveal(path: string): Promise<void>; readFile(path: string): Promise<Uint8Array>;
                writeAsset(articlePath: string, fileName: string, data: Uint8Array): Promise<string> };
   document: { open(path: string): Promise<Doc>; close(path: string): Promise<void>; read(path: string): Promise<Doc>;
-              save(req: SaveRequest): Promise<{ hash: string }> };
+              save(req: SaveRequest): Promise<SaveResult> };
   history: { list(path: string): Promise<PublishRecord[]>; add(path: string, r: PublishRecord): Promise<void> };
   settings: { getAll(scope: string): Promise<Record<string, unknown>>; set(scope: string, key: string, value: unknown): Promise<void>;
               reset(scope: string, key: string): Promise<void> };
@@ -83,6 +84,7 @@ interface PluginInfo {
 ```ts
 interface EventMap {
   'app:flush': {};
+  'app:notice': { level: 'info' | 'error'; title: string; detail?: string };
   'app:plugin-window-closed': WindowInfo;
   'workspace:tree-changed': {};
   'workspace:index-changed': {};
@@ -105,6 +107,9 @@ type UiDialogEvent =
   | { kind: 'busy'; pluginId: string; windowId: string; values: Record<string, unknown> } // 渲染窗口 → 宿主
   | { kind: 'result'; pluginId: string; windowId: string; result: DialogResult };         // 双向：用户关闭，或宿主按要求关闭
 
+interface SaveResult { hash: string; meta: Record<string, unknown> }
+type MetaOp = { op: 'set'; key: string; value: unknown } | { op: 'delete'; key: string };
+
 interface UiEventMap {
   'view:updated': { pluginId: string; viewId: string; tree: ViewNode };
   'view:request': { pluginId: string; viewId: string };
@@ -125,7 +130,7 @@ interface MemorySeed {
 
 interface MemoryControl {
   writeExternal(path: string, content: string): void;                     // 模拟外部修改并发出事件
-  failNextSave(code: ErrorCode): void;                                    // 下一次 save 以该错误失败，只生效一次
+  failNextSave(code: ErrorCode, params?: ErrorParams): void;               // 下一次 save 以该错误失败，只生效一次
   setFetchHandler(handler: ((req: NetproxyRequest) => NetproxyResponse | Promise<NetproxyResponse>) | null): void;
 }
 ```
@@ -134,7 +139,7 @@ interface MemoryControl {
 
 ### 错误
 
-- 错误（`docs/specs/core/apperr.md` §传递到前端的形式）：rejected `RuntimeError` 的 `cause` 为序列化后的 Go 错误对象时，取其中的 `{code, message, detail}`；否则尝试把 `message` 按 JSON 解析（`apperr.Error()` 本身是 JSON）；都失败时视为 `internal`，`detail` 为原始 `message`。包装成 `SaffronError` 后，前端只按 `code` 判断，提示文字取自 `i18n`（`docs/specs/frontend/i18n.md` §错误提示）。
+- 错误（`docs/specs/core/apperr.md` §传递到前端的形式）：rejected `RuntimeError` 的 `cause` 为序列化后的 Go 错误对象时，取其中的 `{code, message, detail, params}`；否则尝试把 `message` 按 JSON 解析（`apperr.Error()` 本身是 JSON）；都失败时视为 `internal`，`detail` 为原始 `message`。`params` 只保留字符串、数字、布尔值；其他值丢弃。包装成 `SaffronError` 后，前端只按 `code` 与 `params` 判断，提示文字取自 `i18n`（`docs/specs/frontend/i18n.md` §错误提示）。
 - 选用实现：`import.meta.env.VITE_BACKEND === 'memory'` 时使用内存实现，否则使用 Wails 实现。
 - 内存实现：
   - 用内存文件树模拟文章库，行为（路径校验、重名、冲突、front matter 合成）与 Go Spec 一致；front matter 合成只需覆盖测试语料用到的情况。

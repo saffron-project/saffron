@@ -10,9 +10,9 @@
 
 启动顺序由 `frontend/src/main.ts` 编排，它是前端的组装入口，依次调用 `shell`、`editor-host`、`plugin-host`（与 Go 侧 `app` 的作用相同，图 1 中省略）。
 
-1. 读取地址参数：`window=plugin` 时进入 §外置窗口，否则继续。
-2. 并行读取 `settings.getAll('core')`、`appstate.get('layout')`、`appstate.get('library')`、`plugin.list()`、`platform.os()`。
-3. 应用主题（§主题）与布局，渲染外壳。
+1. 读取地址参数。所有窗口都先并行读取 `settings.getAll('core')`、`plugin.list()`、`platform.os()`，以便应用主题、渲染平台顶栏并识别插件；`window=plugin` 时随后进入 §外置窗口。
+2. 主窗口继续并行读取 `appstate.get('layout')`、`appstate.get('library')`、`appstate.get('lastArticle')` 与 `app.consumeNotices()`（先订阅 `app:notice` 再拉取；启动通知只在队列或事件中投递一次）。
+3. 应用主题（§主题）与布局，渲染外壳，并显示取出的启动通知。
 4. 有 `library` 时 `workspace.open`；失败（文件夹已不存在）时进入 A4 并通知。有 `lastArticle` 且属于该文章库时 `editorHost.openArticle`（WS-1）；文章已不存在时进入「未打开文章」状态（A4-2）。
 5. 文章可输入后调用 `app.markReady()`，再由 `main.ts` 调用 `pluginHost.start()`；没有打开文章时（首次启动或未恢复文章）在外壳首轮渲染后直接调用 `pluginHost.start()`，插件不等文章（PL-2）。
 
@@ -22,7 +22,7 @@
 
 ```ts
 export const registry: {
-  panel(p: { id: string; pluginId: string; title: string; icon: string; window: boolean }): () => void;
+  panel(p: { id: string; pluginId: string; title: string; icon: string; window: boolean; onOpenWindow?(): void }): () => void;
   view(key: { pluginId: string; viewId: string }, tree: ViewNode, onAction: (a: ViewAction) => void): () => void;
   status(s: { id: string; pluginId: string; align: 'left' | 'right'; text: string; command?: string }): StatusHandle;
   settingsPage(p: { pluginId: string; name: string; decls: SettingDecl[]; viewId?: string; keywords: string[] }): () => void;
@@ -38,15 +38,17 @@ interface StatusHandle {
 
 // plugin-host 调用的控制接口
 export function openSettingsPage(pluginId?: string): void;
+export function movePanelToWindow(panelKey: string): void;   // plugin-host 打开外置窗口后调用
+export function restorePanel(panelKey: string): void;        // 外置窗口关闭且面板应回到插件区时调用
 ```
 
 - 状态项带 `command` 时显示为可点击（悬停背景），点击经 `commands.execute` 执行该命令。
-- 对话框的 `source.windowId` 非空时渲染在对应外置窗口，否则渲染在主窗口；同一插件的对话框排队规则见 `docs/specs/packages/plugin-api.md` §ctx。
+- 对话框的 `source.windowId` 缺失或为 `'main'` 时渲染在主窗口，否则渲染在对应外置窗口；目标外置窗口不存在时宿主应以 `not_found` 拒绝 `showDialog`，不得静默路由到别的窗口。同一插件的对话框排队规则见 `docs/specs/packages/plugin-api.md` §ctx。
 
 
 ## 核心命令的实现
 
-`commands` 只提供注册表、快捷键分发与弹出框。`core.*` 命令全部由 `shell` 在启动时注册并实现；需要打开或保存文章时调用 `editor-host` 的公开接口，需要文件操作时调用 `bridge.workspace`，需要布局时直接修改自身状态。`core.openLibrary` 的流程为：先 `editorHost.flushAll()`，有保存失败或冲突时中止并通知；成功后 `platform.pickFolder`、`workspace.open`、写入 `appstate.library` 并关闭当前文章。`core.newArticle` / `core.newFolder` 按 `commands` Spec 的目录规则调用 `workspace`，新建文章后 `editorHost.openArticle(path, { isNew: true })`。
+`commands` 只提供注册表、快捷键分发与弹出框。`core.*` 命令全部由 `shell` 在启动时注册并实现；需要打开或保存文章时调用 `editor-host` 的公开接口，需要文件操作时调用 `bridge.workspace`，需要布局时直接修改自身状态。`core.openLibrary` 的流程为：先 `platform.pickFolder`，取消时完全中止；选中新目录后 `editorHost.flushAll()`，有保存失败或冲突时中止并通知；成功后 `editorHost.closeLibrary()`、`workspace.open`、写入 `appstate.library`，写作区进入未打开文章状态。`core.newArticle` / `core.newFolder` 按 `commands` Spec 的目录规则调用 `workspace`，新建文章后 `editorHost.openArticle(path, { isNew: true })`。
 
 ## 布局状态（UI-1、UI-2）
 
@@ -105,7 +107,7 @@ interface LayoutState {                        // 存于 appstate.layout
 ## 主题（PL-5）
 
 - `theme` 为 `system` 时，按 `prefers-color-scheme` 在已启用主题中选第一个对应 `kind` 的主题，并监听系统切换；否则使用指定主题，该主题不可用时回退到 `system`。没有匹配的主题（如两个内置主题都停用）时不加载主题 CSS，界面使用 `ui-kit` 内置的浅色 fallback 变量（`docs/specs/frontend/ui-kit.md` §主题变量）。
-- 应用：在 `<head>` 中替换唯一的 `<link id="theme">` 指向 `/plugins/<id>/<css>`；外置窗口同样处理，因此覆盖主窗口与插件界面。
+- 应用：在 `<head>` 中替换唯一的 `<link id="theme">` 指向 `/plugins/<id>/<css>?v=<插件版本>`；外置窗口同样处理，因此覆盖主窗口与插件界面。插件资源另有 `Cache-Control: no-store` 兜底。
 - `core.switchTheme` 打开列表，选项为「跟随系统」与已启用的全部主题。
 
 ## 通知与对话框
@@ -116,7 +118,7 @@ interface LayoutState {                        // 存于 appstate.layout
 ## 外置窗口（UI-6、C3）
 
 - 地址带 `window=plugin&plugin=<id>&view=<viewId>&windowId=<windowId>` 时，只渲染顶栏（插件面板标题）、该视图与底部的 `[回到插件区]`；应用同一主题。
-- 加载后发送 `view:request`，之后按 `view:updated` 渲染、把操作以 `view:action` 回传（附带地址中的 `windowId`，`docs/specs/frontend/plugin-host.md` §视图）。
+- 加载后发送 `view:request`，之后按 `view:updated` 渲染。渲染时把地址中的 `windowId` 传给 `ui-kit` 的 `ViewRenderer`；`onAction` 把该 action 封装为 `view:action` 回传主窗口（`docs/specs/frontend/plugin-host.md` §视图）。
 - 该插件的对话框经 `view:dialog` 路由到本窗口时在本窗口渲染（`docs/specs/frontend/plugin-host.md` §视图）。
 - `[回到插件区]` 以地址中的 `windowId` 调用 `app.closePluginWindow`。
 

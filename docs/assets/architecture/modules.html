@@ -53,7 +53,7 @@
   <svg id="back"></svg>
   <ul class="notes">
     <li><b>workspace → platform</b>：移到回收站、在文件管理器中显示</li>
-    <li><b>workspace → document</b>：通知文件的外部变化</li>
+    <li><b>workspace → document</b>：标题提取、文章库变更锁、通知文件的外部变化</li>
     <li><b>history → document</b>：对文章加锁后追加发布记录</li>
     <li><b>app → plugin</b>：启动时扫描插件，为外置窗口提供插件资源</li>
     <li><b>plugin / settings / appstate → store</b>：读写各自的表（<code>plugins</code> 与 <code>plugin_storage</code> / <code>settings</code> / <code>app_state</code>）</li>
@@ -149,6 +149,7 @@ const A = 0, B = 147, C = 294, D = 441, E = 588, NW = 124, NH = 46;
   edge(svg, [[650, 46], [650, 100]], { label: 'ctx（RPC）', at: [656, 78] });
   edge(svg, [[588, 106], [70, 106], [70, 300]], { label: 'ctx.editor · 当前文章内容', at: [110, 100] });
   edge(svg, [[588, 134], [209, 134], [209, 200]], { label: '注册：面板 · 视图 · 状态项 · 通知（附回调）', at: [230, 128] });
+  edge(svg, [[588, 118], [356, 118], [356, 300]], { label: '核心错误本地化', at: [360, 270] });
   edge(svg, [[610, 146], [610, 323], [565, 323]], { label: '插件命令', at: [616, 240] });
   edge(svg, [[690, 146], [690, 500]], { label: '其余 ctx 调用', at: [684, 470], end: true });
   edge(svg, [[147, 230], [110, 230], [110, 300]], { label: '挂载', at: [104, 270], end: true });
@@ -171,7 +172,7 @@ const A = 0, B = 147, C = 294, D = 441, E = 588, NW = 124, NH = 46;
   defs(svg);
   const R1 = [0, 149, 298, 447, 596], R2 = [74.5, 223.5, 372.5, 521.5], w = 116;
   wide(svg, 0, 0, 712, 40, 'bridge', '来自图 1');
-  [['platform', '钥匙串 · 系统能力'], ['workspace', '目录树 · 监听 · 回收站'], ['document', '唯一写入者 · 原子写'], ['history', '追加发布记录'], ['netproxy', '代插件发 HTTP']]
+  [['platform', '钥匙串 · 系统能力'], ['workspace', '目录树 · 监听 · 回收站'], ['document', '唯一写入者 · 变更锁 · 原子写'], ['history', '追加发布记录'], ['netproxy', '代插件发 HTTP']]
     .forEach(([t, sub], i) => box(svg, R1[i], 90, w, NH, t, sub));
   [['app', '窗口 · 生命周期'], ['plugin', '清单 · 安装 · 资源'], ['settings', '设置 · 变更事件'], ['appstate', '布局 · 上次位置']]
     .forEach(([t, sub], i) => box(svg, R2[i], 210, w, NH, t, sub));
@@ -210,7 +211,7 @@ const flows = [
     parts: ['app', 'plugin', 'appstate', 'shell', 'plugin-host', '插件 Worker'],
     msgs: [
       ['app', 'plugin', '扫描内置与已安装插件、读取启用状态'],
-      ['shell', 'appstate', '读取上次的文章库、文章、光标与布局'],
+      ['shell', 'appstate', '并行读取文章库、lastArticle、光标与布局'],
       ['plugin-host', 'plugin', '列出已启用插件的清单'],
       ['plugin-host', 'plugin-host', '注册贡献点：命令、图标、设置项'],
       ['plugin-host', '插件 Worker', '创建 Worker，加载 /plugins/<id>/，activate(ctx)'],
@@ -223,8 +224,8 @@ const flows = [
     msgs: [
       ['编辑器插件', 'editor-host', '内容变脏'],
       ['editor-host', 'editor-host', '按 SV-1 的节奏决定何时保存'],
-      ['editor-host', 'document', 'Save(path, 修改操作, baseHash)'],
-      ['document', 'document', '对 path 加锁，校验 baseHash，合成文件'],
+      ['editor-host', 'document', 'Save(path, 快照, baseHash, 文件身份)'],
+      ['document', 'document', '进入文章库变更锁，校验 baseHash 与身份，合成文件'],
       ['document', '文章库', '写临时文件 → fsync → rename'],
       ['document', 'editor-host', '新哈希，或失败原因', true],
       ['editor-host', 'shell', '底栏显示保存状态（SV-2）'],

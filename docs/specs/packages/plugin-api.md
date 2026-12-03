@@ -22,14 +22,17 @@ type ErrorCode =
   | 'invalid' | 'not_found' | 'already_exists' | 'outside_library'
   | 'conflict' | 'io' | 'network' | 'timeout' | 'unsupported' | 'locked' | 'internal';
 
+type ErrorParams = Record<string, string | number | boolean>;
+
 class SaffronError extends Error {
   readonly code: ErrorCode;
   readonly detail?: string;
-  constructor(code: ErrorCode, message: string, detail?: string);
+  readonly params?: ErrorParams;
+  constructor(code: ErrorCode, message: string, detail?: string, params?: ErrorParams);
 }
 ```
 
-跨 Worker 传递的错误不依赖类实例保持身份：接收方按 `{code, message, detail}` 重建 `SaffronError`；没有 `code` 时按 `internal` 处理。
+跨 Worker 传递的错误不依赖类实例保持身份：接收方按 `{code, message, detail, params}` 重建 `SaffronError`；没有 `code` 时按 `internal` 处理。`params` 是机器可读的本地化参数（如 `{ limitMB: 20 }`），只能含字符串、数字或布尔值；`message` 与 `detail` 是诊断信息，不保证是用户可读中文。
 
 ## 清单
 
@@ -42,7 +45,7 @@ interface Manifest {
   version: string;       // semver
   apiVersion: 1;         // 本 Spec 的版本；不匹配的插件不能启用
   type: 'editor' | 'publish' | 'feature' | 'theme';
-  main?: string;         // 入口文件，相对插件目录；theme 类型不需要
+  main?: string;         // 入口文件，相对插件目录；editor / publish / feature 必填，theme 不得提供
   contributes?: Contributes;
 }
 
@@ -58,7 +61,9 @@ interface Contributes {
 }
 ```
 
-- 命令以外的局部 id（面板、状态项、视图、主题）：正则 `^[a-z0-9-]+$`，不得含 `.` `/`，因此 `<插件 id>/<面板 id>` 与 `<插件 id>.<命令名>` 都能无歧义拆分。
+- 类型与贡献点必须匹配：`contributes.editor` 只允许且必须出现在 `type: 'editor'`；`contributes.themes` 只允许且必须出现在 `type: 'theme'`；`publishTargets` 只允许出现在 `type: 'publish'`；`theme` 不得声明需要运行代码的贡献点；`editor` 插件不创建 Worker，MVP 中不得声明 Worker 贡献点（命令、面板、状态项、设置页、发布目标）。
+- 命令以外的局部 id（面板、状态项、视图、主题）：正则 `^[a-z0-9-]+$`，不得含 `.` `/`，因此 `<插件 id>/<面板 id>` 与 `<插件 id>.<命令名>` 都能无歧义拆分。同一插件内命令、面板、状态项、主题、设置 key、发布目标 id 与发布选项 key 各自不得重复；`dialog` 是保留视图 id，清单不得使用。命令 id 必须是 `<pluginId>.<非空命令名>`。
+- `main`、主题 `css` 与 SVG 图标路径必须是插件目录内的相对路径，不得以 `/` 开头，不得含 `\`、`.`、`..` 段。
 - 注册了未在清单中声明的命令、面板或发布目标：拒绝注册并归入该插件的错误（PL-4）；声明了却没有注册实现的命令，执行时报错并归到该插件。
 - `keybinding` 语法与核心快捷键相同（`docs/specs/frontend/commands.md` §快捷键）；与已有快捷键冲突时插件的绑定不生效，命令面板中不显示该快捷键。
 - `icon`：`reicon:<名称>` 使用核心内置的 Reicon 图标（`docs/design.md` §图标），或相对插件目录的 SVG 文件路径。
@@ -96,11 +101,23 @@ interface PublishTargetDecl {
 ```ts
 import { definePlugin } from '@saffron/plugin-api';
 
+export interface PluginDefinition {
+  activate(ctx: PluginContext): void | Promise<void>;
+  deactivate?(): void | Promise<void>;
+}
+export function definePlugin(def: PluginDefinition): PluginDefinition;
+
 export default definePlugin({
-  activate(ctx: PluginContext): void | Promise<void>,
-  deactivate?(): void | Promise<void>,
+  async activate(ctx) {
+    // 注册命令、发布目标与视图实现
+  },
+  deactivate() {
+    // 可选；宿主最多等待 2 秒
+  },
 });
 ```
+
+本 Spec 中的接口类型除非另有说明，都是 `@saffron/plugin-api` 的命名导出；核心前端可以纯类型 import，插件打包时按 §打包约束 把运行时打入单文件。
 
 `activate` 中注册清单声明的命令、发布目标与视图的实现。
 
@@ -110,12 +127,15 @@ export default definePlugin({
 
 ```ts
 interface Disposable { dispose(): void }
+interface CommandHandle extends Disposable {
+  setEnabled(enabled: boolean): void;  // 插件主动推送可用状态；宿主缓存供命令系统同步读取
+}
 
 interface PluginContext {
   readonly pluginId: string;
 
   commands: {
-    register(id: string, def: { run(): unknown | Promise<unknown>; enabled?(): boolean }): Disposable;
+    register(id: string, def: { run(): unknown | Promise<unknown>; enabled?: boolean }): CommandHandle;
   };
 
   settings: {
@@ -123,7 +143,7 @@ interface PluginContext {
     onDidChange(cb: (key: string, value: unknown) => void): Disposable;
   };
 
-  storage: {                                                  // 本插件的键值存储，值须可 JSON 序列化
+  storage: {                                                  // 本插件的键值存储，值须可 JSON 序列化；顶层 null 不允许
     get<T>(key: string): Promise<T | undefined>;
     set(key: string, value: unknown): Promise<void>;
     delete(key: string): Promise<void>;
@@ -144,7 +164,7 @@ interface PluginContext {
     readFile(path: string): Promise<Uint8Array>;              // 文章库内的文件
     resolve(articlePath: string, ref: string): string | null; // 文章中的相对引用 → 文章库路径；URL 或越界返回 null
     writeAsset(articlePath: string, fileName: string, data: Uint8Array): Promise<string>; // 返回相对文章的引用
-    pickFiles(opts: { title: string; exts?: string[]; multiple?: boolean }): Promise<{ name: string; data: Uint8Array }[]>;
+    pickFiles(opts: { title: string; exts?: string[]; multiple?: boolean }): Promise<PickFilesResult>;
   };
 
   publishHistory: {                                           // PH-3：只读与追加
@@ -156,8 +176,9 @@ interface PluginContext {
     registerTarget(id: string, impl: PublishTargetImpl): Disposable; // id 须在本插件清单的 publishTargets 中
     list(): Promise<TargetInfo[]>;                            // 所有已启用插件的发布目标
     onDidChangeTargets(cb: () => void): Disposable;
+    notifyAccountsChanged(targetId: string): void;             // 目标插件在账号增删或失效后调用；fire-and-forget
     listAccounts(targetId: string): Promise<Account[]>;
-    addAccount(targetId: string): Promise<Account | null>;    // 用户取消返回 null
+    addAccount(targetId: string, opts?: { windowId?: string }): Promise<Account | null>; // 用户取消返回 null；windowId 缺省为 'main'
     run(targetId: string, req: RunRequest, onProgress?: (text: string) => void): Promise<PublishResult>;
   };
 
@@ -193,9 +214,14 @@ interface PluginContext {
   };
 }
 
+interface PickFilesResult {
+  files: { name: string; data: Uint8Array }[];
+  skipped: { name: string; reason: 'too_large' | 'unreadable' }[]; // 用户取消时两者均为空数组
+}
+
 interface ArticleRef { path: string; title: string }
 interface Article { path: string; title: string; meta: Record<string, unknown>; body: string }
-// title 取 meta.title，缺失时为文件名（不含 .md）
+// title 取非空的 meta.title，缺失或为空时为文件名（不含 .md）
 
 interface PublishRecord { platform: string; account: string; at?: string; url: string; id?: string; status?: string }
 // 字段含义见 docs/specs/core/history.md §记录格式
@@ -222,6 +248,7 @@ interface FetchResponse { status: number; headers: Record<string, string>; body:
 `editor-host` 的图片解析复用同一规则（`docs/specs/frontend/editor-host.md` §图片解析）。
 
 - 同一插件同一时间最多一个对话框；上一个未关闭时 `showDialog` 排队等待。因此 `updateDialog` / `closeDialog` 不需要对话框 id，总是作用于本插件当前打开的对话框。
+- 命令可用状态采用推送模型：注册时的 `enabled` 缺省为 `true`；插件在依赖状态变化后调用 `CommandHandle.setEnabled`，宿主缓存最近一次推送值并同步提供给命令系统。注册或推送丢失时按注册时的初始值处理。
 - `net.fetch` 的错误：无法完成请求时 Promise 以 `SaffronError`（§共享错误）拒绝（`code` 为 `network` / `timeout` / `invalid`）；HTTP 错误状态码不拒绝，由插件判断。
 - 长耗时任务（解析、哈希、图片处理）必须分片让出事件循环；阻塞超过 5 秒会被看门狗判定为卡死（`docs/specs/frontend/plugin-host.md` §故障隔离）。
 
@@ -242,7 +269,7 @@ interface Account { id: string; label: string }  // id 写入发布记录的 acc
 
 interface PublishTargetImpl {
   listAccounts?(): Promise<Account[]>;            // needsAccount 为 true 时必须实现
-  addAccount?(): Promise<Account | null>;         // 由插件弹出自己的对话框（如 D5）
+  addAccount?(opts?: { windowId?: string }): Promise<Account | null>; // 由插件弹出自己的对话框（如 D5）；调用方传入来源窗口
   publish(req: PublishRequest, progress: (text: string) => void): Promise<PublishResult>;
 }
 
@@ -311,7 +338,7 @@ interface DialogResult { button: string | null; values: Record<string, unknown> 
 
 - 对话框内容视图使用保留 viewId `dialog`；插件可用 `onAction('dialog', cb)` 接收其中按钮、列表与表单操作。点击普通按钮且 `closes` 不为 `false`：对话框关闭，`showDialog` 以 `DialogResult` 解决。`closes: false` 的底部按钮不关闭，核心向 `dialog` 视图回传 `{ nodeId: 'dialog-button:<id>', action: 'click' }`，供「上一步」等向导按钮使用。点击 `busyButton`：对话框保持打开并显示忙碌，`showDialog` 不解决，调用 `onBusyClick`；插件随后用 `updateDialog` 显示进度或错误（如 D5「校验并保存」），用 `closeDialog` 关闭——`closeDialog` 的 `result` 即 `showDialog` 的最终解决值。对话框关闭后开始中的异步校验必须检查代际：若结果返回时对话框已关闭或已重开，不得再保存账号、更新或关闭新对话框。
 - 同一 `viewId` 再次 `setView` 时整体替换；核心按 `id` / `key` 保留焦点、输入内容与滚动位置（渲染端的实现见 `docs/specs/frontend/ui-kit.md` §视图渲染）。
-- 触发对话框的视图操作来自外置窗口时，插件应把该操作的 `windowId` 传给 `showDialog`；未传递时默认主窗口。宿主不猜测异步调用来源（`docs/specs/frontend/plugin-host.md` §视图）。
+- 触发对话框的视图操作来自外置窗口时，插件应把该操作的 `windowId` 传给 `showDialog`；未传递时默认主窗口。`'main'` 是主窗口的保留 id，不是外置窗口；目标外置窗口不存在或已关闭时 `showDialog` 以 `not_found` 拒绝。宿主不猜测异步调用来源（`docs/specs/frontend/plugin-host.md` §视图）。`ctx.publish.addAccount` 的 `windowId` 也会原样传给目标插件，目标插件必须继续传给自己的 `showDialog`。
 
 ## 编辑器插件
 
@@ -342,6 +369,10 @@ interface EditorInstance {
 }
 ```
 
+- `setMeta` 本身会使文章变脏并纳入下一次自动保存；编辑器无需为它额外调用 `markDirty`。`markDirty` 用于正文变化。`insertMarkdown` 与 `drop` 插入成功后由宿主标脏。
+- 编辑器插件不得占用核心命令快捷键；它在自身 DOM 中处理编辑器快捷键并调用 `preventDefault`，未处理的按键才交给核心命令分发（`docs/specs/frontend/commands.md` §快捷键）。
+- `setMeta` 的值必须可 JSON 序列化；`destroy` 必须幂等并完整清理 DOM 与全局监听。
+
 ## 主题插件
 
 - 每个主题一个 CSS 文件，只在 `:root` 上声明变量；变量清单见 `docs/specs/frontend/ui-kit.md` §主题变量，未声明的变量使用 `ui-kit` 内置的浅色 fallback 值。
@@ -350,6 +381,6 @@ interface EditorInstance {
 
 ## 测试
 
-- 清单校验：合法清单通过；缺字段、`apiVersion` 不符、id 不合法、命令 id 不带完整插件 id 前缀、局部 id 含 `.` / `/`、`publishTargets` 重复 id 被拒绝。
+- 清单校验：合法清单通过；缺字段、`apiVersion` 不符、id 不合法、命令 id 不带完整插件 id 前缀、局部 id 含 `.` / `/`、`publishTargets` 重复 id、类型与贡献点错位、重复使用保留视图 id `dialog` 被拒绝。
 - Worker 运行时：请求 / 响应配对、回调引用的双向调用与释放、插件抛错的序列化与 `SaffronError` 重建、心跳应答；`Uint8Array` 的底层 `ArrayBuffer` 以可转移对象传递，按 `byteOffset` / `byteLength` 重建视图。
 - `testdata/plugins/` 中每项能力一个测试插件（PL-2），清单见 `docs/specs/frontend/plugin-host.md` §测试插件。
