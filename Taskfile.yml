@@ -1,5 +1,8 @@
 version: '3'
 
+vars:
+  EXE: '{{if eq OS "windows"}}.exe{{end}}'
+
 tasks:
   install:
     desc: 安装锁定的前端依赖
@@ -10,12 +13,12 @@ tasks:
     cmds:
       - pnpm build
       - mkdir -p build/bin
-      - go build -o build/bin/saffron .
+      - go build -o build/bin/saffron{{.EXE}} .
   dev:
     desc: 构建并启动桌面应用
     cmds:
       - task: build
-      - ./build/bin/saffron
+      - ./build/bin/saffron{{.EXE}}
   server:
     desc: 启动用于端到端测试的 Wails server 构建
     cmds:

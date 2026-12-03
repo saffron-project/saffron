@@ -39,6 +39,7 @@ func Run(frontend, builtin fs.FS) error {
 	s := &windowService{windows: map[string]pluginWindow{}, notices: []Notice{}, logger: logger}
 	mux := http.NewServeMux()
 	var main *application.WebviewWindow
+	var focus focusRequests
 	var cleanup func()
 	s.lifecycle = newLifecycle(3*time.Second, func() { s.app.Event.Emit("app:flush", map[string]any{}) }, func(origin string) {
 		s.closePlugins()
@@ -52,9 +53,7 @@ func Run(frontend, builtin fs.FS) error {
 		Name: "Saffron", Description: "Saffron", Logger: logger, Assets: application.AssetOptions{Handler: mux},
 		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		SingleInstance: &application.SingleInstanceOptions{UniqueID: "app.saffron.desktop", OnSecondInstanceLaunch: func(application.SecondInstanceData) {
-			if main != nil {
-				main.Focus()
-			}
+			focus.request()
 		}},
 		ShouldQuit: func() bool { return s.lifecycle.request("application-quit") },
 		OnShutdown: func() {
@@ -123,6 +122,7 @@ func Run(frontend, builtin fs.FS) error {
 		options.Windows.WebView2CompositionHosting = true
 	}
 	main = s.app.Window.NewWithOptions(options)
+	focus.publish(main.Focus)
 	main.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		if !s.lifecycle.request("window-close") {
 			e.Cancel()

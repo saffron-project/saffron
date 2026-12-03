@@ -37,6 +37,7 @@ type windowService struct {
 	lifecycle *lifecycle
 	logger    *slog.Logger
 	ready     sync.Once
+	closing   bool
 }
 
 func (a *AppBinding) OpenPluginWindow(pluginID, viewID, title string) (WindowInfo, error) {
@@ -46,6 +47,10 @@ func (a *AppBinding) OpenPluginWindow(pluginID, viewID, title string) (WindowInf
 	s := a.service
 	id := pluginID + "/" + viewID
 	s.mu.Lock()
+	if s.closing {
+		s.mu.Unlock()
+		return WindowInfo{}, apperr.New(apperr.Code("locked"), "application is closing")
+	}
 	if existing, ok := s.windows[id]; ok {
 		s.mu.Unlock()
 		existing.window.Focus()
@@ -92,6 +97,7 @@ func (a *AppBinding) ConsumeNotices() []Notice {
 
 func (s *windowService) closePlugins() {
 	s.mu.Lock()
+	s.closing = true
 	windows := make([]*application.WebviewWindow, 0, len(s.windows))
 	for _, w := range s.windows {
 		windows = append(windows, w.window)
