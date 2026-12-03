@@ -474,3 +474,73 @@ test('keyboard tree focus directs rename and trash to the focused row', async ({
   ).toBeVisible();
 });
 
+test('full host 100k-character input p95 stays under 50ms', async ({
+  page,
+}, info) => {
+  await page.goto('/');
+  await evalApp(
+    page,
+    String.raw`const body=('写'.repeat(100)+'\n\n').repeat(1000);backend.control.writeExternal('large.md','---\ntitle: 长文\n---\n'+body);await editorHost.openArticle('large.md');`,
+  );
+  await expect(page.getByRole('textbox', { name: '文章标题' })).toHaveText(
+    '长文',
+  );
+  await page.evaluate(() => {
+    (window as any).inputLatency = [];
+    document.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key !== 'a') return;
+        const start = performance.now();
+        requestAnimationFrame(() =>
+          (window as any).inputLatency.push(performance.now() - start),
+        );
+      },
+      { capture: true },
+    );
+  });
+  for (const position of ['middle', 'end']) {
+    await page.locator('.ProseMirror').evaluate((editor, position) => {
+      const paragraphs = editor.querySelectorAll('p');
+      const p =
+        paragraphs[
+          position === 'middle'
+            ? Math.floor(paragraphs.length / 2)
+            : paragraphs.length - 1
+        ];
+      const range = document.createRange();
+      range.selectNodeContents(p);
+      range.collapse(position === 'middle');
+      editor.focus();
+      const selection = window.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+      (window as any).inputLatency = [];
+    }, position);
+    for (let i = 0; i < 30; i++) await page.keyboard.type('a');
+    await expect
+      .poll(() => page.evaluate(() => (window as any).inputLatency.length))
+      .toBe(30);
+    const values: number[] = await page.evaluate(
+      () => (window as any).inputLatency,
+    );
+    values.sort((a, b) => a - b);
+    const p95 = values[Math.floor(values.length * 0.95)];
+    await info.attach('full-host-input-' + position, {
+      body: JSON.stringify({
+        engine: info.project.name,
+        position,
+        p95,
+        samples: values,
+      }),
+      contentType: 'application/json',
+    });
+    expect(p95).toBeLessThanOrEqual(50);
+  }
+  await expect
+    .poll(() =>
+      evalApp(page, "return (await backend.document.read('large.md')).body"),
+    )
+    .toContain('a'.repeat(30));
+});
+

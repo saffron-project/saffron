@@ -163,53 +163,6 @@ test('binds delayed paste to its original document and mapped insertion position
     .poll(() => call(page, 'return window.fixture.errors'))
     .toContain('paste failed');
 });
-test('100k-character middle and end input p95 stays under 50ms', async ({
-  page,
-}, info) => {
-  await page.evaluate(() => {
-    const fixture = (window as any).fixture;
-    fixture.editor.load({
-      path: 'large',
-      meta: { title: 'Title' },
-      body: ('写'.repeat(100) + '\n\n').repeat(1000),
-    });
-    fixture.editor.focus();
-    fixture.latencies = [];
-    document.addEventListener(
-      'keydown',
-      () => {
-        const start = performance.now();
-        requestAnimationFrame(() =>
-          fixture.latencies.push(performance.now() - start),
-        );
-      },
-      { capture: true },
-    );
-  });
-  for (const position of ['middle', 'end']) {
-    await call(
-      page,
-      `const at=${position === 'middle' ? 'Math.floor(editor.getBody().length/2)' : 'editor.getBody().length-1'};editor.setCursor({anchor:at,head:at});editor.focus();window.fixture.latencies=[]`,
-    );
-    for (let i = 0; i < 30; i++) await page.keyboard.type('a');
-    await page.waitForTimeout(50);
-    const values: number[] = await call(
-      page,
-      'return window.fixture.latencies',
-    );
-    values.sort((a, b) => a - b);
-    const p95 = values[Math.floor(values.length * 0.95)];
-    writeFileSync(
-      `/tmp/saffron-input-${info.project.name}-${position}.json`,
-      JSON.stringify({ engine: info.project.name, p95, samples: values }),
-    );
-    await info.attach('input-' + position, {
-      body: JSON.stringify({ engine: info.project.name, p95, samples: values }),
-      contentType: 'application/json',
-    });
-    expect(p95).toBeLessThanOrEqual(50);
-  }
-});
 test('B3 code tools, active Markdown markers and table toolbar render together', async ({
   page,
 }, info) => {
