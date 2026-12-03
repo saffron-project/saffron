@@ -73,6 +73,7 @@ func Run(frontend, builtin fs.FS) error {
 	emit := func(name string, payload any) { s.app.Event.Emit(name, payload) }
 	docs := document.New(emit)
 	native := platform.New(platform.Dialogs{
+		OpenExternal: s.app.Browser.OpenURL,
 		Folder: func(title string) (string, error) {
 			return s.app.Dialog.OpenFile().SetTitle(title).CanChooseFiles(false).CanChooseDirectories(true).AttachToWindow(main).PromptForSingleSelection()
 		},
