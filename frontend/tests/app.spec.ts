@@ -444,3 +444,33 @@ test('declarative controls submit complete values and card keyboard focus select
     ),
   ).toBe(true);
 });
+
+test('keyboard tree focus directs rename and trash to the focused row', async ({
+  page,
+}, info) => {
+  await page.goto('/');
+  await expect(page.getByRole('textbox', { name: '文章标题' })).toHaveText(
+    '春天的第一篇',
+  );
+  await page.getByRole('button', { name: '春天', exact: true }).focus();
+  await page.keyboard.press(
+    info.project.name === 'webkit' ? 'ArrowDown' : 'Tab',
+  );
+  await expect(
+    page.getByRole('button', { name: '第二篇', exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press('F2');
+  await expect(page.getByRole('textbox', { name: '新名称' })).toHaveValue(
+    '第二篇',
+  );
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '第二篇', exact: true }).focus();
+  await page.keyboard.press('Delete');
+  await expect(
+    page.getByRole('button', { name: '第二篇', exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: '春天', exact: true }),
+  ).toBeVisible();
+});
+
