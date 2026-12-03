@@ -1,0 +1,4 @@
+import {Transform} from 'prosemirror-transform';
+import {it,expect} from 'vitest';import {readFileSync,readdirSync} from 'node:fs';import {parseDocument,serializeDocument,schema} from '../../plugins/editor-default/src/model';
+for(const file of readdirSync('../testdata/markdown').filter(f=>f.endsWith('.md')))it('round trips corpus bytes '+file,()=>{const body=readFileSync('../testdata/markdown/'+file,'utf8');expect(serializeDocument(parseDocument(body))).toBe(body)});
+it('changes only the edited block, preserving adjacent raw syntax and spacing',()=>{const body='Heading\n=======\n\n\nFirst **bold**.\n\n<div>raw</div>\n';const doc=parseDocument(body);const tr=new Transform(doc).insert(2,schema.text('X'));const result=serializeDocument(tr.doc);expect(result).toContain('First **bold**.\n\n<div>raw</div>\n');expect(result).toContain('# HX');});

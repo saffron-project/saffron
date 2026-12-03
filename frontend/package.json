@@ -1,0 +1,28 @@
+{
+  "name": "@saffron/frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run",
+    "test:ui": "playwright test"
+  },
+  "dependencies": {
+    "@saffron/plugin-api": "workspace:*",
+    "@saffron/markdown": "workspace:*",
+    "@wailsio/runtime": "3.1.0",
+    "svelte": "5.38.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "5.0.3",
+    "@playwright/test": "1.56.1",
+    "svelte-check": "4.1.4",
+    "typescript": "5.9.3",
+    "vite": "6.1.0",
+    "vitest": "3.2.4",
+    "@types/node": "22.13.10"
+  }
+}
