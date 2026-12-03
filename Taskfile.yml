@@ -1,0 +1,40 @@
+version: '3'
+
+tasks:
+  install:
+    desc: 安装锁定的前端依赖
+    cmds:
+      - pnpm install --frozen-lockfile
+  build:
+    desc: 构建插件、前端与本机桌面应用
+    cmds:
+      - pnpm build
+      - mkdir -p build/bin
+      - go build -o build/bin/saffron .
+  dev:
+    desc: 构建并启动桌面应用
+    cmds:
+      - task: build
+      - ./build/bin/saffron
+  server:
+    desc: 启动用于端到端测试的 Wails server 构建
+    cmds:
+      - pnpm build
+      - go run -tags server .
+  check:
+    desc: 代码检查、类型检查、单元测试和文档构建
+    cmds:
+      - pnpm lint
+      - pnpm check
+      - pnpm test
+      - go vet ./...
+      - go test ./...
+      - hugo --source site --gc --minify
+  e2e:
+    desc: Chromium 与 WebKit 界面回归
+    cmds:
+      - pnpm e2e
+  docs:
+    desc: 构建用户文档
+    cmds:
+      - hugo --source site --gc --minify

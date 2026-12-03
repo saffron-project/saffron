@@ -1,0 +1,29 @@
+baseURL: https://example.invalid/
+languageCode: zh-cn
+title: Saffron
+defaultContentLanguage: zh-cn
+enableRobotsTXT: true
+module:
+  imports:
+    - path: github.com/imfing/hextra
+menu:
+  main:
+    - name: 使用指南
+      pageRef: /docs/guide
+      weight: 1
+    - name: 插件开发
+      pageRef: /docs/plugins
+      weight: 2
+    - name: 更新日志
+      pageRef: /changelog
+      weight: 3
+params:
+  search:
+    enable: false
+    type: none
+  navbar:
+    displayTitle: true
+    displayLogo: false
+  footer:
+    displayCopyright: false
+    displayPoweredBy: false

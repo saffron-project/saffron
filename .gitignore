@@ -33,3 +33,13 @@ pnpm-debug.log*
 
 # Agent task worktrees
 .worktrees/
+
+# Generated frontend bindings and browser test reports
+/frontend/bindings/
+**/test-results/
+**/playwright-report/
+
+# Hugo generated output
+/site/public/
+/site/resources/_gen/
+/site/.hugo_build.lock

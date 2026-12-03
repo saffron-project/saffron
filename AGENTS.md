@@ -33,8 +33,15 @@
 | `.githooks/` | Git hooks（启用方式与检查内容见 `docs/develop.md` §Git hooks） | 修改提交规则或 hook 行为时；hook 报错需要排查时 |
 | `docs/specs/` | 各模块 Spec，索引为 `docs/specs/index.md` | 实现或修改某模块前，按索引读取该模块的 Spec |
 | `testdata/markdown/` | Markdown 往返语料（ED-3） | 修改 Markdown 解析、序列化或编辑器往返行为时 |
+| `main.go`、`internal/app/` | Wails 入口、装配、窗口与退出保存 | 修改应用启动、退出、窗口或资源路由时 |
+| `package.json`、`pnpm-workspace.yaml`、`pnpm-lock.yaml` | 前端工作区与依赖锁定 | 安装、更新依赖或调整工作区时 |
+| `Taskfile.yml`、`scripts/` | 构建、开发与验证入口 | 修改构建流程或执行验证时 |
+| `biome.json` | TS / CSS 格式与检查规则 | 调整前端检查或排查格式错误时 |
+| `.github/workflows/` | 三平台构建与验证 | 修改 CI 或排查平台构建时 |
+| `site/` | 用户指南、插件指南与更新日志 | 修改用户可见行为、插件 API 或使用文档时 |
+| `plugins/embed.go` | 内置插件构建资源嵌入 | 修改插件打包或应用资源装配时 |
 
-代码目录随脚手架任务补充到此处，布局见 `docs/architecture.md` §文件布局。
+代码布局见 `docs/architecture.md` §文件布局。
 
 ## 项目路线
 
@@ -59,4 +66,7 @@
 
 - 首次克隆后启用 Git hooks：见 `docs/develop.md` §Git hooks。
 - 提交前：hooks 自动执行文件追溯与提交信息检查；也可手动运行 `.githooks/check-traceability`。
-- 尚无代码。测试分层见 `docs/develop.md` §测试；安装、开发、构建、测试、Lint 命令随脚手架任务补充到此处。
+- 环境与测试分层：见 `docs/develop.md` §技术选型、§测试。安装 pnpm 10.20.0 与 Task 后执行 `task install`。
+- 开发：`task dev`；构建：`task build`；检查、类型检查与单元测试：`task check`。
+- 界面回归：首次执行 `pnpm --filter @saffron/frontend exec playwright install chromium webkit`，再执行 `task e2e`。
+- Wails server 测试入口：`task server`；文档：`task docs`。
