@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';import {readFileSync,existsSync} from 'node:fs';import path from 'node:path';
 const pluginRoot=process.env.SAFFRON_PLUGIN_DIR||path.resolve('../plugins');
-const names=['theme-light','theme-dark','word-count','quick-publish','copy-rich-text','image','wordpress'];
+const names=['editor-default','theme-light','theme-dark','word-count','quick-publish','copy-rich-text','image','wordpress'];
 const plugins=names.filter(n=>existsSync(path.join(pluginRoot,n,'saffron-plugin.json'))).map(n=>({id:'',manifest:JSON.parse(readFileSync(path.join(pluginRoot,n,'saffron-plugin.json'),'utf8')),source:'builtin',enabled:true,removable:false,locked:false})).map(p=>({...p,id:p.manifest.id}));
 const article='---\ntitle: 春天的第一篇\n---\n春天来得很轻，像一封没有署名的信。\n\n## 写作的日常\n\n打开窗，让风吹过书页。Writing is a way of seeing.\n\n- 记录一个念头\n- 留下一个问题\n\n> 把注意力交还给文字。\n';
 async function seed(page:any){await page.addInitScript((seed:any)=>{(window as any).__SAFFRON_SEED__=seed},{library:{path:'/writing',files:{'春天.md':article,'第二篇.md':'第二篇正文'}},appState:{lastArticle:{library:'/writing',path:'春天.md'},layout:{articleList:{open:true,width:260},pluginArea:{width:340},panels:[{id:'core.history',open:true,height:210},{id:'saffron.quick-publish/cards',open:true,height:300}],sidebarOrder:[]}},plugins});
@@ -14,3 +14,15 @@ test('writing, autosave, conflict and history remain usable with workers',async(
 test('commands, article creation, settings and focus mode',async({page},info)=>{await page.goto('/');await page.keyboard.press('Meta+Shift+P');await page.getByRole('textbox',{name:'搜索命令或文章'}).fill('>新建文章');await page.keyboard.press('Enter');await expect(page.getByRole('textbox',{name:'文章标题'})).toHaveText('');await page.getByRole('textbox',{name:'文章标题'}).fill('新的开始');await page.keyboard.press('Enter');await expect.poll(()=>evalApp(page,"return editorHost.current().path")).toBe('新的开始.md');await page.getByRole('button',{name:'设置',exact:true}).click();await expect(page.getByRole('heading',{name:'通用',exact:true})).toBeVisible();await page.screenshot({path:`/tmp/saffron-${info.project.name}-settings.png`});await page.getByRole('button',{name:'返回写作'}).click();await page.keyboard.press('Meta+Shift+F');await expect(page.locator('.window')).toHaveClass(/focus/);await page.screenshot({path:`/tmp/saffron-${info.project.name}-focus.png`});await page.keyboard.press('Escape');await expect(page.getByRole('button',{name:'文章列表',exact:true})).toBeVisible();await page.keyboard.press('Meta+p');await page.getByRole('textbox',{name:'搜索命令或文章'}).fill('第二');await page.keyboard.press('Enter');await expect(page.locator('.ProseMirror')).toContainText('第二篇正文')});
 test('editor undo, shortcuts, table controls and untouched round trip',async({page})=>{await page.goto('/');const body=await evalApp(page,"return (await backend.document.read('春天.md')).body");expect(await evalApp(page,'return editorHost.getContent().body')).toBe(body);await page.locator('.ProseMirror').click();await page.keyboard.press('Meta+End');await page.keyboard.press('Enter');await page.keyboard.type('A new paragraph');await page.keyboard.press('Meta+z');await page.keyboard.press('Meta+Alt+t');await expect(page.locator('.ProseMirror table')).toBeVisible();await page.locator('.ProseMirror td').first().click();await expect(page.getByRole('button',{name:'下方插入行'})).toBeVisible();const count=await page.locator('.ProseMirror tr').count();await page.getByRole('button',{name:'下方插入行'}).click();await expect(page.locator('.ProseMirror tr')).toHaveCount(count+1)});
 test('empty start shows a real library action',async({page},info)=>{await page.addInitScript(()=>{(window as any).__SAFFRON_SEED__={}});await page.goto('/');await expect(page.getByRole('button',{name:'打开文件夹…'})).toBeVisible();await page.screenshot({path:`/tmp/saffron-${info.project.name}-empty.png`})});
+
+test('copy publishing cards and dark theme remain usable',async({page},info)=>{
+ await page.goto('/');await page.getByRole('button',{name:'添加平台账号',exact:true}).click();
+ await page.getByRole('dialog').getByRole('button',{name:'复制为富文本',exact:true}).click();
+ const card=page.locator('.card').filter({hasText:'复制为富文本'});await expect(card).toBeVisible();
+ await card.getByRole('button',{name:'复制',exact:true}).click();await expect(card).toContainText('已复制');
+ await expect(page.getByRole('button',{name:'一键发布 0',exact:true})).toBeDisabled();
+ await page.screenshot({path:`/tmp/saffron-${info.project.name}-cards.png`});
+ await page.getByRole('button',{name:'设置',exact:true}).click();await page.getByRole('button',{name:'深色',exact:true}).click();
+ await page.getByRole('button',{name:'返回写作',exact:true}).click();await expect(card).toBeVisible();
+ await page.screenshot({path:`/tmp/saffron-${info.project.name}-dark.png`});
+});

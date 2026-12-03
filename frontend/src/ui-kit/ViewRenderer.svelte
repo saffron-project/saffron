@@ -12,7 +12,7 @@
 {:else if tree.type==='empty'}<div class="none">{tree.text}</div>
 {:else if tree.type==='icon'}<Icon name={tree.name}/>
 {:else if tree.type==='error'}<div class="tone-accent">{tree.text}</div>
-{:else if tree.type==='status'}<div class="vr-row tone-{tree.state==='failed'?'accent':'muted'}"><Icon name={tree.state==='failed'?'x-circle':tree.state==='progress'?'refresh':tree.state==='attention'?'alert-circle':'check'}/><span>{tree.text}</span>{#if tree.trailing}<ViewRenderer tree={tree.trailing} {windowId} {onAction} {values}/>{/if}</div>
+{:else if tree.type==='status'}<div class="vr-status vr-row tone-{tree.state==='failed'?'accent':'muted'}"><Icon name={tree.state==='failed'?'x-circle':tree.state==='progress'?'refresh':tree.state==='attention'?'alert-circle':'check'}/><span>{tree.text}</span>{#if tree.trailing}<ViewRenderer tree={tree.trailing} {windowId} {onAction} {values}/>{/if}</div>
 {:else if tree.type==='button'}<button class="btn {tree.variant??'neutral'}" class:sm={tree.small} disabled={tree.disabled} onclick={()=>action(tree.id,'click')}>{tree.label}{#if tree.badge}<span>{tree.badge}</span>{/if}</button>
 {:else if tree.type==='link'}<button class="link" onclick={()=>action(tree.id,'click')}>{tree.label}</button>
 {:else if tree.type==='input'}<label class="field">{#if tree.label}<span>{tree.label}</span>{/if}<input class="input" id={tree.id} aria-label={tree.label||tree.placeholder||tree.id} type={tree.secret?'password':'text'} value={inputValue} placeholder={tree.placeholder} oninput={e=>input(tree.id,e.currentTarget.value)} onblur={()=>{clearTimeout(timer);action(tree.id,'change',inputValue)}} onkeydown={e=>{if(e.key==='Enter'){clearTimeout(timer);action(tree.id,'submit',{...values,[tree.id]:inputValue})}}}/></label>
