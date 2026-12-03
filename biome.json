@@ -10,7 +10,8 @@
       "!site/public",
       "!site/resources",
       "!**/test-results",
-      "!**/playwright-report"
+      "!**/playwright-report",
+      "!**/*.svelte"
     ]
   },
   "formatter": {
