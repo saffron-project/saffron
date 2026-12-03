@@ -82,7 +82,9 @@ func TestWatcherExternalChange(t *testing.T) {
 	}
 	document.NewBinding(d).Open("a.md")
 	time.Sleep(150 * time.Millisecond)
-	os.WriteFile(filepath.Join(root, "a.md"), []byte("external edit"), 0600)
+	info, _ := os.Stat(filepath.Join(root, "a.md"))
+	os.WriteFile(filepath.Join(root, "a.md"), []byte("new"), 0600)
+	os.Chtimes(filepath.Join(root, "a.md"), info.ModTime(), info.ModTime())
 	select {
 	case n := <-events:
 		if n != "document:external-change" {

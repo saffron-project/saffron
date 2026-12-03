@@ -39,6 +39,8 @@ type Service struct {
 	generation    atomic.Uint64
 	cachedVersion uint64
 	cachedIndex   []IndexEntry
+	titlesMu      sync.Mutex
+	titles        map[string]string
 	mu            sync.Mutex
 	root          string
 	doc           *document.Service
@@ -54,7 +56,7 @@ func New(doc *document.Service, p platform.Platform, emit func(string, any)) *Se
 	if emit == nil {
 		emit = func(string, any) {}
 	}
-	return &Service{doc: doc, p: p, emit: emit}
+	return &Service{doc: doc, p: p, emit: emit, titles: map[string]string{}}
 }
 func NewBinding(s *Service) *Binding { return &Binding{s} }
 func (s *Service) Close() error      { s.mu.Lock(); defer s.mu.Unlock(); s.stopWatch(); return nil }
@@ -87,6 +89,9 @@ func (b *Binding) Open(abs string) (LibraryInfo, error) {
 	_ = d
 	s.stopWatch()
 	s.cachedIndex = nil
+	s.titlesMu.Lock()
+	s.titles = map[string]string{}
+	s.titlesMu.Unlock()
 	s.generation.Add(1)
 	s.root = root
 	s.doc.SetRoot(root)
@@ -195,6 +200,9 @@ func (s *Service) monitor(root string, w *fsnotify.Watcher, stop, done chan stru
 				next := snapshot(root)
 				changed := false
 				for rel := range touched {
+					s.titlesMu.Lock()
+					delete(s.titles, rel)
+					s.titlesMu.Unlock()
 					if strings.EqualFold(filepath.Ext(rel), ".md") {
 						s.doc.OnDiskChange(rel)
 						changed = true
@@ -211,6 +219,9 @@ func (s *Service) monitor(root string, w *fsnotify.Watcher, stop, done chan stru
 				unlock()
 				for p, v := range next {
 					if before, ok := old[p]; !ok || before != v {
+						s.titlesMu.Lock()
+						delete(s.titles, p)
+						s.titlesMu.Unlock()
 						changed = true
 						if strings.EqualFold(filepath.Ext(p), ".md") {
 							s.doc.OnDiskChange(p)
@@ -335,14 +346,22 @@ func (b *Binding) Index() ([]IndexEntry, error) {
 	var walk func(*Node)
 	walk = func(n *Node) {
 		if n.Kind == "article" {
-			title := n.Name
-			f, e := os.Open(filepath.Join(s.root, filepath.FromSlash(n.Path)))
-			if e == nil {
-				head, _ := io.ReadAll(io.LimitReader(f, 65536))
-				f.Close()
-				if v := s.doc.ExtractTitle(head); v != "" {
-					title = v
+			s.titlesMu.Lock()
+			title, cached := s.titles[n.Path]
+			s.titlesMu.Unlock()
+			if !cached {
+				title = n.Name
+				f, e := os.Open(filepath.Join(s.root, filepath.FromSlash(n.Path)))
+				if e == nil {
+					head, _ := io.ReadAll(io.LimitReader(f, 65536))
+					f.Close()
+					if v := s.doc.ExtractTitle(head); v != "" {
+						title = v
+					}
 				}
+				s.titlesMu.Lock()
+				s.titles[n.Path] = title
+				s.titlesMu.Unlock()
 			}
 			out = append(out, IndexEntry{n.Path, title})
 		}
@@ -357,6 +376,9 @@ func (b *Binding) Index() ([]IndexEntry, error) {
 }
 func (s *Service) changed() {
 	s.generation.Add(1)
+	s.titlesMu.Lock()
+	s.titles = map[string]string{}
+	s.titlesMu.Unlock()
 	s.emit("workspace:tree-changed", map[string]any{})
 	s.emit("workspace:index-changed", map[string]any{})
 }
