@@ -27,6 +27,7 @@ tasks:
       - pnpm lint
       - pnpm check
       - pnpm test
+      - node scripts/check-go-format.mjs
       - go vet ./...
       - go test ./...
       - hugo --source site --gc --minify

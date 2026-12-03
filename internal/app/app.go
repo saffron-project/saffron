@@ -1,0 +1,131 @@
+package app
+
+import (
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+	"saffron/internal/appstate"
+	"saffron/internal/document"
+	"saffron/internal/history"
+	"saffron/internal/netproxy"
+	"saffron/internal/platform"
+	"saffron/internal/plugin"
+	"saffron/internal/settings"
+	"saffron/internal/store"
+	"saffron/internal/workspace"
+)
+
+func Run(frontend, builtin fs.FS) error {
+	config, err := configDir()
+	if err != nil {
+		return err
+	}
+	if err = os.MkdirAll(config, 0700); err != nil {
+		return err
+	}
+	logger := slog.New(slog.NewTextHandler(&rotatingLog{path: filepath.Join(config, "logs", "saffron.log"), limit: 5 * 1024 * 1024}, nil))
+	slog.SetDefault(logger)
+	logger.Info("process started", "os", runtime.GOOS)
+	result, err := store.Open(filepath.Join(config, "saffron.db"))
+	if err != nil {
+		return err
+	}
+	defer result.DB.Close()
+	s := &windowService{windows: map[string]pluginWindow{}, notices: []Notice{}, logger: logger}
+	if result.Reset {
+		s.notices = append(s.notices, Notice{"error", "数据库已损坏，设置与应用状态已重置", result.BackupPath})
+	}
+	mux := http.NewServeMux()
+	var main *application.WebviewWindow
+	var cleanup func()
+	s.lifecycle = newLifecycle(3*time.Second, func() { s.app.Event.Emit("app:flush", map[string]any{}) }, func(origin string) {
+		s.closePlugins()
+		if origin == "application-quit" {
+			s.app.Quit()
+		} else {
+			main.Close()
+		}
+	})
+	s.app = application.New(application.Options{
+		Name: "Saffron", Description: "Saffron", Logger: logger, Assets: application.AssetOptions{Handler: mux},
+		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		SingleInstance: &application.SingleInstanceOptions{UniqueID: "app.saffron.desktop", OnSecondInstanceLaunch: func(application.SecondInstanceData) {
+			if main != nil {
+				main.Focus()
+			}
+		}},
+		ShouldQuit: func() bool { return s.lifecycle.request("application-quit") },
+		OnShutdown: func() {
+			if cleanup != nil {
+				cleanup()
+			}
+		},
+	})
+	emit := func(name string, payload any) { s.app.Event.Emit(name, payload) }
+	docs := document.New(emit)
+	native := platform.New(platform.Dialogs{
+		Folder: func(title string) (string, error) {
+			return s.app.Dialog.OpenFile().SetTitle(title).CanChooseFiles(false).CanChooseDirectories(true).AttachToWindow(main).PromptForSingleSelection()
+		},
+		Files: func(o platform.PickFilesOptions) ([]string, error) {
+			dialog := s.app.Dialog.OpenFile().SetTitle(o.Title).CanChooseFiles(true).AttachToWindow(main)
+			if len(o.Exts) > 0 {
+				patterns := make([]string, len(o.Exts))
+				for i, ext := range o.Exts {
+					patterns[i] = "*." + ext
+				}
+				dialog.AddFilter("图片", strings.Join(patterns, ";"))
+			}
+			if o.Multiple {
+				return dialog.PromptForMultipleSelection()
+			}
+			path, err := dialog.PromptForSingleSelection()
+			if err != nil || path == "" {
+				return []string{}, err
+			}
+			return []string{path}, nil
+		},
+	})
+	ws := workspace.New(docs, native, emit)
+	cleanup = func() { ws.Close() }
+	plugins, err := plugin.New(result.DB, builtin, config, emit)
+	if err != nil {
+		return err
+	}
+	mux.Handle("/library/", ws.Handler())
+	mux.Handle("/plugins/", plugins.Handler())
+	mux.Handle("/", application.AssetFileServerFS(frontend))
+	s.app.RegisterService(application.NewService(&AppBinding{s}))
+	s.app.RegisterService(application.NewService(workspace.NewBinding(ws)))
+	s.app.RegisterService(application.NewService(document.NewBinding(docs)))
+	s.app.RegisterService(application.NewService(history.NewBinding(history.New(docs))))
+	s.app.RegisterService(application.NewService(settings.NewBinding(settings.New(result.DB, emit))))
+	s.app.RegisterService(application.NewService(appstate.NewBinding(appstate.New(result.DB))))
+	s.app.RegisterService(application.NewService(plugin.NewBinding(plugins)))
+	s.app.RegisterService(application.NewService(netproxy.NewBinding(netproxy.New(nil))))
+	s.app.RegisterService(application.NewService(platform.NewBinding(native)))
+	options := application.WebviewWindowOptions{Name: "main", Title: "Saffron", URL: "/", Width: 1440, Height: 900, MinWidth: 800, MinHeight: 600, BackgroundColour: application.NewRGB(241, 242, 244)}
+	switch runtime.GOOS {
+	case "darwin":
+		options.Mac.TitleBar = application.MacTitleBarHiddenInset
+	case "windows":
+		options.Frameless = true
+		options.Windows.WebView2CompositionHosting = true
+	}
+	main = s.app.Window.NewWithOptions(options)
+	main.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		if !s.lifecycle.request("window-close") {
+			e.Cancel()
+		}
+	})
+	logger.Info("main window created")
+	return s.app.Run()
+}
