@@ -155,7 +155,7 @@ test('writing, autosave, conflict and history remain usable with workers', async
     "editorHost.insertMarkdown('local unsaved');backend.control.writeExternal('春天.md','external version')",
   );
   await expect(
-    page.getByText('文章已在 Saffron 外修改', { exact: true }),
+    page.getByText('已在 Saffron 外修改', { exact: true }),
   ).toBeVisible();
   await page.getByRole('button', { name: '保留当前版本' }).click();
   await expect(page.getByText('自动保存已暂停')).toHaveCount(0);
@@ -707,7 +707,7 @@ for (const theme of ['light', 'dark']) {
       "editorHost.insertMarkdown('冲突中的内容。');backend.control.writeExternal('春天.md','external edit')",
     );
     await expect(
-      page.getByText('文章已在 Saffron 外修改', { exact: true }),
+      page.getByText('已在 Saffron 外修改', { exact: true }),
     ).toBeVisible();
     await capture('D6-conflict-B4-paused');
     await page

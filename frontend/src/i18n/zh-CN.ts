@@ -19,7 +19,7 @@ export const messages = {
   'editor.saved': '已保存',
   'editor.saving': '正在保存…',
   'editor.paused': '自动保存已暂停',
-  'editor.conflict': '文章已在 Saffron 外修改',
+  'editor.conflict': '已在 Saffron 外修改',
   'editor.disk': '使用磁盘版本',
   'editor.mine': '保留当前版本',
   'settings.general': '通用',

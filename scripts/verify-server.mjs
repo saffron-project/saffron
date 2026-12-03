@@ -74,7 +74,7 @@ try {
     '---\ntitle: 外部版本\n---\nExternal edit.\n',
   );
   await expect(
-    page.getByText('文章已在 Saffron 外修改', { exact: true }),
+    page.getByText('已在 Saffron 外修改', { exact: true }),
   ).toBeVisible();
   await page.getByRole('button', { name: '使用磁盘版本' }).click();
   await expect(page.locator('.ProseMirror')).toContainText('External edit.');
