@@ -36,6 +36,11 @@
 
 代码目录随脚手架任务补充到此处，布局见 `docs/architecture.md` §文件布局。
 
+| `packages/` | 共享包类型、Worker RPC 与 Markdown 实现及契约测试 | 修改共享契约、插件通信、Markdown 处理或构建共享包时 |
+| `plugins/` | 内置插件源码、清单、构建脚本与离线字体 | 修改内置插件或打包插件时 |
+| `testdata/plugins/` | 插件能力与故障验收插件 | 验证插件宿主能力时 |
+| `e2e/wordpress/` | WordPress 双版本契约环境与运行说明 | 修改 WordPress REST 发布行为时 |
+
 ## 项目路线
 
 1. [x] 初始化仓库、AGENTS.md
