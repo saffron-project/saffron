@@ -136,6 +136,29 @@ func TestRecovery(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+func TestScanIgnoresDuplicatePluginID(t *testing.T) {
+	b, dir := setup(t)
+	copyDir := filepath.Join(dir, "plugins", "saffron.editor")
+	if e := os.MkdirAll(copyDir, 0755); e != nil {
+		t.Fatal(e)
+	}
+	if e := os.WriteFile(filepath.Join(copyDir, "saffron-plugin.json"), manifestJSON("saffron.editor", "editor"), 0644); e != nil {
+		t.Fatal(e)
+	}
+	s, e := New(b.s.db, b.s.builtin, dir, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	list, e := NewBinding(s).List()
+	if e != nil || len(list) != 2 {
+		t.Fatal(list, e)
+	}
+	for _, i := range list {
+		if i.ID == "saffron.editor" && (!i.Enabled || i.Error != "" || i.Source != "builtin") {
+			t.Fatal(i)
+		}
+	}
+}
 func TestManifestRejectsMismatch(t *testing.T) {
 	for _, s := range []string{`{"id":"test.x","name":"x","version":"1.0.0","apiVersion":1,"type":"feature","main":"../escape"}`, `{"id":"test.x","name":"x","version":"1.0.0","apiVersion":1,"type":"editor","main":"x.js"}`, `{"id":"test.x","name":"x","version":"1.0.0","apiVersion":1,"type":"feature","main":"x.js","contributes":{"panels":[{"id":"dialog","title":"x","icon":"reicon:x"}]}}`} {
 		if _, e := validate([]byte(s)); e == nil {

@@ -138,7 +138,7 @@ func (s *Service) scan() error {
 }
 func (s *Service) register(id, dir, source string, raw []byte, m manifest, ve error) error {
 	if existing := s.entries[id]; existing != nil {
-		return apperr.New(apperr.AlreadyExists, "duplicate plugin id")
+		return nil
 	}
 	r, ok, e := s.db.PluginGet(context.Background(), id)
 	if e != nil {
