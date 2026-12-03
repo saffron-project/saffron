@@ -1,0 +1,38 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.3.4/schema.json",
+  "files": {
+    "includes": [
+      "**",
+      "!docs/assets",
+      "!**/dist",
+      "!**/bindings",
+      "!**/pnpm-lock.yaml",
+      "!site/public",
+      "!site/resources",
+      "!**/test-results",
+      "!**/playwright-report",
+      "!**/*.svelte"
+    ]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single",
+      "semicolons": "always"
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "recommended": true
+    }
+  },
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  }
+}

@@ -1,0 +1,52 @@
+version: '3'
+
+vars:
+  EXE: '{{if eq OS "windows"}}.exe{{end}}'
+
+tasks:
+  install:
+    desc: 安装锁定的前端依赖
+    cmds:
+      - pnpm install --frozen-lockfile
+  build:
+    desc: 构建插件、前端与本机桌面应用
+    cmds:
+      - pnpm build
+      - mkdir -p build/bin
+      - go build -o build/bin/saffron{{.EXE}} .
+  dev:
+    desc: 构建并启动桌面应用
+    cmds:
+      - task: build
+      - ./build/bin/saffron{{.EXE}}
+  server:
+    desc: 启动用于端到端测试的 Wails server 构建
+    cmds:
+      - pnpm build
+      - go run -tags server .
+  check:
+    desc: 代码检查、类型检查、单元测试和文档构建
+    cmds:
+      - pnpm build
+      - pnpm lint
+      - pnpm check
+      - pnpm test
+      - node scripts/check-go-format.mjs
+      - go vet ./...
+      - go test ./...
+      - hugo --source site --gc --minify
+  e2e:
+    desc: Chromium 与 WebKit 界面回归
+    cmds:
+      - pnpm e2e
+  e2e:server:
+    desc: 验证真实 Wails 后端的恢复、自动保存与外部冲突
+    cmds:
+      - pnpm build
+      - mkdir -p build/bin
+      - go build -tags server -o build/bin/saffron-server{{.EXE}} .
+      - pnpm test:server
+  docs:
+    desc: 构建用户文档
+    cmds:
+      - hugo --source site --gc --minify

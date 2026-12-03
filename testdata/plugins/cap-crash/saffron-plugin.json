@@ -1,0 +1,24 @@
+{
+  "id": "test.cap-crash",
+  "name": "cap-crash",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "type": "feature",
+  "main": "dist/main.js",
+  "contributes": {
+    "settings": [
+      {
+        "key": "failActivation",
+        "title": "激活失败",
+        "type": "boolean",
+        "default": false
+      }
+    ],
+    "commands": [
+      {
+        "id": "test.cap-crash.run",
+        "title": "抛出异常"
+      }
+    ]
+  }
+}

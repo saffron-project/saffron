@@ -1,0 +1,26 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Markdown contract > keeps raw HTML, disabled tasks, styles, code and ordinary links 1`] = `
+"<h1>Heading</h1>
+<p><strong>bold</strong> <em>italic</em> <del>gone</del> <a href="a.png">site</a></p>
+<ul class="contains-task-list">
+<li class="task-list-item"><input type="checkbox" checked disabled> task</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th style="text-align:left;border:1px solid">a</th>
+<th style="text-align:right;border:1px solid">b</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left">c</td>
+<td style="text-align:right">d</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-js">const x=1
+</code></pre>
+<div>raw</div>"
+`;

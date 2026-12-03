@@ -1,0 +1,168 @@
+package plugin
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"saffron/internal/apperr"
+	"saffron/internal/store"
+	"testing"
+	"testing/fstest"
+)
+
+func manifestJSON(id, typ string) []byte {
+	c := `{}`
+	main := `,"main":"dist/main.js"`
+	if typ == "editor" {
+		c = `{"editor":{"name":"Editor"}}`
+	}
+	if typ == "theme" {
+		main = ""
+		c = `{"themes":[{"id":"light","name":"Light","kind":"light","css":"dist/theme.css"}]}`
+	}
+	return []byte(fmt.Sprintf(`{"id":%q,"name":"Test","version":"1.0.0","apiVersion":1,"type":%q%s,"contributes":%s}`, id, typ, main, c))
+}
+func setup(t *testing.T) (*Binding, string) {
+	t.Helper()
+	dir := t.TempDir()
+	db, e := store.Open(filepath.Join(dir, "db"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(func() { db.DB.Close() })
+	built := fstest.MapFS{"editor/saffron-plugin.json": {Data: manifestJSON("saffron.editor", "editor")}, "editor/dist/main.js": {Data: []byte("export default {}")}, "broken/saffron-plugin.json": {Data: []byte("invalid")}}
+	s, e := New(db.DB, built, dir, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	return NewBinding(s), dir
+}
+func source(t *testing.T, id string) string {
+	p := t.TempDir()
+	os.Mkdir(filepath.Join(p, "dist"), 0755)
+	os.WriteFile(filepath.Join(p, "saffron-plugin.json"), manifestJSON(id, "feature"), 0644)
+	os.WriteFile(filepath.Join(p, "dist", "main.js"), []byte("export default {}"), 0644)
+	return p
+}
+func TestLifecycleAndResources(t *testing.T) {
+	b, dir := setup(t)
+	if e := b.SetEnabled("saffron.editor", false); apperr.CodeOf(e) != apperr.Locked {
+		t.Fatal(e)
+	}
+	list, e := b.List()
+	if e != nil || len(list) != 2 {
+		t.Fatal(list, e)
+	}
+	for _, i := range list {
+		if i.ID == "broken" && (i.Enabled || i.Error == "" || string(i.Manifest) != "null") {
+			t.Fatal(i)
+		}
+	}
+	src := source(t, "test.feature")
+	if _, e = b.InstallFromDir(src); e != nil {
+		t.Fatal(e)
+	}
+	if e = b.StorageSet("test.feature", "x", json.RawMessage(`{"a":1}`)); e != nil {
+		t.Fatal(e)
+	}
+	for _, v := range []string{"null", "invalid"} {
+		if e = b.StorageSet("test.feature", "x", json.RawMessage(v)); apperr.CodeOf(e) != apperr.Invalid {
+			t.Fatal(e)
+		}
+	}
+	if _, e = b.StorageGet("missing.plugin", "x"); apperr.CodeOf(e) != apperr.Invalid {
+		t.Fatal(e)
+	}
+	h := b.s.Handler()
+	r := httptest.NewRecorder()
+	h.ServeHTTP(r, httptest.NewRequest("GET", "/plugins/test.feature/dist/main.js", nil))
+	if r.Code != 200 || r.Header().Get("Content-Type") != "text/javascript" || r.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal(r)
+	}
+	outside := t.TempDir()
+	os.WriteFile(filepath.Join(outside, "secret.js"), []byte("secret"), 0644)
+	os.Symlink(outside, filepath.Join(dir, "plugins", "test.feature", "escape"))
+	for _, p := range []string{"/plugins/test.feature/escape/secret.js", "/plugins/test.feature/%2e%2e/secret.js", "/plugins/test.feature/dist%2f..%2fsecret.js"} {
+		r = httptest.NewRecorder()
+		h.ServeHTTP(r, httptest.NewRequest("GET", p, nil))
+		if r.Code != 404 {
+			t.Fatal(p, r.Code)
+		}
+	}
+	os.Remove(filepath.Join(dir, "plugins", "test.feature", "escape"))
+	if e = b.Uninstall("test.feature"); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = b.StorageGet("test.feature", "x"); apperr.CodeOf(e) != apperr.Invalid {
+		t.Fatal(e)
+	}
+	if _, e = b.InstallFromDir(src); e != nil {
+		t.Fatal(e)
+	}
+	v, e := b.StorageGet("test.feature", "x")
+	if e != nil || string(v) != `{"a":1}` {
+		t.Fatal(string(v), e)
+	}
+	os.Symlink(outside, filepath.Join(src, "link"))
+	if _, e = b.InstallFromDir(src); apperr.CodeOf(e) != apperr.Invalid {
+		t.Fatal(e)
+	}
+	if _, e = os.Stat(filepath.Join(dir, "plugins", "test.feature", "dist", "main.js")); e != nil {
+		t.Fatal(e)
+	}
+}
+func TestRecovery(t *testing.T) {
+	b, dir := setup(t)
+	src := source(t, "test.recover")
+	if _, e := b.InstallFromDir(src); e != nil {
+		t.Fatal(e)
+	}
+	p := filepath.Join(dir, "plugins", "test.recover")
+	os.Rename(p, p+".backup")
+	os.Mkdir(p+".installing", 0755)
+	s, e := New(b.s.db, b.s.builtin, dir, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = os.Stat(p); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = os.Stat(p + ".installing"); !os.IsNotExist(e) {
+		t.Fatal(e)
+	}
+	if _, e = NewBinding(s).List(); e != nil {
+		t.Fatal(e)
+	}
+}
+func TestScanIgnoresDuplicatePluginID(t *testing.T) {
+	b, dir := setup(t)
+	copyDir := filepath.Join(dir, "plugins", "saffron.editor")
+	if e := os.MkdirAll(copyDir, 0755); e != nil {
+		t.Fatal(e)
+	}
+	if e := os.WriteFile(filepath.Join(copyDir, "saffron-plugin.json"), manifestJSON("saffron.editor", "editor"), 0644); e != nil {
+		t.Fatal(e)
+	}
+	s, e := New(b.s.db, b.s.builtin, dir, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	list, e := NewBinding(s).List()
+	if e != nil || len(list) != 2 {
+		t.Fatal(list, e)
+	}
+	for _, i := range list {
+		if i.ID == "saffron.editor" && (!i.Enabled || i.Error != "" || i.Source != "builtin") {
+			t.Fatal(i)
+		}
+	}
+}
+func TestManifestRejectsMismatch(t *testing.T) {
+	for _, s := range []string{`{"id":"test.x","name":"x","version":"1.0.0","apiVersion":1,"type":"feature","main":"../escape"}`, `{"id":"test.x","name":"x","version":"1.0.0","apiVersion":1,"type":"editor","main":"x.js"}`, `{"id":"test.x","name":"x","version":"1.0.0","apiVersion":1,"type":"feature","main":"x.js","contributes":{"panels":[{"id":"dialog","title":"x","icon":"reicon:x"}]}}`} {
+		if _, e := validate([]byte(s)); e == nil {
+			t.Fatal(s)
+		}
+	}
+}

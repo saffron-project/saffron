@@ -1,0 +1,691 @@
+import type {
+  DialogResult,
+  DialogSpec,
+  SettingDecl,
+  ViewAction,
+  ViewNode,
+} from '@saffron/plugin-api';
+import { get, writable } from 'svelte/store';
+import {
+  backend,
+  type LibraryInfo,
+  type Notice,
+  normalizeError,
+  type PluginInfo,
+  type PublishRecord,
+  type TreeNode,
+} from '../bridge';
+import * as commands from '../commands';
+import { editorHost } from '../editor-host';
+import { errorText, t } from '../i18n';
+import { openMenu } from '../ui-kit/menu';
+export interface Panel {
+  id: string;
+  pluginId: string;
+  title: string;
+  icon: string;
+  window: boolean;
+  onOpenWindow?(): void;
+}
+export interface View {
+  tree: ViewNode;
+  onAction: (a: ViewAction) => void;
+}
+export interface SettingsPage {
+  pluginId: string;
+  name: string;
+  decls: SettingDecl[];
+  viewId?: string;
+  keywords: string[];
+}
+export interface LayoutState {
+  articleList: { open: boolean; width: number };
+  pluginArea: { width: number };
+  panels: { id: string; open: boolean; height: number }[];
+  sidebarOrder: string[];
+}
+const defaults: LayoutState = {
+  articleList: { open: true, width: 260 },
+  pluginArea: { width: 340 },
+  panels: [],
+  sidebarOrder: [],
+};
+export const state = writable({
+  library: null as LibraryInfo | null,
+  tree: null as TreeNode | null,
+  plugins: [] as PluginInfo[],
+  settings: {} as Record<string, unknown>,
+  layout: structuredClone(defaults),
+  focus: false,
+  settingsPage: null as string | null,
+  selected: '',
+  selectionKind: 'article' as string,
+  rename: null as { path: string; name: string; create?: boolean } | null,
+  history: [] as PublishRecord[],
+  os: 'darwin',
+  article: null as { path: string; title: string } | null,
+});
+export const panels = writable<Panel[]>([]),
+  views = writable<Record<string, View>>({}),
+  statusItems = writable<
+    {
+      id: string;
+      pluginId: string;
+      align: 'left' | 'right';
+      text: string;
+      command?: string;
+    }[]
+  >([]),
+  settingsPages = writable<SettingsPage[]>([]),
+  targets = writable<Record<string, string>>({}),
+  notices = writable<(Notice & { id: number })[]>([]);
+export interface ActiveDialog {
+  spec: DialogSpec;
+  source: { pluginId?: string; windowId?: string };
+  onClose: (r: DialogResult) => void;
+  onAction: (a: ViewAction) => void;
+}
+export const dialog = writable<ActiveDialog | null>(null);
+const queue: ActiveDialog[] = [];
+let noticeId = 0,
+  layoutTimer: ReturnType<typeof setTimeout>;
+export function notify(n: Notice) {
+  const id = ++noticeId;
+  notices.update((ns) => [...ns, { ...n, id }]);
+  if (n.level === 'info')
+    setTimeout(
+      () => notices.update((ns) => ns.filter((x) => x.id !== id)),
+      5000,
+    );
+}
+export function report(e: unknown) {
+  const err = normalizeError(e);
+  notify({
+    level: 'error',
+    title: errorText(err.code, err.params),
+    detail: err.detail || err.message,
+  });
+}
+export function mutate(
+  fn: (
+    s: typeof state extends import('svelte/store').Writable<infer T>
+      ? T
+      : never,
+  ) => void,
+) {
+  state.update((s) => {
+    fn(s);
+    return s;
+  });
+}
+export function persistLayout() {
+  clearTimeout(layoutTimer);
+  layoutTimer = setTimeout(() => {
+    void backend.appstate.set('layout', get(state).layout);
+  }, 500);
+}
+export function togglePanel(id: string) {
+  mutate((s) => {
+    const p = s.layout.panels.find((p) => p.id === id);
+    if (p) p.open = !p.open;
+    else s.layout.panels.push({ id, open: true, height: 260 });
+  });
+  persistLayout();
+}
+export function openSettingsPage(pluginId?: string) {
+  mutate((s) => {
+    s.settingsPage = pluginId || 'general';
+    s.focus = false;
+  });
+}
+export function movePanelToWindow(key: string) {
+  mutate((s) => {
+    const p = s.layout.panels.find((p) => p.id === key);
+    if (p) p.open = false;
+  });
+  persistLayout();
+}
+export function restorePanel(key: string) {
+  mutate((s) => {
+    const p = s.layout.panels.find((p) => p.id === key);
+    if (p) p.open = true;
+    else s.layout.panels.push({ id: key, open: true, height: 260 });
+  });
+  persistLayout();
+}
+export const registry = {
+  panel(p: Panel) {
+    panels.update((ps) => [...ps, p]);
+    mutate((s) => {
+      if (!s.layout.sidebarOrder.includes(p.id))
+        s.layout.sidebarOrder.push(p.id);
+    });
+    const off = commands.register({
+      id: `core.togglePanel.${p.pluginId}.${p.id.split('/').at(-1)}`,
+      title: '开关' + p.title,
+      source: t('commands.core'),
+      run: () => togglePanel(p.id),
+    });
+    return () => {
+      off();
+      panels.update((ps) => ps.filter((x) => x !== p));
+    };
+  },
+  view(
+    key: { pluginId: string; viewId: string },
+    tree: ViewNode,
+    onAction: View['onAction'],
+  ) {
+    const id = key.pluginId + '/' + key.viewId;
+    views.update((v) => ({ ...v, [id]: { tree, onAction } }));
+    return () =>
+      views.update((v) => {
+        delete v[id];
+        return v;
+      });
+  },
+  status(s: {
+    id: string;
+    pluginId: string;
+    align: 'left' | 'right';
+    text: string;
+    command?: string;
+  }) {
+    statusItems.update((items) => [...items, s]);
+    return {
+      update(text: string) {
+        statusItems.update((items) =>
+          items.map((x) => (x === s ? Object.assign(s, { text }) : x)),
+        );
+      },
+      dispose() {
+        statusItems.update((items) => items.filter((x) => x !== s));
+      },
+    };
+  },
+  settingsPage(p: SettingsPage) {
+    settingsPages.update((ps) => [...ps, p]);
+    return () => settingsPages.update((ps) => ps.filter((x) => x !== p));
+  },
+  publishTarget(p: { id: string; name: string }) {
+    targets.update((ts) => ({ ...ts, [p.id]: p.name }));
+    return () =>
+      targets.update((ts) => {
+        delete ts[p.id];
+        return ts;
+      });
+  },
+  dialog(
+    spec: DialogSpec,
+    source: ActiveDialog['source'],
+    onClose: ActiveDialog['onClose'],
+    onAction: ActiveDialog['onAction'],
+  ) {
+    const item = {
+      spec,
+      source,
+      onClose: (r: DialogResult) => {
+        onClose(r);
+        if (get(dialog) === item) {
+          dialog.set(null);
+          const next = queue.shift();
+          if (next) dialog.set(next);
+        } else {
+          const i = queue.indexOf(item);
+          if (i >= 0) queue.splice(i, 1);
+        }
+      },
+      onAction,
+    };
+    if (get(dialog)) queue.push(item);
+    else dialog.set(item);
+    return {
+      update(view: ViewNode) {
+        item.spec = { ...item.spec, view };
+        if (get(dialog) === item) dialog.set(item);
+      },
+      close(r: DialogResult) {
+        item.onClose(r);
+      },
+    };
+  },
+  notify,
+};
+async function tree() {
+  const library = await backend.workspace.current();
+  mutate((s) => {
+    s.library = library;
+  });
+  if (library) {
+    const value = await backend.workspace.tree();
+    mutate((s) => {
+      s.tree = value;
+    });
+  }
+}
+export async function refreshHistory() {
+  const a = editorHost.current();
+  const history = a ? await backend.history.list(a.path) : [];
+  if (editorHost.current()?.path === a?.path)
+    mutate((s) => {
+      s.history = history;
+    });
+}
+export async function openArticle(
+  path: string,
+  opts?: { isNew?: boolean; cursor?: unknown },
+) {
+  await editorHost.openArticle(path, opts);
+  mutate((s) => {
+    s.selected = path;
+    s.selectionKind = 'article';
+  });
+  await refreshHistory();
+}
+export function articleMenu(event: MouseEvent, path = '', kind = 'dir') {
+  event.preventDefault();
+  event.stopPropagation();
+  mutate((s) => {
+    s.selected = path;
+    s.selectionKind = kind;
+  });
+  const dir = kind === 'dir' ? path : path.split('/').slice(0, -1).join('/');
+  const command = (id: string, target: string) => () => {
+    void commands.execute('core.' + id, target);
+  };
+  const create = [
+    { label: t('shell.newArticle'), run: command('newArticle', dir) },
+    { label: t('shell.newFolder'), run: command('newFolder', dir) },
+  ];
+  const items: import('../ui-kit/menu').MenuItem[] = path
+    ? [{ label: '新建', children: create }]
+    : create;
+  if (path)
+    items.push(
+      { label: t('commands.rename'), key: 'F2', run: command('rename', path) },
+      { label: t('commands.delete'), run: command('delete', path) },
+      { label: t('commands.reveal'), run: command('reveal', path) },
+    );
+  openMenu(items, event.clientX, event.clientY);
+}
+export async function commitRename(value: string) {
+  const item = get(state).rename;
+  if (!item) return;
+  mutate((s) => {
+    s.rename = null;
+  });
+  try {
+    if (item.create) await backend.workspace.createDir(item.path, value);
+    else await backend.workspace.rename(item.path, value, false);
+  } catch (e) {
+    report(e);
+  }
+}
+function parentDir() {
+  const s = get(state);
+  return commands.isScopeActive() && s.selected
+    ? s.selectionKind === 'dir'
+      ? s.selected
+      : s.selected.split('/').slice(0, -1).join('/')
+    : editorHost.current()?.path.split('/').slice(0, -1).join('/') || '';
+}
+export async function setSetting(
+  scope: string,
+  key: string,
+  value: unknown,
+  decl?: SettingDecl,
+) {
+  if (decl) {
+    if (
+      decl.type === 'number' &&
+      (typeof value !== 'number' ||
+        !Number.isFinite(value) ||
+        (decl.min !== undefined && value < decl.min) ||
+        (decl.max !== undefined && value > decl.max))
+    )
+      throw Error('数值不合法');
+    if (decl.type === 'enum' && !decl.options.some((x) => x.value === value))
+      throw Error('选项不合法');
+    if (
+      (decl.type === 'boolean' && typeof value !== 'boolean') ||
+      (decl.type === 'string' && typeof value !== 'string')
+    )
+      throw Error('内容不合法');
+  }
+  await backend.settings.set(scope, key, value);
+}
+export function applyTheme() {
+  const s = get(state);
+  const choices = s.plugins
+    .filter((p) => p.enabled)
+    .flatMap((p) =>
+      (p.manifest?.contributes?.themes || []).map((theme) => ({
+        ...theme,
+        pluginId: p.id,
+        version: p.manifest!.version,
+      })),
+    );
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  const selected =
+    choices.find((c) => `${c.pluginId}/${c.id}` === s.settings.theme) ||
+    choices.find((c) => c.kind === (dark ? 'dark' : 'light'));
+  let link = document.getElementById('theme') as HTMLLinkElement | null;
+  if (selected) {
+    if (!link) {
+      link = document.createElement('link');
+      link.id = 'theme';
+      link.rel = 'stylesheet';
+      document.head.append(link);
+    }
+    link.href = `/plugins/${selected.pluginId}/${selected.css}?v=${selected.version}`;
+  } else link?.remove();
+}
+export async function initialize() {
+  backend.events.on('app:notice', notify);
+  const [settings, plugins, os] = await Promise.all([
+    backend.settings.getAll('core'),
+    backend.plugin.list(),
+    backend.platform.os(),
+  ]);
+  mutate((s) => Object.assign(s, { settings, plugins, os }));
+  applyTheme();
+  matchMedia('(prefers-color-scheme: dark)').addEventListener(
+    'change',
+    applyTheme,
+  );
+  const external =
+    new URLSearchParams(location.search).get('window') === 'plugin';
+  if (external) {
+    backend.events.on('settings:changed', (e) => {
+      if (e.scope === 'core') {
+        mutate((s) => {
+          s.settings = { ...s.settings, [e.key]: e.value };
+        });
+        applyTheme();
+      }
+    });
+    backend.events.on('plugin:changed', async () => {
+      const plugins = await backend.plugin.list();
+      mutate((s) => {
+        s.plugins = plugins;
+      });
+      applyTheme();
+    });
+    return;
+  }
+  const [layout, library, last, queued] = await Promise.all([
+    backend.appstate.get<LayoutState>('layout'),
+    backend.appstate.get<string | LibraryInfo>('library'),
+    backend.appstate.get<{ library: string; path: string; cursor: unknown }>(
+      'lastArticle',
+    ),
+    backend.app.consumeNotices(),
+  ]);
+  mutate((s) => {
+    s.layout = layout
+      ? { ...structuredClone(defaults), ...layout }
+      : structuredClone(defaults);
+  });
+  queued.forEach(notify);
+  try {
+    if (library)
+      await backend.workspace.open(
+        typeof library === 'string' ? library : library.path,
+      );
+    await tree();
+    const current = get(state).library;
+    if (last && last.library === current?.path)
+      await openArticle(last.path, { cursor: last.cursor });
+  } catch (e) {
+    report(e);
+  }
+  backend.events.on('workspace:tree-changed', () => {
+    void tree().catch(report);
+  });
+  backend.events.on('document:meta-changed', () => {
+    void refreshHistory().catch(report);
+  });
+  backend.events.on('document:external-change', () => {
+    void refreshHistory().catch(report);
+  });
+  backend.events.on('settings:changed', (e) => {
+    if (e.scope === 'core') {
+      mutate((s) => {
+        s.settings = { ...s.settings, [e.key]: e.value };
+      });
+      applyTheme();
+    }
+  });
+  backend.events.on('plugin:changed', async () => {
+    const plugins = await backend.plugin.list();
+    mutate((s) => {
+      s.plugins = plugins;
+    });
+    applyTheme();
+  });
+  editorHost.onDidChangeCurrent((a) => {
+    mutate((s) => {
+      s.article = a;
+    });
+    void refreshHistory().catch(report);
+  });
+  editorHost.errors.subscribe((e) => {
+    if (e)
+      notify({
+        level: 'error',
+        title: '编辑器加载失败',
+        detail: e.error.message,
+        pluginId: e.pluginId,
+      });
+  });
+  mutate((s) => {
+    s.article = editorHost.current();
+  });
+  editorHost.onDidChangeContent(() =>
+    mutate((s) => {
+      s.article = editorHost.current();
+    }),
+  );
+  let notifiedError: unknown;
+  editorHost.status.subscribe((status) => {
+    if (
+      status.kind === 'failed' &&
+      get(state).settings['statusBar.visible'] === false &&
+      status.error !== notifiedError
+    ) {
+      notifiedError = status.error;
+      report(status.error);
+    }
+  });
+  commands.setArticleOpener((p) => {
+    void openArticle(p).catch(report);
+  });
+  commands.installShortcuts(os);
+  const add = (
+    id: string,
+    title: string,
+    run: (...args: unknown[]) => unknown,
+    keybinding?: string,
+    needsLibrary = false,
+    scope?: 'articleList',
+  ) =>
+    commands.register({
+      id: 'core.' + id,
+      title,
+      source: t('commands.core'),
+      run: async (...args) => {
+        try {
+          return await run(...args);
+        } catch (e) {
+          report(e);
+        }
+      },
+      keybinding,
+      scope,
+      enabled: () => !needsLibrary || !!get(state).library,
+    });
+  add(
+    'openLibrary',
+    '打开文章库',
+    async () => {
+      const folder = await backend.platform.pickFolder('打开文章库');
+      if (!folder) return;
+      await editorHost.flushAll();
+      await editorHost.closeLibrary();
+      await backend.workspace.open(folder);
+      await backend.appstate.set('library', folder);
+      await tree();
+    },
+    'Mod+O',
+  );
+  add(
+    'newArticle',
+    t('shell.newArticle'),
+    async (explicit) => {
+      const p = await backend.workspace.createArticle(
+        typeof explicit === 'string' ? explicit : parentDir(),
+      );
+      await openArticle(p, { isNew: true });
+    },
+    'Mod+N',
+    true,
+  );
+  add(
+    'newFolder',
+    t('shell.newFolder'),
+    (explicit) => {
+      mutate((s) => {
+        s.rename = {
+          path: typeof explicit === 'string' ? explicit : parentDir(),
+          name: '',
+          create: true,
+        };
+      });
+    },
+    undefined,
+    true,
+  );
+  const operationTarget = (explicit?: unknown) =>
+    typeof explicit === 'string'
+      ? explicit
+      : commands.isScopeActive()
+        ? get(state).selected
+        : editorHost.current()?.path;
+  add(
+    'rename',
+    t('commands.rename'),
+    (explicit) => {
+      const p = operationTarget(explicit);
+      if (p)
+        mutate((s) => {
+          s.rename = {
+            path: p,
+            name: p.split('/').pop()!.replace(/\.md$/, ''),
+          };
+        });
+    },
+    'F2',
+    true,
+    'articleList',
+  );
+  add(
+    'delete',
+    t('commands.delete'),
+    (explicit) => {
+      const p = operationTarget(explicit);
+      if (p) return backend.workspace.trash(p);
+    },
+    'Delete',
+    true,
+    'articleList',
+  );
+  add(
+    'reveal',
+    t('commands.reveal'),
+    (explicit) => backend.workspace.reveal(operationTarget(explicit) || ''),
+    undefined,
+    true,
+  );
+  add(
+    'quickOpen',
+    t('shell.quickOpen'),
+    () => commands.openPalette('files'),
+    'Mod+P',
+    true,
+  );
+  add(
+    'commandPalette',
+    t('commands.palette'),
+    () => commands.openPalette('commands'),
+    'Mod+Shift+P',
+  );
+  add(
+    'toggleArticleList',
+    '开关文章列表',
+    () => {
+      mutate((s) => {
+        s.layout.articleList.open = !s.layout.articleList.open;
+      });
+      persistLayout();
+    },
+    'Mod+Shift+E',
+  );
+  add('toggleHistory', '开关发布历史面板', () => togglePanel('core.history'));
+  add(
+    'toggleFocus',
+    t('commands.focus'),
+    () =>
+      mutate((s) => {
+        s.focus = !s.focus;
+      }),
+    'Mod+Shift+F',
+  );
+  add('openSettings', '打开设置', () => openSettingsPage(), 'Mod+,');
+  add('openPluginManager', '打开插件管理', () => openSettingsPage('plugins'));
+  add('switchTheme', t('commands.theme'), () => {
+    const choices = [
+      { id: 'system', name: t('settings.system') },
+      ...get(state)
+        .plugins.filter((p) => p.enabled)
+        .flatMap((p) =>
+          (p.manifest?.contributes?.themes || []).map((theme) => ({
+            ...theme,
+            id: `${p.id}/${theme.id}`,
+          })),
+        ),
+    ];
+    const handle = registry.dialog(
+      {
+        title: t('commands.theme'),
+        view: {
+          type: 'stack',
+          gap: 5,
+          children: choices.map((choice) => ({
+            type: 'button',
+            id: choice.id,
+            label: choice.name,
+            variant: 'text',
+          })),
+        },
+        buttons: [{ id: 'cancel', label: '取消' }],
+      },
+      {},
+      () => {},
+      (action) => {
+        if (
+          action.action === 'click' &&
+          choices.some((choice) => choice.id === action.nodeId)
+        )
+          void setSetting('core', 'theme', action.nodeId)
+            .then(() => handle.close({ button: action.nodeId, values: {} }))
+            .catch(report);
+      },
+    );
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && get(state).focus)
+      mutate((s) => {
+        s.focus = false;
+      });
+  });
+}

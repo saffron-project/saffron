@@ -1,0 +1,9 @@
+{
+  "id": "saffron.editor",
+  "name": "内置编辑器",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "type": "editor",
+  "main": "dist/editor.js",
+  "contributes": { "editor": { "name": "内置编辑器" } }
+}

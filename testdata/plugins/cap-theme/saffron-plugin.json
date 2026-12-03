@@ -1,0 +1,17 @@
+{
+  "id": "test.cap-theme",
+  "name": "\u6d4b\u8bd5\u4e3b\u9898",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "type": "theme",
+  "contributes": {
+    "themes": [
+      {
+        "id": "test",
+        "name": "\u6d4b\u8bd5",
+        "kind": "light",
+        "css": "dist/theme.css"
+      }
+    ]
+  }
+}

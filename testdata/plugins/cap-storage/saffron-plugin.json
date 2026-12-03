@@ -1,0 +1,16 @@
+{
+  "id": "test.cap-storage",
+  "name": "cap-storage",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "type": "feature",
+  "main": "dist/main.js",
+  "contributes": {
+    "commands": [
+      {
+        "id": "test.cap-storage.run",
+        "title": "测试存储隔离"
+      }
+    ]
+  }
+}

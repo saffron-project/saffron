@@ -1,0 +1,19 @@
+{
+  "name": "@saffron/word-count",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "scripts": {
+    "build": "node ../build.mjs word-count",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@saffron/plugin-api": "workspace:*",
+    "@saffron/markdown": "workspace:*"
+  },
+  "devDependencies": {
+    "vite": "6.1.0",
+    "vitest": "3.2.4",
+    "typescript": "5.9.3"
+  }
+}

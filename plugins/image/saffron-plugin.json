@@ -1,0 +1,16 @@
+{
+  "id": "saffron.image",
+  "name": "图片",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "type": "feature",
+  "main": "dist/main.js",
+  "contributes": {
+    "commands": [
+      {
+        "id": "saffron.image.insert",
+        "title": "插入图片"
+      }
+    ]
+  }
+}
