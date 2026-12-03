@@ -123,7 +123,9 @@ func Run(frontend, builtin fs.FS) error {
 		options.Windows.WebView2CompositionHosting = true
 	}
 	main = s.app.Window.NewWithOptions(options)
-	focus.publish(main.Focus)
+	// The native implementation is created asynchronously by Run. Focus before
+	// WindowRuntimeReady would silently do nothing and lose pending launches.
+	main.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) { focus.publish(main.Focus) })
 	main.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		if !s.lifecycle.request("window-close") {
 			e.Cancel()
