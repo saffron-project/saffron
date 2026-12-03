@@ -459,6 +459,15 @@ func (s *Service) UpdateFrontMatter(path string, edit func(*yaml.Node) error) er
 	if e != nil {
 		return e
 	}
+	// Reconcile the physical identity before a metadata-only write can mark it
+	// as our own. Watcher Remove/Rename events may still be queued.
+	info, err := os.Stat(abs)
+	if err != nil {
+		return apperr.File(err)
+	}
+	if id := s.ids[path]; id != nil && (id.file == nil || !os.SameFile(id.file, info)) {
+		s.Removed(path)
+	}
 	old, mode, e := read(abs)
 	if e != nil {
 		return e

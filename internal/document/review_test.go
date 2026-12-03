@@ -1,8 +1,10 @@
 package document
 
 import (
+	"go.yaml.in/yaml/v3"
 	"os"
 	"path/filepath"
+	"saffron/internal/apperr"
 	"testing"
 )
 
@@ -73,5 +75,33 @@ func TestClosedCRLFFrontMatterRetainsBoundary(t *testing.T) {
 	got, err := b.Read("a.md")
 	if err != nil || got.Meta["title"] != "Existing" || got.Body != "new body\n" {
 		t.Fatalf("invalid boundary: %#v %v", got, err)
+	}
+}
+
+func TestMetadataWriteCannotAdoptReplacementWithOldToken(t *testing.T) {
+	s, b, root := setup(t, "original body")
+	doc, err := b.Open("a.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Rename(filepath.Join(root, "a.md"), filepath.Join(root, "old.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(root, "a.md"), []byte("replacement body"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.UpdateFrontMatter("a.md", func(*yaml.Node) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	s.OnIdentityChange("a.md")
+	req := request(doc, "old editor body")
+	req.Resolve = "mine"
+	req.FullMeta = map[string]any{}
+	if _, err = b.Save(req); apperr.CodeOf(err) != apperr.Conflict {
+		t.Fatalf("old identity accepted: %v", err)
+	}
+	got, err := b.Read("a.md")
+	if err != nil || got.Body != "replacement body" {
+		t.Fatalf("replacement overwritten: %#v %v", got, err)
 	}
 }
