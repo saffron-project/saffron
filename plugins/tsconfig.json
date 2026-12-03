@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "lib": ["ES2022", "DOM"]
+  },
+  "include": [
+    "_shared/**/*.ts",
+    "image/main.ts",
+    "word-count/main.ts",
+    "quick-publish/main.ts",
+    "wordpress/main.ts",
+    "copy-rich-text/main.ts"
+  ]
+}

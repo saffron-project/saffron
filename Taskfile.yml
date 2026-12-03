@@ -39,6 +39,13 @@ tasks:
     desc: Chromium 与 WebKit 界面回归
     cmds:
       - pnpm e2e
+  e2e:server:
+    desc: 验证真实 Wails 后端的恢复、自动保存与外部冲突
+    cmds:
+      - pnpm build
+      - mkdir -p build/bin
+      - go build -tags server -o build/bin/saffron-server{{.EXE}} .
+      - pnpm test:server
   docs:
     desc: 构建用户文档
     cmds:

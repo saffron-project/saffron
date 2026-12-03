@@ -1,0 +1,47 @@
+@import url("/plugins/_shared/fonts/noto-serif-sc.css");
+@font-face {
+  font-family: "Geist Serif";
+  src: url("/plugins/_shared/fonts/GeistSerif-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Geist";
+  src: url("/plugins/_shared/fonts/Geist-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Geist";
+  src: url("/plugins/_shared/fonts/Geist-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/plugins/_shared/fonts/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: block;
+}
+
+:root {
+  --font: "Geist Serif", "Noto Serif SC", "Songti SC", serif;
+  --font-bold: "Geist", "Noto Serif SC", "Songti SC", serif;
+  --mono: "Geist Mono", "Noto Serif SC", "Songti SC", monospace;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --bg: #141517;
+  --surface: #1c1d20;
+  --hover: #26282c;
+  --title: #edeef0;
+  --text: #b8bbc2;
+  --muted: #8e929a;
+  --faint: #5e6168;
+  --accent: #e05038;
+  --on-accent: #ffffff;
+  --danger: var(--accent);
+  --scrim: rgba(0, 0, 0, 0.42);
+  --float: 0 18px 48px rgba(0, 0, 0, 0.36);
+}

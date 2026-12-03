@@ -1,0 +1,27 @@
+services:
+  db:
+    image: mariadb:10.11.14
+    environment:
+      MARIADB_ROOT_PASSWORD: contract-root
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: contract-db
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+  wordpress:
+    image: ${WORDPRESS_IMAGE:-wordpress:7.1.4-php8.3-apache}
+    ports: ["127.0.0.1:${WORDPRESS_PORT:-9080}:80"]
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: contract-db
+      WORDPRESS_DB_NAME: wordpress
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./init.php:/tmp/init.php:ro
+      - ./application-passwords.php:/var/www/html/wp-content/mu-plugins/application-passwords.php:ro

@@ -1,0 +1,18 @@
+{
+  "id": "saffron.copy-rich-text",
+  "name": "复制为富文本",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "type": "publish",
+  "main": "dist/main.js",
+  "contributes": {
+    "publishTargets": [
+      {
+        "id": "copy-rich-text",
+        "name": "复制为富文本",
+        "mode": "copy",
+        "needsAccount": false
+      }
+    ]
+  }
+}

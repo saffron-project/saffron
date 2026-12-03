@@ -1,0 +1,14 @@
+{
+  "name": "@saffron/theme-dark",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node ../build.mjs theme-dark",
+    "test": "vitest run --passWithNoTests"
+  },
+  "devDependencies": {
+    "vite": "6.1.0",
+    "vitest": "3.2.4",
+    "typescript": "5.9.3"
+  }
+}

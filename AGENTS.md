@@ -43,6 +43,13 @@
 
 代码布局见 `docs/architecture.md` §文件布局。
 
+| `internal/`、`go.mod`、`go.sum` | Go 核心实现、测试与依赖 | 修改核心服务、数据读写或 Go 依赖时 |
+| `frontend/` | Svelte 界面、通信桥接与界面测试 | 修改界面、交互或前端模块时 |
+| `packages/` | 共享包类型、Worker RPC 与 Markdown 实现及契约测试 | 修改共享契约、插件通信、Markdown 处理或构建共享包时 |
+| `plugins/` | 内置插件源码、清单、构建脚本与离线字体 | 修改内置插件或打包插件时 |
+| `testdata/plugins/` | 插件能力与故障验收插件 | 验证插件宿主能力时 |
+| `e2e/wordpress/` | WordPress 双版本契约环境与运行说明 | 修改 WordPress REST 发布行为时 |
+
 ## 项目路线
 
 1. [x] 初始化仓库、AGENTS.md
@@ -69,4 +76,4 @@
 - 环境与测试分层：见 `docs/develop.md` §技术选型、§测试。安装 pnpm 10.20.0 与 Task 后执行 `task install`。
 - 开发：`task dev`；构建：`task build`；检查、类型检查与单元测试：`task check`。
 - 界面回归：首次执行 `pnpm --filter @saffron/frontend exec playwright install chromium webkit`，再执行 `task e2e`。
-- Wails server 测试入口：`task server`；文档：`task docs`。
+- Wails server 交互入口：`task server`；真实后端自动回归：`task e2e:server`；文档：`task docs`。
