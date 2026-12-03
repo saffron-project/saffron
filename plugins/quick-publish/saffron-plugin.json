@@ -1,0 +1,33 @@
+{
+  "id": "saffron.quick-publish",
+  "name": "便捷发布",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "type": "publish",
+  "main": "dist/main.js",
+  "contributes": {
+    "panels": [
+      {
+        "id": "cards",
+        "title": "便捷发布",
+        "icon": "reicon:send",
+        "window": true
+      }
+    ],
+    "commands": [
+      {
+        "id": "saffron.quick-publish.publishCard",
+        "title": "发布当前卡片"
+      },
+      {
+        "id": "saffron.quick-publish.publishAll",
+        "title": "一键发布全部",
+        "keybinding": "Mod+Shift+Enter"
+      },
+      {
+        "id": "saffron.quick-publish.addCard",
+        "title": "添加平台账号"
+      }
+    ]
+  }
+}

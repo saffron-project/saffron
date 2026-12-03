@@ -1,0 +1,17 @@
+{
+  "id": "saffron.theme-dark",
+  "name": "深色主题",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "type": "theme",
+  "contributes": {
+    "themes": [
+      {
+        "id": "dark",
+        "name": "深色",
+        "kind": "dark",
+        "css": "dist/theme.css"
+      }
+    ]
+  }
+}
