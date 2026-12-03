@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+	"saffron/internal/apperr"
 	"saffron/internal/appstate"
 	"saffron/internal/document"
 	"saffron/internal/history"
@@ -34,15 +36,7 @@ func Run(frontend, builtin fs.FS) error {
 	logger := slog.New(slog.NewTextHandler(&rotatingLog{path: filepath.Join(config, "logs", "saffron.log"), limit: 5 * 1024 * 1024}, nil))
 	slog.SetDefault(logger)
 	logger.Info("process started", "os", runtime.GOOS)
-	result, err := store.Open(filepath.Join(config, "saffron.db"))
-	if err != nil {
-		return err
-	}
-	defer result.DB.Close()
 	s := &windowService{windows: map[string]pluginWindow{}, notices: []Notice{}, logger: logger}
-	if result.Reset {
-		s.notices = append(s.notices, Notice{"error", "数据库已损坏，设置与应用状态已重置", result.BackupPath})
-	}
 	mux := http.NewServeMux()
 	var main *application.WebviewWindow
 	var cleanup func()
@@ -69,6 +63,14 @@ func Run(frontend, builtin fs.FS) error {
 			}
 		},
 	})
+	result, err := store.Open(filepath.Join(config, "saffron.db"))
+	if err != nil {
+		return startupFailure(s, err)
+	}
+	defer result.DB.Close()
+	if result.Reset {
+		s.notices = append(s.notices, Notice{"error", "数据库已损坏，设置与应用状态已重置", result.BackupPath})
+	}
 	emit := func(name string, payload any) { s.app.Event.Emit(name, payload) }
 	docs := document.New(emit)
 	native := platform.New(platform.Dialogs{
@@ -128,4 +130,25 @@ func Run(frontend, builtin fs.FS) error {
 	})
 	logger.Info("main window created")
 	return s.app.Run()
+}
+
+func startupFailure(s *windowService, cause error) error {
+	message := "无法打开应用数据"
+	var appError *apperr.Error
+	if errors.As(cause, &appError) && appError.Params["reason"] == "newer_version" {
+		message = "数据由更新版本的 Saffron 创建"
+	}
+	s.logger.Error("startup failed", "error", cause)
+	// Run the native event loop to display the error without opening an app window.
+	s.lifecycle.mu.Lock()
+	s.lifecycle.state = "closing"
+	s.lifecycle.mu.Unlock()
+	s.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		s.app.Dialog.Error().SetTitle("Saffron").SetMessage(message).Show()
+		s.app.Quit()
+	})
+	if err := s.app.Run(); err != nil {
+		return err
+	}
+	return cause
 }
