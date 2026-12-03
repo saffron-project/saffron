@@ -95,7 +95,7 @@ export function onDidChangeContent(cb): () => void;    // 合并 300 ms
 
 ### flush 与退出前保存
 
-- `flush(path)`：当前文章立即按计划保存；背景脏记录用记录中的正文、`baseHash` 与元数据操作保存；干净或未跟踪的路径直接成功。保存失败以原错误拒绝；记录为 `paused`（冲突中）时以 `conflict` 拒绝——调用方（如发布）必须中止（`docs/specs/frontend/plugin-host.md` §发布）。
+- `flush(path)`：先等待该文章当前 in-flight 保存完成；若保存期间又变脏，继续执行随后的保存，直到该文章没有未保存正文或元数据为止。当前文章立即按计划保存；背景脏记录用记录中的正文、`baseHash` 与元数据操作保存；干净或未跟踪的路径直接成功。保存失败以原错误拒绝；记录为 `paused`（冲突中）时以 `conflict` 拒绝——调用方（如发布）必须中止（`docs/specs/frontend/plugin-host.md` §发布）。
 - `flushAll()`：并发或串行尝试保存全部脏记录（实现可自选顺序），全部成功才解决；任何一篇失败或冲突时都继续尝试其余文章，然后以第一个错误拒绝。`app:flush` 捕获该拒绝：单篇失败不阻塞其他文章，失败的记录日志后照常 `flushDone`（退出不因此取消，`docs/specs/core/app.md` §退出）。
 - `closeLibrary()`：只用于切换文章库。调用前必须已成功 `flushAll()`；若仍有 `dirty` / `failed` / `paused` / `saving` 记录则以 `conflict` 拒绝。成功后关闭当前编辑器文档、对所有仍打开的路径调用 `document.close`、清空全部跟踪记录与 `saveState` 缓存，写作区回到「未打开文章」。它不得跨文章库复用旧路径或保存状态。
 

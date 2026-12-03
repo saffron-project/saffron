@@ -19,7 +19,7 @@ interface Backend {
                reveal(path: string): Promise<void>; readFile(path: string): Promise<Uint8Array>;
                writeAsset(articlePath: string, fileName: string, data: Uint8Array): Promise<string> };
   document: { open(path: string): Promise<Doc>; close(path: string): Promise<void>; read(path: string): Promise<Doc>;
-              save(req: SaveRequest): Promise<{ hash: string }> };
+              save(req: SaveRequest): Promise<SaveResult> };
   history: { list(path: string): Promise<PublishRecord[]>; add(path: string, r: PublishRecord): Promise<void> };
   settings: { getAll(scope: string): Promise<Record<string, unknown>>; set(scope: string, key: string, value: unknown): Promise<void>;
               reset(scope: string, key: string): Promise<void> };
@@ -106,6 +106,9 @@ type UiDialogEvent =
   | { kind: 'spec'; pluginId: string; windowId: string; spec: SerializableDialogSpec }    // 宿主 → 渲染窗口
   | { kind: 'busy'; pluginId: string; windowId: string; values: Record<string, unknown> } // 渲染窗口 → 宿主
   | { kind: 'result'; pluginId: string; windowId: string; result: DialogResult };         // 双向：用户关闭，或宿主按要求关闭
+
+interface SaveResult { hash: string; meta: Record<string, unknown> }
+type MetaOp = { op: 'set'; key: string; value: unknown } | { op: 'delete'; key: string };
 
 interface UiEventMap {
   'view:updated': { pluginId: string; viewId: string; tree: ViewNode };

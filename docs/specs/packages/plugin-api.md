@@ -221,7 +221,7 @@ interface PickFilesResult {
 
 interface ArticleRef { path: string; title: string }
 interface Article { path: string; title: string; meta: Record<string, unknown>; body: string }
-// title 取 meta.title，缺失时为文件名（不含 .md）
+// title 取非空的 meta.title，缺失或为空时为文件名（不含 .md）
 
 interface PublishRecord { platform: string; account: string; at?: string; url: string; id?: string; status?: string }
 // 字段含义见 docs/specs/core/history.md §记录格式

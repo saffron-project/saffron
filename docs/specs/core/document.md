@@ -83,7 +83,7 @@ func (s *Service) Moved(from, to string)                                        
    - 根是映射：正常。
    - 解析失败或根不是映射：`Meta` 为 `{}`，`MetaError` 给出原因；此时 `Meta` 操作与 `UpdateFrontMatter` 返回 `invalid` 且文件不变，正文仍可保存，front matter 原样保留。
 4. 换行：文件中第一个换行为 `\r\n` 时视为 CRLF 文件。读取时正文统一为 `\n`；写回时正文与重新编码的 front matter 都还原为 CRLF，原样保留的 front matter 字节不变。
-5. 文件超过 20 MB 返回 `invalid`，提示含上限（NF-7）。
+5. 文件超过 20 MB 返回 `invalid`，错误 `params` 必须携带 `{limitMB: <上限>}`（NF-7）。
 
 ### 保存
 

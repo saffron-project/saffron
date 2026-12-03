@@ -58,11 +58,11 @@
 | `editor-host` | `docs/specs/frontend/editor-host.md` | `bridge`、`@saffron/plugin-api` 的编辑器契约；按契约动态加载编辑器插件，不得依赖 `shell` 或 `ui-kit` |
 | `plugin-host` | `docs/specs/frontend/plugin-host.md` | `bridge`、`shell`、`commands`、`editor-host`、`i18n`、`@saffron/plugin-api`；创建插件 Worker 并实现 `ctx` |
 | `ui-kit` | `docs/specs/frontend/ui-kit.md` | Svelte 与 `@saffron/plugin-api` 的视图类型；不得依赖 `bridge`、`shell`、`commands`、`editor-host` 或 `plugin-host` |
-| `i18n` | `docs/specs/frontend/i18n.md` | 无前端模块依赖；只允许纯类型 import `@saffron/plugin-api` 的 `ErrorCode` |
+| `i18n` | `docs/specs/frontend/i18n.md` | 无前端模块依赖；只允许纯类型 import `@saffron/plugin-api` 的 `ErrorCode` / `ErrorParams` |
 
 反向调用只允许使用注册时附带的回调：`plugin-host` 把面板、视图、状态项、通知与命令注册到 `shell` / `commands`，用户操作由 `shell` / `commands` 调回这些回调；`shell`、`commands`、`editor-host` 不得 import 或启动 `plugin-host`。编辑器宿主与编辑器插件之间是唯一允许直接双向调用的插件边界，且只能使用 `docs/specs/packages/plugin-api.md` §编辑器插件 定义的契约。Worker 插件不得 import `plugin-host`；`plugin-host` 对 Worker 插件的反向调用只能经 RPC 调用插件注册出来的命令、发布目标、拖放处理等实现对象或回调。
 
-外置窗口只允许使用 `ui-kit` 渲染插件视图，并经 `bridge` 收发 `view:*` 事件；不得在窗口页面中直接运行 Worker 插件或绕过 `plugin-host` 调用 Go 服务。
+外置窗口只允许使用 `ui-kit` 渲染插件视图，并经 `bridge` 收发 `view:*` 事件；不得在窗口页面中直接运行 Worker 插件或绕过 `plugin-host` 调用 Go 服务；唯一例外是窗口生命周期所需的 `app.closePluginWindow`（如 `[回到插件区]`）。
 
 划分要点：
 

@@ -129,7 +129,7 @@ Worker 与宿主之间以 `postMessage` 传递结构化克隆消息：
 1. 目标不存在或所属插件未激活：以错误拒绝，原因用 `i18n` 生成。
 2. 宿主按 `(targetId, accountId, path)` 串行化发布：同一键已有在途发布时，后来的 `run` 等待前者完成，再重新读取文章与发布记录；不同键可以并行。
 3. `editorHost.flush(req.path)` 确保该文章无未保存内容（无论它是不是当前文章）；保存失败或文章处于冲突时**中止发布**，错误保留 `code` / `params` 返回（`docs/specs/frontend/editor-host.md` §flush）。
-4. `document.read(path)` 得到磁盘上的 `Doc`，宿主构造插件 API 的 `Article`：`path` 与 `body` 来自 `Doc`，`meta` 来自 `Doc.meta`，`title` 在 `meta.title` 为字符串时使用该值，否则用文件名去掉 `.md`。
+4. `document.read(path)` 得到磁盘上的 `Doc`，宿主构造插件 API 的 `Article`：`path` 与 `body` 来自 `Doc`，`meta` 来自 `Doc.meta`，`title` 在 `meta.title` 为非空字符串时使用该值，否则用文件名去掉 `.md`。
 5. `needsAccount` 的目标：反向调用目标插件的 `listAccounts`，按 `req.accountId` 找到完整 `Account`；找不到时以错误拒绝，原因用 `i18n` 生成。`needsAccount: false` 的目标跳过账号检查并以 `account: null` 调用。
 6. 反向调用目标插件的 `publish(publishReq, progress)`；`progress` 经 `evt` 转发给调用方 Worker 的 `onProgress` 回调（以本次 `run` 的调用 id 关联）。
 7. 结果或错误返回给调用方。宿主产生的错误在进入 Worker 前用 `i18n.errorText(code, params)` 生成中文 `message`，原始英文 `message` / 系统错误保留在 `detail`；目标插件自己抛出的错误原样返回，目标插件负责其中文界面文案。

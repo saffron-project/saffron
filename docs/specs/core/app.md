@@ -57,7 +57,7 @@ type Notice struct {
 | --- | --- | --- |
 | `app:flush` | `{}` | 主窗口即将关闭，要求前端立即保存 |
 | `app:plugin-window-closed` | `WindowInfo` | 外置窗口被关闭（用户关闭或 `ClosePluginWindow`） |
-| `app:notice` | `Notice` | 初始化后产生需要告知用户的警告；启动阶段的通知先排队，由前端用 `ConsumeNotices` 拉取 |
+| `app:notice` | `Notice` | 初始化后产生需要告知用户的警告；启动阶段的通知只排队，由前端订阅事件后用 `ConsumeNotices` 拉取，之后的通知只发事件 |
 
 ## 外置插件窗口（UI-6）
 

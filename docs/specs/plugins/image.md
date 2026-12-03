@@ -16,8 +16,8 @@
 
 ## 行为
 
-- 激活时 `ctx.editor.registerDropHandler({ mimeTypes: ['image/png','image/jpeg','image/gif','image/webp','image/svg+xml','image/avif'] }, handler)`，并注册 `saffron.image.insert`。插件订阅 `onDidChangeCurrent`，用缓存的当前文章调用命令句柄 `setEnabled`：没有打开文章时命令不可用。
-- `saffron.image.insert`：`ctx.workspace.pickFiles({ title: '插入图片', exts: ['png','jpg','jpeg','gif','webp','svg','avif'], multiple: true })`。对 `result.files` 中每个文件执行保存，并把全部 Markdown 一次性交给 `ctx.editor.insertMarkdown`；`result.skipped` 中 `too_large` 的文件逐个通知「图片过大（上限 20 MB）」。
+- 激活时 `ctx.editor.registerDropHandler({ mimeTypes: ['image/png','image/jpeg','image/gif','image/webp','image/svg+xml','image/avif'] }, handler)`，并注册 `saffron.image.insert`（注册时 `enabled:false`）。激活时先读取一次当前文章并同步 enabled，之后插件订阅 `onDidChangeCurrent`，用缓存的当前文章调用命令句柄 `setEnabled`：没有打开文章时命令不可用。
+- `saffron.image.insert`：`ctx.workspace.pickFiles({ title: '插入图片', exts: ['png','jpg','jpeg','gif','webp','svg','avif'], multiple: true })`。对 `result.files` 中每个文件执行保存，并把全部 Markdown 一次性交给 `ctx.editor.insertMarkdown`；`result.skipped` 中 `too_large` 的文件逐个通知「图片过大（上限 20 MB）」，`unreadable` 的文件通知「无法读取图片」。
 - 保存：`ctx.workspace.writeAsset(当前文章, 文件名, 数据)`，得到引用路径；文件名：
   - 有原文件名（拖入、选择文件）时使用原文件名；先按 `ValidName` 清洗：`/ \ : * ? " < > |` 与控制字符替换为 `-`，空格替换为 `-`，去掉首尾空白与结尾 `.`，结果为空则用 `image`；
   - 没有文件名（截图粘贴）时为 `image-YYYYMMDD-HHmmss.<扩展名>`，扩展名按 MIME 类型；

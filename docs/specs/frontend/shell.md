@@ -11,7 +11,7 @@
 启动顺序由 `frontend/src/main.ts` 编排，它是前端的组装入口，依次调用 `shell`、`editor-host`、`plugin-host`（与 Go 侧 `app` 的作用相同，图 1 中省略）。
 
 1. 读取地址参数。所有窗口都先并行读取 `settings.getAll('core')`、`plugin.list()`、`platform.os()`，以便应用主题、渲染平台顶栏并识别插件；`window=plugin` 时随后进入 §外置窗口。
-2. 主窗口继续并行读取 `appstate.get('layout')`、`appstate.get('library')`、`appstate.get('lastArticle')` 与 `app.consumeNotices()`。
+2. 主窗口继续并行读取 `appstate.get('layout')`、`appstate.get('library')`、`appstate.get('lastArticle')` 与 `app.consumeNotices()`（先订阅 `app:notice` 再拉取；启动通知只在队列或事件中投递一次）。
 3. 应用主题（§主题）与布局，渲染外壳，并显示取出的启动通知。
 4. 有 `library` 时 `workspace.open`；失败（文件夹已不存在）时进入 A4 并通知。有 `lastArticle` 且属于该文章库时 `editorHost.openArticle`（WS-1）；文章已不存在时进入「未打开文章」状态（A4-2）。
 5. 文章可输入后调用 `app.markReady()`，再由 `main.ts` 调用 `pluginHost.start()`；没有打开文章时（首次启动或未恢复文章）在外壳首轮渲染后直接调用 `pluginHost.start()`，插件不等文章（PL-2）。
