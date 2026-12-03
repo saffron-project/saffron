@@ -43,23 +43,23 @@ interface Card {
 
 - 每张卡片使用 `card` 的 `selectable` 能力渲染：平台名（`TargetInfo.name`）、账号 `label`、状态行、发布选项、发布按钮；`[...]` 菜单为「账号设置」（`ctx.ui.openSettings(目标所属插件)`）与「删除卡片」。卡片选中 / 焦点变化以 `select` 操作回传，插件保存最后选中的卡片 id，供 `publishCard` 命令使用。
 - 状态行优先级与按钮文字按 `docs/design.md` §C2。各状态的来源：
-  - 需要配置账号：`accountId` 不在 `listAccounts(targetId)` 的结果中，或目标不可用（所属插件停用）。
+  - 需要配置账号：只对 `needsAccount: true` 的目标检查——`accountId` 不在 `listAccounts(targetId)` 的结果中，或目标不可用（所属插件停用）；`needsAccount: false` 的目标只看目标是否可用。
   - 最近一次成功发布：`ctx.publishHistory.list(当前文章)` 中 `platform === targetId && account === accountId` 的第一条（列表已倒序）；`needsAccount` 为 `false` 的目标只按 `platform` 匹配。
   - 待发布：以上都没有。
-- 刷新：切换文章、`onDidChangeMeta` 为当前文章、`onDidChangeTargets`、本插件发布完成后。
+- 刷新：切换文章、`onDidChangeMeta` 为当前文章、`onDidChangeTargets`（含目标插件通知的账号变化）、本插件发布完成后。
 - 拖动卡片排序后立即写入 `cards`。
 
 ### 添加卡片（D4、PB-2）
 
 1. 对话框列出 `ctx.publish.list()` 的全部目标。
 2. 选中 `needsAccount` 为 `false` 的目标：直接添加卡片。
-3. 否则列出 `listAccounts(targetId)`，外加「添加新账号」。点击「添加新账号」时先关闭 D4 并在内存中保存向导状态，再调用 `addAccount`；账号流程结束（成功、取消或失败）后重新打开 D4 并恢复到账号选择步骤，成功时选中新账号。这样可以避免跨插件对话框在全局单对话框队列中相互等待。
+3. 否则列出 `listAccounts(targetId)`，外加「添加新账号」。点击「添加新账号」时先关闭 D4 并在内存中保存向导状态与触发操作的 `windowId`，再调用 `ctx.publish.addAccount(targetId, { windowId })`；账号流程结束（成功、取消或失败）后重新打开 D4 并恢复到账号选择步骤，成功时选中新账号。这样可以避免跨插件对话框在全局单对话框队列中相互等待。D3 / D4 本身的 `showDialog` 也必须传入触发操作的 `windowId`；命令触发时使用 `'main'`。
 4. 选中账号后添加卡片，`options` 取各选项的默认值。
 5. 同一目标与账号可以重复添加（PB-2 允许同一平台多个账号；完全相同的卡片也不阻止）。
 
 ### 发布
 
-- 单张（PB-3、PB-4）：点击发布按钮即调用 `ctx.publish.run(targetId, { path: 当前文章, accountId, options }, 进度回调)`，不确认。按钮为「配置」时改为打开账号设置。
+- 单张（PB-3、PB-4）：点击发布按钮即调用 `ctx.publish.run(targetId, { path: 当前文章, accountId, options }, 进度回调)`，不确认。按钮为「配置」时改为打开账号设置；卡片处于 `publishing` 时禁用该卡片的发布 / 重试按钮，避免用户重复触发。宿主仍按 `(targetId, accountId, path)` 串行化，不能完全依赖界面禁用。
 - `saffron.quick-publish.publishCard`：发布面板中有焦点（或最后点击过）的卡片；没有时通知「请先选中一张卡片」。
 - 一键发布全部（PB-3、PB-4）：
   1. 参与的卡片：目标 `mode` 为 `api`，且不处于「需要配置账号」。没有参与的卡片时按钮不可用。

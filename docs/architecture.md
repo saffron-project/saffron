@@ -24,7 +24,7 @@
 | 模块 | Spec | 允许的直接依赖 / 调用 | 允许触及的外部资源与反向事件 |
 | --- | --- | --- | --- |
 | `app` | `docs/specs/core/app.md` | 作为装配根构造、注入并关闭全部 Go 服务；除此以外的运行期业务调用只允许 `plugin`（启动扫描、插件资源）与 Wails 的窗口 / 生命周期 API | 创建与关闭外置窗口；向前端发出 `app:*` 事件 |
-| `workspace` | `docs/specs/core/workspace.md` | `platform`（回收站、在文件管理器中显示）、`document`（根目录、路径变化、删除通知）、`libpath` | 读取、监听文章库目录并执行文件 / 文件夹操作；写入非文章资源；向前端发出 `workspace:*` 事件 |
+| `workspace` | `docs/specs/core/workspace.md` | `platform`（回收站、在文件管理器中显示）、`document`（根目录、标题提取、文章库变更锁、路径变化、删除通知）、`libpath` | 读取、监听文章库目录并执行文件 / 文件夹操作；写入非文章资源；向前端发出 `workspace:*` 事件 |
 | `document` | `docs/specs/core/document.md` | `libpath` | 读取文章；作为唯一写入者原子写入文章文件；向前端发出 `document:*` 事件 |
 | `history` | `docs/specs/core/history.md` | `document` | 无 |
 | `settings` | `docs/specs/core/settings.md` | `store` | 向前端发出 `settings:*` 事件 |
@@ -56,7 +56,7 @@
 | `shell` | `docs/specs/frontend/shell.md` | `bridge`、`commands`、`editor-host`、`ui-kit`、`i18n`；加载主题插件提供的 CSS，但不运行主题插件代码 |
 | `commands` | `docs/specs/frontend/commands.md` | `bridge`、`ui-kit`、`i18n`；不得依赖 `editor-host` 或 `plugin-host`，打开文章等反向操作只调用 `shell` 注册进来的回调 |
 | `editor-host` | `docs/specs/frontend/editor-host.md` | `bridge`、`@saffron/plugin-api` 的编辑器契约；按契约动态加载编辑器插件，不得依赖 `shell` 或 `ui-kit` |
-| `plugin-host` | `docs/specs/frontend/plugin-host.md` | `bridge`、`shell`、`commands`、`editor-host`、`@saffron/plugin-api`；创建插件 Worker 并实现 `ctx` |
+| `plugin-host` | `docs/specs/frontend/plugin-host.md` | `bridge`、`shell`、`commands`、`editor-host`、`i18n`、`@saffron/plugin-api`；创建插件 Worker 并实现 `ctx` |
 | `ui-kit` | `docs/specs/frontend/ui-kit.md` | Svelte 与 `@saffron/plugin-api` 的视图类型；不得依赖 `bridge`、`shell`、`commands`、`editor-host` 或 `plugin-host` |
 | `i18n` | `docs/specs/frontend/i18n.md` | 无前端模块依赖；只允许纯类型 import `@saffron/plugin-api` 的 `ErrorCode` |
 
@@ -113,24 +113,24 @@ Worker 插件对 `@saffron/plugin-api` 与 `@saffron/markdown` 的 import 是编
 
 ### 发布目标
 
-- 每个平台的发布插件注册发布目标；便捷发布插件只通过 `ctx.publish` 列出与调用发布目标，不依赖具体平台，新装的平台插件无需改动即可加入（PB-2）。
+- 每个平台的发布插件注册发布目标；便捷发布插件只通过 `ctx.publish` 列出与调用发布目标，不依赖具体平台，新装的平台插件无需改动即可加入（PB-2）。宿主按 `(targetId, accountId, path)` 串行化发布，避免并发流程都先读到「无记录」再重复创建远端文章。
 - 发布的输入是一篇文章的路径与当时的内容；发布记录按该路径写入，与之后切换到哪篇文章无关（PH-1）。
 
 ### 故障隔离
 
-插件抛出的错误与未捕获异常都归到该插件并通知（D7）；看门狗发现 Worker 卡死时将其终止，写作区与自动保存不受影响（PL-4）。具体规则见 `docs/specs/frontend/plugin-host.md` §故障隔离。
+插件抛出的错误与未捕获异常都归到该插件并通知（D7）；看门狗发现 Worker 卡死时将其终止，写作区与自动保存不受影响（PL-4）。具体规则见 `docs/specs/frontend/plugin-host.md` §故障隔离。命令可用状态采用 Worker 推送、宿主缓存的模型；宿主不能同步调用 Worker 求值。
 
 ## 数据
 
 ### 文章文件
 
-- `document` 是文章文件唯一的写入者（规则见 `docs/specs/core/document.md`）。编辑器插件修改标题等元数据、`history` 追加发布记录，都经 `document` 执行。
+- `document` 是文章文件唯一的写入者（规则见 `docs/specs/core/document.md`）。编辑器插件修改标题等元数据、`history` 追加发布记录，都经 `document` 执行；`workspace` 的结构变更与资源写入使用 `document` 的文章库变更锁，避免在重命名或回收时在旧路径复活文章。
 - 发布记录存于 front matter 的 `saffron.publish` 列表（结构用户确认），字段见 `docs/specs/core/history.md` §记录格式。
 - 原子写入使用同目录下的临时文件 `.<文件名>.saffron-tmp`（SV-1）。临时文件只在写入期间短暂存在；进程在写入中被杀时可能残留，打开文章库时删除，文章列表不显示。这是 NF-5 的唯一例外（用户确认）：同目录才能保证 rename 原子。
 
 ### SQLite
 
-数据库 `saffron.db` 位于用户配置目录，保存设置、界面状态、插件注册表与插件键值存储；表结构与迁移规则见 `docs/specs/core/store.md`。SQLite 不保存文章内容与发布记录。快速打开（WS-4）的标题索引只在内存中，NF-2 实测不达标时再考虑持久化。
+数据库 `saffron.db` 位于用户配置目录，保存设置、界面状态、插件注册表与插件键值存储；表结构与迁移规则见 `docs/specs/core/store.md`。SQLite 不保存文章内容与发布记录。快速打开（WS-4）的标题索引只在内存中，标题提取复用 `document` 的 front matter 解析；NF-2 实测不达标时再考虑持久化。插件键值顶层 `null` 不允许，以便区分「不存在」与已存储值，单个值不超过 1 MB。
 
 ### 钥匙串
 

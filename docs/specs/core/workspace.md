@@ -79,14 +79,22 @@ func ValidName(name string) error
 
 ### 新建与重命名
 
+创建、重命名、移入回收站与资源写入都可能与文章写入竞争，因此按以下顺序执行：
+
+1. 校验路径与名称；
+2. 调用 `document.BeginLibraryMutation()` 进入文章库级变更锁，等待在途文章写入完成；
+3. 在锁内执行文件系统操作；
+4. 成功且影响文章路径时，仍在同一锁内调用 `document.Moved` / `document.Removed` 更新文件身份，然后解锁；失败时只解锁，不通知 document；
+5. 解锁后再发出 `workspace` 事件。
+
 - `CreateArticle(dir)` 在 `dir` 中创建空文件 `未命名.md`，重名时依次尝试 `未命名 2.md`、`未命名 3.md`……
 - `CreateDir(parent, name)` 按 `ValidName` 校验；重名返回 `already_exists`，不自动编号。创建成功后发出目录树变化事件。
 - `Rename` 只改名，不移动到其他文件夹；`newName` 按 `ValidName` 校验，文章的 `newName` 不含 `.md` 时自动补上。`uniquify` 为 `false` 时重名返回 `already_exists`，为 `true` 时按上一条规则加序号。
-- 改名后调用 `document.Moved(旧路径, 新路径)`；对文件夹同样调用，由 document 按前缀处理。
+- 改名后在同一变更锁内调用 `document.Moved(旧路径, 新路径)`；对文件夹同样调用，由 document 按前缀处理。
 
 ### 回收站与显示
 
-- `Trash` 与 `Reveal` 调用 `platform`（`docs/specs/core/platform.md`）；`Trash` 成功后调用 `document.Removed(path)`。不弹确认（`docs/design.md` §B2）。
+- `Trash` 与 `Reveal` 调用 `platform`（`docs/specs/core/platform.md`）；`Trash` 按上面的变更锁顺序执行，成功后在同一锁内调用 `document.Removed(path)`。`Reveal` 只读，不需要变更锁。`Trash` 的空路径与库根路径返回 `invalid`，不得调用 `platform`。不弹确认（`docs/design.md` §B2）。
 
 ### 监听
 
@@ -99,14 +107,14 @@ func ValidName(name string) error
 
 ### 标题索引
 
-- 第一次调用 `Index` 时构建：读取每篇文章开头不超过 64 KB 的内容，并调用 `document` 提供的标题提取接口解析 front matter 的 `title`；该接口与完整文章解析共用同一 BOM、CRLF、结束符与非法 YAML 规则，`workspace` 不实现自己的 front matter 解析。之后随监听增量更新。
+- 第一次调用 `Index` 时构建：读取每篇文章开头不超过 64 KB 的内容，并调用 `document.ExtractTitle`；该接口与完整文章解析共用同一 BOM、CRLF、结束符与非法 YAML 规则，`workspace` 不实现自己的 front matter 解析。之后随监听增量更新。
 - 解析 front matter 失败时以文件名为标题。
 
 ### 读取与资源写入
 
 - `ReadFile` 用于插件读取文章库内的文件，超过 50 MB 返回 `invalid`，提示含上限（NF-7）。
-- `WriteAsset` 把数据写入 `<文章所在文件夹>/assets/<fileName>`（IMG-1），文件夹不存在时创建；文件名按 `ValidName` 校验；用 no-clobber 原子创建，重名时在扩展名前加 `-2`、`-3`……并重新尝试，快速连续插入不会产生竞态覆盖。数据超过 20 MB 返回 `invalid`（NF-7）。
-- 返回值为相对文章的引用路径，如 `assets/image-20261127-140200.png`。
+- `WriteAsset` 把数据写入 `<文章所在文件夹>/assets/<fileName>`（IMG-1），文件夹不存在时创建；文件名按 `ValidName` 校验；用 no-clobber 原子创建，重名时在扩展名前加 `-2`、`-3`……并重新尝试，快速连续插入不会产生竞态覆盖。数据超过 20 MB 返回 `invalid`（NF-7）。它也按上面的变更锁顺序执行，避免父文件夹同时被改名或移入回收站后又在旧位置重建。
+- 返回值为最终实际写入文件、相对文章的未编码引用路径，如 `assets/image-20261127-140200.png`；重名加序号后的名字也包含在返回值中。调用方必须把该返回值作为唯一权威，不得自行用原文件名重拼。
 
 ### 资源路由
 
@@ -117,7 +125,7 @@ func ValidName(name string) error
 
 - `libpath`：绝对路径、`..`、`\`、`%2e%2e`、符号链接段均被拒绝。
 - 目录树：`.drafts/` 中的文章可见，`.git` 与符号链接不出现；排序规则（WS-2）。
-- 新建、重命名（含 `uniquify`）、移入回收站后磁盘与 `tree-changed` 事件正确（WS-3）。
+- 新建、重命名（含 `uniquify`）、移入回收站后磁盘与 `tree-changed` 事件正确（WS-3）；结构变更与在途保存交错时不会在旧路径复活文件。
 - 外部新建 / 修改 / 删除文件、改名文件夹时分别调用 `OnDiskChange` / `Removed`，索引同步更新（WS-4、WS-5）。
 - 新建文件夹后立即写入的文件不会漏掉。
 - 打开文章库时删除残留的临时文件。

@@ -48,9 +48,9 @@
 
 ## 视图渲染
 
-- `ViewRenderer` 把 `ViewNode`（`docs/specs/packages/plugin-api.md` §声明式视图）映射到上表组件；未知节点类型渲染为空并记日志，不影响其他节点。
+- `ViewRenderer` 把 `ViewNode`（`docs/specs/packages/plugin-api.md` §声明式视图）映射到上表组件；未知节点类型渲染为空并记日志，不影响其他节点。调用方必须传入当前渲染位置的 `windowId`（主窗口为 `'main'`）与 `onAction` 回调；`ui-kit` 不自行判断窗口、不依赖 `plugin-host`。
 - 文本一律作为纯文本渲染，不解析 HTML。
-- 用户操作转换为 `ViewAction` 交给调用方（`plugin-host`），并附来源 `windowId`；`selectable` 卡片的点击与键盘焦点变化回传 `select`；`input` 的 `change` 在输入停止 300 ms 后或失焦时发出，`submit` 在对话框按钮或输入框中按 Enter 时发出。
+- 用户操作转换为 `ViewAction` 交给调用方传入的 `onAction`，`windowId` 一律取调用方传入的当前渲染位置；`selectable` 卡片的点击与键盘焦点变化回传 `select`；`input` 的 `change` 在输入停止 300 ms 后或失焦时发出，`submit` 在对话框按钮或输入框中按 Enter 时发出。
 - 再次渲染同一 `viewId` 时按节点 `id` / `key` 复用组件，以此实现契约要求的保留焦点、输入内容与滚动位置（`docs/specs/packages/plugin-api.md` §声明式视图）。
 
 ## 测试

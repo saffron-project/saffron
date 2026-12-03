@@ -38,7 +38,12 @@ type Clipboard struct {
 
 type PickedFile struct {
     Name string `json:"name"` // 文件名，不含路径
-    Data []byte `json:"data"` // 绑定中为 base64；单个文件不超过 20 MB，超过返回 invalid
+    Data []byte `json:"data"` // 绑定中为 base64；单个文件不超过 20 MB
+}
+
+type SkippedFile struct {
+    Name   string `json:"name"`
+    Reason string `json:"reason"` // "too_large" | "unreadable"
 }
 
 type PickFilesOptions struct {
@@ -49,7 +54,7 @@ type PickFilesOptions struct {
 
 type PickFilesResult struct {
     Files   []PickedFile `json:"files"`
-    Skipped []struct{ Name, Reason string } `json:"skipped,omitempty"` // 如超过 20 MB
+    Skipped []SkippedFile `json:"skipped,omitempty"` // 如超过 20 MB；取消时 files 与 skipped 均为空数组
 }
 ```
 
@@ -72,7 +77,7 @@ func (b *Binding) SecretDelete(pluginID, key string) error
 | 在文件管理器中显示 | macOS `NSWorkspace activateFileViewerSelectingURLs`，Windows `explorer /select,`，Linux D-Bus `org.freedesktop.FileManager1.ShowItems`，失败时返回 `unsupported`，不冒充选中成功 | — |
 | 剪贴板 | macOS `NSPasteboardTypeHTML` + `NSPasteboardTypeString`；Windows `CF_HTML` + `CF_UNICODETEXT`；Linux GTK4 `GdkClipboard` 同时提供 `text/html` 与 `text/plain`；同时写入纯文本与 HTML（CP-1） | 只有 `Text` 时写纯文本；不依赖需要用户激活的浏览器 Clipboard API |
 | 打开链接 | Wails 的浏览器 API | 只允许 `http`、`https`、`mailto`，其他返回 `invalid`（PH-2、PB-1） |
-| 文件选择框 | Wails 的对话框 API | 单文件超过 20 MB 时跳过并列入 `skipped`，其余文件照常（NF-7） |
+| 文件选择框 | Wails 的对话框 API | 单文件超过 20 MB 时跳过并列入 `skipped`（`reason: "too_large"`），其余文件照常；选中后无法读取的文件列入 `unreadable`，系统对话框或读取流程本身不可恢复时才返回错误（NF-7） |
 
 ## 测试
 

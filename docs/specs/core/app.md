@@ -23,7 +23,7 @@ Wails v3 会注册服务上的**全部导出方法**，且方法签名必须可�
 ## 启动
 
 1. 单实例：使用 Wails 的单实例选项；再次启动时聚焦已有主窗口，不启动第二个进程（避免两个进程同时写同一文章与数据库）。
-2. 打开 `store`；失败按 `docs/specs/core/store.md` §行为 处理。
+2. 打开 `store`；失败按 `docs/specs/core/store.md` §行为 处理。`OpenResult.Reset` 为 `true` 时把「数据库已损坏，设置与应用状态已重置」作为 `error` 级别 `Notice` 排队；`reason: "newer_version"` 是致命启动错误，提示「数据由更新版本的 Saffron 创建」并退出，不继续创建窗口。
 3. 构造服务：`settings`、`appstate`、`plugin`（执行启动扫描）、`platform`、`workspace`、`document`、`history`、`netproxy`，注入依赖（依赖方向见 `docs/architecture.md` §Go 核心模块）。
 4. 注册资源路由：`/plugins/` → `plugin.Service.Handler()`，`/library/` → `workspace.Service.Handler()`；其余为前端构建产物。
 5. 创建主窗口并加载 `/`。文章库的恢复由前端读取 `appstate` 后调用 `workspace.Open` 完成。
@@ -42,6 +42,13 @@ func (a *AppBinding) OpenPluginWindow(pluginID, viewID, title string) (WindowInf
 func (a *AppBinding) ClosePluginWindow(windowID string) error
 func (a *AppBinding) FlushDone()  // 前端完成退出前保存
 func (a *AppBinding) MarkReady()  // 前端报告文章可输入
+func (a *AppBinding) ConsumeNotices() []Notice // 取出并清除启动阶段排队的通知
+
+type Notice struct {
+    Level  string `json:"level"`  // "info" | "error"
+    Title  string `json:"title"`
+    Detail string `json:"detail,omitempty"`
+}
 ```
 
 ## 事件
@@ -50,7 +57,7 @@ func (a *AppBinding) MarkReady()  // 前端报告文章可输入
 | --- | --- | --- |
 | `app:flush` | `{}` | 主窗口即将关闭，要求前端立即保存 |
 | `app:plugin-window-closed` | `WindowInfo` | 外置窗口被关闭（用户关闭或 `ClosePluginWindow`） |
-| `app:notice` | `{level, title, detail?}` | 启动或初始化产生需要告知用户的警告（如数据库损坏后重置） |
+| `app:notice` | `Notice` | 初始化后产生需要告知用户的警告；启动阶段的通知先排队，由前端用 `ConsumeNotices` 拉取 |
 
 ## 外置插件窗口（UI-6）
 
@@ -62,8 +69,8 @@ func (a *AppBinding) MarkReady()  // 前端报告文章可输入
 
 Wails 的窗口关闭与应用退出钩子必须同步决策。窗口关闭路径使用窗口关闭事件钩子；macOS `Cmd+Q` 等应用退出路径使用 `ShouldQuit`。两者汇入同一个状态机：
 
-1. 常态为 `running`。主窗口关闭事件或应用退出事件（如 macOS `Mod+Q`）到达时：若处于 `running`，一律取消本次关闭（`event.Cancel()` / `ShouldQuit` 返回 false），进入 `flushing` 并发出 `app:flush`；若已处于 `flushing`，同样取消（真正的退出只由第 2 步触发）。
-2. 进入 `flushing` 后启动 3 秒计时；前端调用 `FlushDone` 或计时到期（以先到者为准，重复到达忽略）时，关闭全部外置窗口并主动调用退出 / 关闭主窗口。此时不再拦截。
+1. 常态为 `running`。主窗口关闭事件或应用退出事件（如 macOS `Mod+Q`）到达时：若处于 `running`，一律取消本次关闭（`event.Cancel()` / `ShouldQuit` 返回 false），记录原始入口为 `window-close` 或 `application-quit`，进入 `flushing` 并发出 `app:flush`；若已处于 `flushing`，同样取消（真正的退出只由第 2 步触发）。
+2. 进入 `flushing` 后启动 3 秒计时；前端调用 `FlushDone` 或计时到期（以先到者为准，重复到达忽略）时，先进入 `closing`，关闭全部外置窗口，再按记录的原始入口重新触发主窗口关闭或应用退出。处于 `closing` 时不再拦截这次程序化关闭 / 退出；重复的用户事件不再产生新的 `app:flush`。
 3. 前端在 `app:flush` 后的行为见 `docs/specs/frontend/editor-host.md` §flush 与退出前保存。
 
 SP-4 必须分别验证两条路径：点主窗口关闭按钮、macOS `Mod+Q`（Windows / Linux 的 `Alt+F4` 等同关闭按钮路径）。
