@@ -24,6 +24,7 @@ tasks:
   check:
     desc: 代码检查、类型检查、单元测试和文档构建
     cmds:
+      - pnpm build
       - pnpm lint
       - pnpm check
       - pnpm test
