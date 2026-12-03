@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
+import { parse, wordCount } from '@saffron/markdown';
 
 const pluginRoot = process.env.SAFFRON_PLUGIN_DIR || path.resolve('../plugins');
 const names = [
@@ -544,3 +545,215 @@ test('full host 100k-character input p95 stays under 50ms', async ({
     .toContain('a'.repeat(30));
 });
 
+for (const theme of ['light', 'dark']) {
+  test(`design baselines cover the remaining interfaces in ${theme}`, async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(180000);
+    const capture = async (id: string, target = page) => {
+      await target.evaluate(() => document.fonts.ready);
+      if (await target.locator('.statusbar').count()) {
+        const body = await evalApp(
+          target,
+          'return editorHost.getContent()?.body ?? null',
+        );
+        if (body !== null)
+          await expect(target.locator('.statusbar')).toContainText(
+            wordCount(parse(body)).toLocaleString('en-US') + ' 字',
+          );
+        else
+          await expect(target.locator('.statusbar')).not.toContainText(
+            /\d+ 字/,
+          );
+      }
+      await expect(target).toHaveScreenshot(`${id}-${theme}.png`, {
+        maxDiffPixelRatio: 0.001,
+        animations: 'disabled',
+      });
+    };
+    await page.goto('/');
+    await expect(page.getByRole('textbox', { name: '文章标题' })).toHaveText(
+      '春天的第一篇',
+    );
+    await evalApp(
+      page,
+      `await backend.settings.set('core','theme','${theme}')`,
+    );
+    await expect(page.locator('#theme')).toHaveAttribute(
+      'href',
+      new RegExp('theme-' + theme),
+    );
+    await capture('A1-main-B1-sidebar');
+    await page.getByRole('button', { name: '文章列表', exact: true }).click();
+    await page.getByRole('button', { name: '发布历史', exact: true }).click();
+    await page.getByRole('button', { name: '便捷发布', exact: true }).click();
+    await capture('A2-writing-only');
+    await page.keyboard.press('Meta+Shift+F');
+    await capture('A3-focus');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: '文章列表', exact: true }).click();
+    await page.getByRole('button', { name: '发布历史', exact: true }).click();
+    await page.getByRole('button', { name: '便捷发布', exact: true }).click();
+    await page
+      .getByRole('button', { name: '春天', exact: true })
+      .click({ button: 'right' });
+    await page.getByRole('menuitem', { name: '新建', exact: true }).hover();
+    await expect(
+      page.getByRole('menuitem', { name: '新建文件夹', exact: true }),
+    ).toBeVisible();
+    await capture('B2-tree-context-menu');
+    await page.keyboard.press('Escape');
+    await evalApp(
+      page,
+      `backend.control.writeExternal('格式.md',${JSON.stringify('---\ntitle: 文章排版\n---\n# 标题\n\n正文 **粗体**、*斜体*、~~删除线~~与 `code`。\n\n- [x] 已完成\n- [ ] 待完成\n\n| 左列 | 右列 |\n| :--- | ---: |\n| 内容 | 内容 |\n\n```js\nconst value = 1;\n```\n')});await editorHost.openArticle('格式.md')`,
+    );
+    await expect(page.getByRole('textbox', { name: '文章标题' })).toHaveText(
+      '文章排版',
+    );
+    await capture('B3-editor-formatting');
+    await evalApp(page, "await editorHost.openArticle('春天.md')");
+    await capture('C1-empty-history');
+    await evalApp(
+      page,
+      "await backend.history.add('春天.md',{platform:'wordpress',account:'author · wp.example',url:'https://wp.example/spring',status:'public',id:'101',at:'2026-11-27T14:02:00Z'})",
+    );
+    await expect(page.locator('.records')).toContainText('wp.example');
+    await capture('C1-publish-history');
+    await page.keyboard.press('Meta+Shift+P');
+    await capture('D1-command-palette');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Meta+p');
+    await capture('D2-quick-open');
+    await page.keyboard.press('Escape');
+    await page
+      .getByRole('button', { name: '添加平台账号', exact: true })
+      .click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await capture('D4-platform-picker');
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'WordPress', exact: true })
+      .click();
+    await capture('D4-account-picker');
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: '添加新账号', exact: true })
+      .click();
+    await expect(
+      page.getByRole('dialog', { name: '添加 WordPress 账号' }),
+    ).toBeVisible();
+    await capture('D5-wordpress-account');
+    await evalApp(
+      page,
+      "backend.control.setFetchHandler(req=>({status:200,headers:{},body:JSON.stringify(req.url.includes('users/me')?{capabilities:{publish_posts:true,upload_files:true}}:{authentication:{'application-passwords':{}}})}))",
+    );
+    await page
+      .getByRole('textbox', { name: '站点地址', exact: true })
+      .fill('https://wp.example');
+    await page
+      .getByRole('textbox', { name: '用户名', exact: true })
+      .fill('author');
+    await page
+      .getByRole('textbox', { name: '应用密码', exact: true })
+      .fill('test-password');
+    await page.getByRole('button', { name: '校验并保存', exact: true }).click();
+    await expect(
+      page.getByRole('button', { name: '选择新账号', exact: true }),
+    ).toBeVisible();
+    await capture('D4-account-picker-populated');
+    await page.getByRole('button', { name: '选择新账号', exact: true }).click();
+    await expect(page.locator('.card')).toContainText('WordPress');
+    await capture('C2-api-publish-card');
+    await page.getByRole('button', { name: '一键发布 1', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: '确认发布' })).toBeVisible();
+    await capture('D3-publish-confirmation');
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: '取消', exact: true })
+      .click();
+    await page.getByRole('button', { name: '设置', exact: true }).click();
+    await expect(
+      page.getByRole('heading', { name: '通用', exact: true }),
+    ).toBeVisible();
+    await capture('E1-general-settings');
+    await page.getByRole('button', { name: '插件管理', exact: true }).click();
+    await capture('E2-plugin-management');
+    await page.getByRole('button', { name: 'WordPress', exact: true }).click();
+    await capture('E3-plugin-settings');
+    await page.getByRole('button', { name: '返回写作', exact: true }).click();
+    await evalApp(
+      page,
+      "window.originalSave=backend.document.save;backend.document.save=req=>new Promise(resolve=>window.completeSave=()=>window.originalSave(req).then(resolve));editorHost.insertMarkdown('保存状态。');void editorHost.flush().catch(()=>{})",
+    );
+    await expect(page.locator('.statusbar')).toContainText('正在保存');
+    await capture('B4-saving');
+    await evalApp(
+      page,
+      'backend.document.save=window.originalSave;await window.completeSave()',
+    );
+    await evalApp(
+      page,
+      "backend.document.save=async req=>{backend.control.failNextSave('io');return window.originalSave(req)};editorHost.insertMarkdown('重试状态。');void editorHost.flush().catch(()=>{})",
+    );
+    await expect(page.locator('.statusbar')).toContainText('无法读写文件');
+    await capture('B4-save-failed');
+    await evalApp(
+      page,
+      'backend.document.save=window.originalSave;await editorHost.flush()',
+    );
+    await evalApp(
+      page,
+      "editorHost.insertMarkdown('冲突中的内容。');backend.control.writeExternal('春天.md','external edit')",
+    );
+    await expect(
+      page.getByText('文章已在 Saffron 外修改', { exact: true }),
+    ).toBeVisible();
+    await capture('D6-conflict-B4-paused');
+    await page
+      .getByRole('button', { name: '保留当前版本', exact: true })
+      .click();
+    await page.evaluate(
+      "import('/src/shell/index.ts').then(({registry})=>registry.notify({level:'error',title:'字数统计：插件无响应',detail:'Worker timeout',pluginId:'saffron.word-count'}))",
+    );
+    await expect(page.locator('.toast')).toBeVisible();
+    await capture('D7-plugin-error');
+    await page.getByRole('button', { name: '关闭通知', exact: true }).click();
+    await page.getByRole('button', { name: '在独立窗口中打开' }).click();
+    const external = await context.newPage();
+    await seed(external);
+    await external.setViewportSize({ width: 420, height: 640 });
+    await external.goto(
+      '/?window=plugin&plugin=saffron.quick-publish&view=cards&windowId=saffron.quick-publish/cards',
+    );
+    await evalApp(
+      external,
+      `await backend.settings.set('core','theme','${theme}')`,
+    );
+    await expect(external.locator('.card')).toBeVisible();
+    await capture('C3-detached-publish-window', external);
+    await external
+      .getByRole('button', { name: '回到插件区', exact: true })
+      .click();
+    await external.close();
+    await evalApp(page, 'await editorHost.closeArticle()');
+    await capture('A4-2-library-without-article');
+    const empty = await context.newPage();
+    await seed(empty);
+    await empty.addInitScript(
+      ({ plugins, theme }) => {
+        (window as any).__SAFFRON_SEED__ = {
+          plugins,
+          settings: { core: { theme } },
+        };
+      },
+      { plugins, theme },
+    );
+    await empty.goto('/');
+    await expect(
+      empty.getByRole('button', { name: '打开文件夹…', exact: true }),
+    ).toBeVisible();
+    await capture('A4-empty-start', empty);
+    await empty.close();
+  });
+}

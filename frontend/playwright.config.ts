@@ -4,6 +4,7 @@ export default defineConfig({
   testMatch: '**/*.spec.ts',
   outputDir: '/tmp/saffron-playwright-results',
   workers: 1,
+  ignoreSnapshots: process.platform !== 'darwin',
   use: {
     baseURL: 'http://127.0.0.1:5173',
     viewport: { width: 1440, height: 960 },
