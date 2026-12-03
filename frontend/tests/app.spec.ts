@@ -59,6 +59,11 @@ async function seed(page: any, extras: any[] = []) {
     if (!url.pathname.startsWith('/plugins/')) return route.continue();
     const relative = decodeURIComponent(url.pathname.replace('/plugins/', ''));
     if (relative.startsWith('test.')) {
+      if (relative.endsWith('.svg'))
+        return route.fulfill({
+          contentType: 'image/svg+xml',
+          body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="currentColor"/></svg>',
+        });
       const id = relative.split('/')[0];
       return route.fulfill({
         contentType: 'text/javascript',
@@ -169,6 +174,17 @@ test('writing, autosave, conflict and history remain usable with workers', async
     fullPage: true,
   });
   expect(errors).toEqual([]);
+});
+test('custom SVG panel icons load from plugin resources', async ({ page }) => {
+  const custom: any = fixtureManifest('test.custom-icon');
+  custom.manifest.contributes.panels[0].icon = 'icon.svg';
+  await page.addInitScript((plugin) => {
+    (window as any).__SAFFRON_SEED__.plugins.push(plugin);
+  }, custom);
+  await page.goto('/');
+  await expect(
+    page.locator('.activity img[src="/plugins/test.custom-icon/icon.svg"]'),
+  ).toBeVisible();
 });
 test('commands, article creation, settings and focus mode', async ({
   page,

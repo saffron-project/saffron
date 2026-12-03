@@ -92,7 +92,8 @@ button {
   flex: none;
 }
 
-.ico svg {
+.ico svg,
+.ico img {
   width: 18px;
   height: 18px;
   display: block;
