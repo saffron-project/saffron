@@ -32,6 +32,9 @@
 | `docs/develop.md` | 技术选型、测试流程、基于 git 的 agent 开发流程、Git hooks | 编写代码、引入依赖、构建/测试/提交前；创建、执行、审查、合并任务时；涉及技术选型时 |
 | `.githooks/` | Git hooks（启用方式与检查内容见 `docs/develop.md` §Git hooks） | 修改提交规则或 hook 行为时；hook 报错需要排查时 |
 | `docs/specs/` | 各模块 Spec，索引为 `docs/specs/index.md` | 实现或修改某模块前，按索引读取该模块的 Spec |
+| `internal/` | Go 核心实现与测试（各包对应 `docs/specs/core/`） | 修改核心服务、绑定或运行 Go 测试时 |
+| `go.mod` | Go 模块与固定依赖版本 | 修改 Go 依赖或构建时 |
+| `go.sum` | Go 依赖校验锁 | 更新依赖或验证供应链时 |
 | `testdata/markdown/` | Markdown 往返语料（ED-3） | 修改 Markdown 解析、序列化或编辑器往返行为时 |
 | `main.go`、`internal/app/` | Wails 入口、装配、窗口与退出保存 | 修改应用启动、退出、窗口或资源路由时 |
 | `package.json`、`pnpm-workspace.yaml`、`pnpm-lock.yaml` | 前端工作区与依赖锁定 | 安装、更新依赖或调整工作区时 |
@@ -40,15 +43,13 @@
 | `.github/workflows/` | 三平台构建与验证 | 修改 CI 或排查平台构建时 |
 | `site/` | 用户指南、插件指南与更新日志 | 修改用户可见行为、插件 API 或使用文档时 |
 | `plugins/embed.go` | 内置插件构建资源嵌入 | 修改插件打包或应用资源装配时 |
-
-代码布局见 `docs/architecture.md` §文件布局。
-
-| `internal/`、`go.mod`、`go.sum` | Go 核心实现、测试与依赖 | 修改核心服务、数据读写或 Go 依赖时 |
 | `frontend/` | Svelte 界面、通信桥接与界面测试 | 修改界面、交互或前端模块时 |
 | `packages/` | 共享包类型、Worker RPC 与 Markdown 实现及契约测试 | 修改共享契约、插件通信、Markdown 处理或构建共享包时 |
 | `plugins/` | 内置插件源码、清单、构建脚本与离线字体 | 修改内置插件或打包插件时 |
 | `testdata/plugins/` | 插件能力与故障验收插件 | 验证插件宿主能力时 |
 | `e2e/wordpress/` | WordPress 双版本契约环境与运行说明 | 修改 WordPress REST 发布行为时 |
+
+代码布局见 `docs/architecture.md` §文件布局。
 
 ## 项目路线
 

@@ -73,7 +73,7 @@ func (b *Binding) SecretDelete(pluginID, key string) error
 | 能力 | 实现 | 说明 |
 | --- | --- | --- |
 | 钥匙串 | `zalando/go-keyring`；服务名 `Saffron`，账户名 `<插件 id>/<key>` | 值不写入日志；Linux 没有 Secret Service 时返回 `unsupported`，插件提示用户（WP-1） |
-| 回收站 | macOS `NSFileManager trashItemAtURL`；Windows `SHFileOperationW` + `FOF_ALLOWUNDO`；Linux 优先 `gio trash`，不可用时按 freedesktop Trash 规范移动 | 不支持回收站的位置返回 `unsupported`，不改为直接删除（WS-3）。`SHFileOperationW` 虽已被 Microsoft 标记为 deprecated，但仍受支持；这里只用于“单个路径送入回收站”的窄场景，避免为 COM `IFileOperation` 引入额外依赖，若未来被移除再在同一接口后替换实现 |
+| 回收站 | macOS `NSFileManager trashItemAtURL`；Windows `IFileOperation` + `FOFX_RECYCLEONDELETE`；Linux 优先 `gio trash`，不可用时按 freedesktop Trash 规范移动 | 不支持回收站的位置返回 `unsupported`，不改为直接删除（WS-3）。Windows 通过 COM 调用要求回收，操作失败或中止时返回错误，禁止回退到只保证“可能时可撤销”的删除 API。 |
 | 在文件管理器中显示 | macOS `NSWorkspace activateFileViewerSelectingURLs`，Windows `explorer /select,`，Linux D-Bus `org.freedesktop.FileManager1.ShowItems`，失败时返回 `unsupported`，不冒充选中成功 | — |
 | 剪贴板 | macOS `NSPasteboardTypeHTML` + `NSPasteboardTypeString`；Windows `CF_HTML` + `CF_UNICODETEXT`；Linux GTK4 `GdkClipboard` 同时提供 `text/html` 与 `text/plain`；同时写入纯文本与 HTML（CP-1） | 只有 `Text` 时写纯文本；不依赖需要用户激活的浏览器 Clipboard API |
 | 打开链接 | Wails 的浏览器 API | 只允许 `http`、`https`、`mailto`，其他返回 `invalid`（PH-2、PB-1） |
