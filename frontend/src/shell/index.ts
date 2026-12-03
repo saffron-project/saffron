@@ -367,7 +367,7 @@ export function applyTheme() {
     );
   const dark = matchMedia('(prefers-color-scheme: dark)').matches;
   const selected =
-    choices.find((c) => c.id === s.settings.theme) ||
+    choices.find((c) => `${c.pluginId}/${c.id}` === s.settings.theme) ||
     choices.find((c) => c.kind === (dark ? 'dark' : 'light'));
   let link = document.getElementById('theme') as HTMLLinkElement | null;
   if (selected) {
@@ -647,7 +647,12 @@ export async function initialize() {
       { id: 'system', name: t('settings.system') },
       ...get(state)
         .plugins.filter((p) => p.enabled)
-        .flatMap((p) => p.manifest?.contributes?.themes || []),
+        .flatMap((p) =>
+          (p.manifest?.contributes?.themes || []).map((theme) => ({
+            ...theme,
+            id: `${p.id}/${theme.id}`,
+          })),
+        ),
     ];
     const handle = registry.dialog(
       {

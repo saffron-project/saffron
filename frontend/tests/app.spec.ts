@@ -203,6 +203,15 @@ test('commands, article creation, settings and focus mode', async ({
   await expect(
     page.getByRole('heading', { name: '通用', exact: true }),
   ).toBeVisible();
+  await page
+    .locator('.settings')
+    .getByRole('button', { name: '深色', exact: true })
+    .click();
+  await expect
+    .poll(() =>
+      evalApp(page, "return backend.settings.getAll('core').then(s=>s.theme)"),
+    )
+    .toBe('saffron.theme-dark/dark');
   await page.screenshot({
     path: `/tmp/saffron-${info.project.name}-settings.png`,
   });
@@ -436,6 +445,10 @@ test('inline tree rename, menu delays, focus targets and hidden save failures', 
     .getByRole('button', { name: '深色', exact: true })
     .click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('#theme')).toHaveAttribute(
+    'href',
+    /saffron\.theme-dark/,
+  );
 });
 test('declarative controls submit complete values and card keyboard focus selects', async ({
   page,
@@ -594,7 +607,7 @@ for (const theme of ['light', 'dark']) {
     );
     await evalApp(
       page,
-      `await backend.settings.set('core','theme','${theme}')`,
+      `await backend.settings.set('core','theme','saffron.theme-${theme}/${theme}')`,
     );
     await expect(page.locator('#theme')).toHaveAttribute(
       'href',
@@ -752,7 +765,7 @@ for (const theme of ['light', 'dark']) {
     );
     await evalApp(
       external,
-      `await backend.settings.set('core','theme','${theme}')`,
+      `await backend.settings.set('core','theme','saffron.theme-${theme}/${theme}')`,
     );
     await expect(external.locator('.card')).toBeVisible();
     await capture('C3-detached-publish-window', external);
@@ -768,7 +781,7 @@ for (const theme of ['light', 'dark']) {
       ({ plugins, theme }) => {
         (window as any).__SAFFRON_SEED__ = {
           plugins,
-          settings: { core: { theme } },
+          settings: { core: { theme: `saffron.theme-${theme}/${theme}` } },
         };
       },
       { plugins, theme },
