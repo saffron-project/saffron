@@ -1,1 +1,11 @@
-{"id": "test.cap-editor", "name": "\u6d4b\u8bd5\u7f16\u8f91\u5668", "version": "0.1.0", "apiVersion": 1, "type": "editor", "main": "dist/main.js", "contributes": {"editor": {"name": "\u6d4b\u8bd5\u7eaf\u6587\u672c\u7f16\u8f91\u5668"}}}
+{
+  "id": "test.cap-editor",
+  "name": "\u6d4b\u8bd5\u7f16\u8f91\u5668",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "type": "editor",
+  "main": "dist/main.js",
+  "contributes": {
+    "editor": { "name": "\u6d4b\u8bd5\u7eaf\u6587\u672c\u7f16\u8f91\u5668" }
+  }
+}

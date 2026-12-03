@@ -16,9 +16,7 @@
     ],
     "settingsPage": {
       "view": "settings",
-      "keywords": [
-        "测试"
-      ]
+      "keywords": ["测试"]
     }
   }
 }
