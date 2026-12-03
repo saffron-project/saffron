@@ -26,3 +26,31 @@ func TestReviewCorruptSideFilesKept(t *testing.T) {
 		}
 	}
 }
+
+func TestBackupFamilyRollsBackWhenSideFileMoveFails(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "saffron.db")
+	for _, tail := range []string{"", "-wal", "-shm"} {
+		if err := os.WriteFile(path+tail, []byte("original"+tail), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := backupFamily(path, func(from, to string) error {
+		if from == path+"-wal" {
+			return os.ErrPermission
+		}
+		return os.Rename(from, to)
+	})
+	if err == nil {
+		t.Fatal("expected backup failure")
+	}
+	for _, tail := range []string{"", "-wal", "-shm"} {
+		b, err := os.ReadFile(path + tail)
+		if err != nil || string(b) != "original"+tail {
+			t.Fatalf("original family lost: %s %q %v", tail, b, err)
+		}
+	}
+	files, err := filepath.Glob(path + "*")
+	if err != nil || len(files) != 3 {
+		t.Fatalf("partial backup remains: %v %v", files, err)
+	}
+}

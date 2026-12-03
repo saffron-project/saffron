@@ -39,3 +39,39 @@ func TestReviewClosedFrontMatterNoNewline(t *testing.T) {
 		t.Fatal("front matter merged into body")
 	}
 }
+
+func TestAnchoredFieldDeletionCannotWriteInvalidYAML(t *testing.T) {
+	_, b, root := setup(t, "---\ntitle: &name Old\nmirror: *name\n---\nbody")
+	before, err := os.ReadFile(filepath.Join(root, "a.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := b.Open("a.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := request(doc, "body")
+	req.Meta = []MetaOp{{Op: "delete", Key: "title"}}
+	if _, err = b.Save(req); err == nil {
+		t.Fatal("deleting a referenced anchor must fail safely")
+	}
+	after, err := os.ReadFile(filepath.Join(root, "a.md"))
+	if err != nil || string(before) != string(after) {
+		t.Fatal("failed metadata edit changed the file")
+	}
+}
+
+func TestClosedCRLFFrontMatterRetainsBoundary(t *testing.T) {
+	_, b, _ := setup(t, "---\r\ntitle: Existing\r\n---")
+	doc, err := b.Open("a.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = b.Save(request(doc, "new body\n")); err != nil {
+		t.Fatal(err)
+	}
+	got, err := b.Read("a.md")
+	if err != nil || got.Meta["title"] != "Existing" || got.Body != "new body\n" {
+		t.Fatalf("invalid boundary: %#v %v", got, err)
+	}
+}
