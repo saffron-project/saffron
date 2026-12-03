@@ -1,3 +1,4 @@
+import { messages } from '../_shared/messages.js';
 import { definePlugin, type PluginContext, type ArticleRef } from '@saffron/plugin-api';
 export function cleanName(name: string): string { return name.trim().replace(/[\/\\:*?"<>|\x00-\x1f\x7f ]/g,'-').replace(/\.+$/,'') || 'image'; }
 const extensions: Record<string,string> = {'image/png':'png','image/jpeg':'jpg','image/gif':'gif','image/webp':'webp','image/svg+xml':'svg','image/avif':'avif'};
@@ -14,8 +15,8 @@ export async function saveImages(ctx: PluginContext, files: {name:string; type?:
 export default definePlugin({async activate(ctx) {
   let current: ArticleRef | null = null;
   const command = ctx.commands.register('saffron.image.insert',{enabled:false,async run() {
-    const result = await ctx.workspace.pickFiles({title:'插入图片',exts:Object.values(extensions),multiple:true});
-    for(const file of result.skipped) ctx.ui.notify({level:'error',title:file.reason === 'too_large' ? '图片过大（上限 20 MB）' : '无法读取图片',detail:file.name});
+    const result = await ctx.workspace.pickFiles({title:messages.insertImage,exts:Object.values(extensions),multiple:true});
+    for(const file of result.skipped) ctx.ui.notify({level:'error',title:file.reason === 'too_large' ? messages.imageTooLarge : messages.imageUnreadable,detail:file.name});
     current = await ctx.workspace.current(); if(!current || !result.files.length) return;
     await ctx.editor.insertMarkdown(await saveImages(ctx,result.files,current));
   }});

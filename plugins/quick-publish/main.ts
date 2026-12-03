@@ -1,3 +1,4 @@
+import { messages } from '../_shared/messages.js';
 import { definePlugin, type PluginContext, type TargetInfo, type ViewNode, type ArticleRef, type Account } from '@saffron/plugin-api';
 export interface Card {id:string;targetId:string;accountId:string|null;options:Record<string,string>}
 type State={kind:'publishing'|'failed'|'copied';text:string};
@@ -17,46 +18,46 @@ export async function activateQuickPublish(ctx:PluginContext) {
   const items=cards.map(card=>{
    const t=target(card),valid=available(card),s=article?states.get(stateKey(card,article.path)):undefined;
    const h=history.find(h=>h.platform===card.targetId && (!t?.needsAccount || h.account===card.accountId));
-   const status:ViewNode=!valid?{type:'status',state:'attention',text:'需要配置账号'}:s?{type:'status',state:s.kind==='publishing'?'progress':s.kind==='failed'?'failed':'success',text:s.text}:h?{type:'status',state:'success',text:h.at??'已发布',trailing:{type:'link',id:'open:'+card.id,label:'打开'}}:{type:'status',state:'idle',text:'待发布'};
-   return {key:card.id,node:{type:'card',id:card.id,selectable:true,selected:selected===card.id,menu:[{id:'settings',label:'账号设置'},{id:'delete',label:'删除卡片'}],children:[{type:'text',tone:'title',text:t?.name??card.targetId},{type:'text',text:accounts.get(card.targetId)?.find(a=>a.id===card.accountId)?.label??''},status,...(t?.options??[]).map(o=>({type:'segmented',id:`option:${card.id}:${o.key}`,value:card.options[o.key]??o.default,options:o.choices} as ViewNode)),{type:'button',id:'publish:'+card.id,label:!valid?'配置':s?.kind==='failed'?'重试':t?.mode==='copy'?'复制':'发布',disabled:valid && (!article || s?.kind==='publishing')}] } as ViewNode};
+   const status:ViewNode=!valid?{type:'status',state:'attention',text:messages.needsAccount}:s?{type:'status',state:s.kind==='publishing'?'progress':s.kind==='failed'?'failed':'success',text:s.text}:h?{type:'status',state:'success',text:h.at??messages.published,trailing:{type:'link',id:'open:'+card.id,label:messages.open}}:{type:'status',state:'idle',text:messages.pending};
+   return {key:card.id,node:{type:'card',id:card.id,selectable:true,selected:selected===card.id,menu:[{id:'settings',label:messages.accountSettings},{id:'delete',label:messages.deleteCard}],children:[{type:'text',tone:'title',text:t?.name??card.targetId},{type:'text',text:accounts.get(card.targetId)?.find(a=>a.id===card.accountId)?.label??''},status,...(t?.options??[]).map(o=>({type:'segmented',id:`option:${card.id}:${o.key}`,value:card.options[o.key]??o.default,options:o.choices} as ViewNode)),{type:'button',id:'publish:'+card.id,label:!valid?messages.configure:s?.kind==='failed'?messages.retry:t?.mode==='copy'?messages.copy:messages.publish,disabled:valid && (!article || s?.kind==='publishing')}] } as ViewNode};
   });
-  ctx.ui.setView('cards',{type:'stack',gap:15,children:[{type:'button',id:'window',label:'窗口',variant:'text'},{type:'list',id:'cards',sortable:true,items}, {type:'row',justify:'between',children:[{type:'button',id:'add',label:'添加平台账号'},{type:'button',id:'all',label:`一键发布 ${participating().length}`,disabled:!article || !participating().length}]}]});
+  ctx.ui.setView('cards',{type:'stack',gap:15,children:[{type:'button',id:'window',label:messages.window,variant:'text'},{type:'list',id:'cards',sortable:true,items}, {type:'row',justify:'between',children:[{type:'button',id:'add',label:messages.addTarget},{type:'button',id:'all',label:messages.publishAllCount(participating().length),disabled:!article || !participating().length}]}]});
   allCommand.setEnabled(!!article && !!participating().length);
  }
  async function run(card:Card,path=current?.path) {
   if(!path || states.get(stateKey(card,path))?.kind==='publishing') return;
   if(!available(card)){const t=target(card);await ctx.ui.openSettings(t?.pluginId);return;}
-  const key=stateKey(card,path);states.set(key,{kind:'publishing',text:'发布中'});void refresh();
-  try {const result=await ctx.publish.run(card.targetId,{path,accountId:card.accountId,options:{...card.options}},text=>{states.set(key,{kind:'publishing',text});void refresh();});if(result.kind==='copied') states.set(key,{kind:'copied',text:'已复制'});else states.delete(key);}
+  const key=stateKey(card,path);states.set(key,{kind:'publishing',text:messages.publishing});void refresh();
+  try {const result=await ctx.publish.run(card.targetId,{path,accountId:card.accountId,options:{...card.options}},text=>{states.set(key,{kind:'publishing',text});void refresh();});if(result.kind==='copied') states.set(key,{kind:'copied',text:messages.copied});else states.delete(key);}
   catch(e){states.set(key,{kind:'failed',text:(e as Error).message});}await refresh();
  }
  async function all(windowId='main') {
   const article=current;if(!article) return;const eligible=participating().map(c=>({...c,options:{...c.options}}));if(!eligible.length) return;
-  const result=await ctx.ui.showDialog({title:'确认发布',defaultButton:'cancel',dismissible:false,view:{type:'stack',gap:10,children:[{type:'text',text:article.title,tone:'title'},...eligible.map(c=>({type:'text',text:`${target(c)?.name} · ${accounts.get(c.targetId)?.find(a=>a.id===c.accountId)?.label??''} ${Object.values(c.options).join(' / ')}`} as ViewNode))]},buttons:[{id:'cancel',label:'取消'},{id:'publish',label:'发布',variant:'primary'}]},{windowId});
+  const result=await ctx.ui.showDialog({title:messages.confirmPublish,defaultButton:'cancel',dismissible:false,view:{type:'stack',gap:10,children:[{type:'text',text:article.title,tone:'title'},...eligible.map(c=>({type:'text',text:`${target(c)?.name} · ${accounts.get(c.targetId)?.find(a=>a.id===c.accountId)?.label??''} ${Object.values(c.options).join(' / ')}`} as ViewNode))]},buttons:[{id:'cancel',label:messages.cancel},{id:'publish',label:messages.publish,variant:'primary'}]},{windowId});
   if(result.button==='publish') await Promise.all(eligible.map(c=>run(c,article.path)));
  }
  async function choose(title:string,items:{id:string;label:string}[],windowId:string,preferred?:string) {
   const listener=ctx.ui.onAction('dialog',a=>{if(a.action==='click' && items.some(i=>i.id===a.nodeId)) ctx.ui.closeDialog({button:'choose',values:{id:a.nodeId}});});
-  try{return await ctx.ui.showDialog({title,view:{type:'stack',gap:10,children:items.map(i=>({type:'button',id:i.id,label:i.label}))},buttons:[{id:'cancel',label:'取消'},...(preferred?[{id:'selected',label:'选择新账号',variant:'primary' as const}]:[])]},{windowId}).then(r=>r.button==='selected'?{...r,values:{id:preferred}}:r);}finally{listener.dispose();}
+  try{return await ctx.ui.showDialog({title,view:{type:'stack',gap:10,children:items.map(i=>({type:'button',id:i.id,label:i.label}))},buttons:[{id:'cancel',label:messages.cancel},...(preferred?[{id:'selected',label:messages.selectNewAccount,variant:'primary' as const}]:[])]},{windowId}).then(r=>r.button==='selected'?{...r,values:{id:preferred}}:r);}finally{listener.dispose();}
  }
  async function add(windowId='main') {
-  const list=await ctx.publish.list();const choice=await choose('选择平台',list.map(t=>({id:t.id,label:t.name})),windowId);const t=list.find(t=>t.id===choice.values.id);if(!t) return;
+  const list=await ctx.publish.list();const choice=await choose(messages.selectPlatform,list.map(t=>({id:t.id,label:t.name})),windowId);const t=list.find(t=>t.id===choice.values.id);if(!t) return;
   let accountId:string|null=null;
   if(t.needsAccount) {
    let preferred:string|undefined;
-   for(;;){const list=await ctx.publish.listAccounts(t.id);const result=await choose('选择账号',[...list.map(a=>({id:a.id,label:a.label})),{id:'new-account',label:'添加新账号'}],windowId,preferred);
+   for(;;){const list=await ctx.publish.listAccounts(t.id);const result=await choose(messages.selectAccount,[...list.map(a=>({id:a.id,label:a.label})),{id:'new-account',label:messages.addNewAccount}],windowId,preferred);
     if(result.values.id==='new-account'){try{preferred=(await ctx.publish.addAccount(t.id,{windowId}))?.id;}catch(e){ctx.ui.notify({level:'error',title:(e as Error).message});}continue;}
     const account=list.find(a=>a.id===result.values.id);if(!account) return;accountId=account.id;break;
    }
   }
   cards.push({id:crypto.randomUUID(),targetId:t.id,accountId,options:Object.fromEntries((t.options??[]).map(o=>[o.key,o.default]))});await persist();await refresh();
  }
- ctx.commands.register('saffron.quick-publish.publishCard',{run:async()=>{const card=cards.find(c=>c.id===selected);if(card) await run(card);else ctx.ui.notify({level:'info',title:'请先选中一张卡片'});}});
+ ctx.commands.register('saffron.quick-publish.publishCard',{run:async()=>{const card=cards.find(c=>c.id===selected);if(card) await run(card);else ctx.ui.notify({level:'info',title:messages.selectCardFirst});}});
  const allCommand=ctx.commands.register('saffron.quick-publish.publishAll',{enabled:false,run:()=>all()});
  ctx.commands.register('saffron.quick-publish.addCard',{run:()=>add()});
  ctx.workspace.onDidChangeCurrent(a=>{current=a;void refresh();});ctx.workspace.onDidChangeMeta(path=>{if(path===current?.path) void refresh();});ctx.publish.onDidChangeTargets(()=>{void refresh();});
  ctx.ui.onAction('cards',async a=>{
-  if(a.action==='select'){selected=a.nodeId;await refresh();return;}
+  if(a.action==='select'){selected=typeof a.value==='string' && cards.some(c=>c.id===a.value)?a.value:a.nodeId;await refresh();return;}
   if(a.nodeId==='window'){await ctx.ui.openWindow('cards');return;}
   if(a.nodeId==='add'){await add(a.windowId);return;}if(a.nodeId==='all'){await all(a.windowId);return;}
   if(a.nodeId==='cards' && a.action==='reorder' && Array.isArray(a.value)) {const order=a.value as string[];if(order.length===cards.length && new Set(order).size===cards.length && order.every(id=>cards.some(c=>c.id===id))){cards=order.map(id=>cards.find(c=>c.id===id)!);await persist();await refresh();}return;}
