@@ -619,6 +619,14 @@ for (const theme of ['light', 'dark']) {
     await page.getByRole('button', { name: '便捷发布', exact: true }).click();
     await capture('A2-writing-only');
     await page.keyboard.press('Meta+Shift+F');
+    for (const selector of [
+      '.topbar',
+      '.activity',
+      '.files',
+      '.plugins',
+      '.statusbar',
+    ])
+      await expect(page.locator(selector)).toBeHidden();
     await capture('A3-focus');
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: '文章列表', exact: true }).click();
