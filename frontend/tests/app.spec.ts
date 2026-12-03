@@ -696,8 +696,16 @@ for (const theme of ['light', 'dark']) {
       page,
       "backend.document.save=async req=>{backend.control.failNextSave('io');return window.originalSave(req)};editorHost.insertMarkdown('重试状态。');void editorHost.flush().catch(()=>{})",
     );
-    await expect(page.locator('.statusbar')).toContainText('无法读写文件');
+    await expect(page.locator('.statusbar')).toContainText(
+      '保存失败 · 无法读写文件',
+    );
     await capture('B4-save-failed');
+    await page
+      .locator('.statusbar')
+      .getByRole('button', { name: '详情' })
+      .click();
+    await expect(page.getByRole('dialog', { name: '保存失败' })).toBeVisible();
+    await page.getByRole('button', { name: '关闭', exact: true }).click();
     await evalApp(
       page,
       'backend.document.save=window.originalSave;await editorHost.flush()',

@@ -18,6 +18,7 @@ export const messages = {
   'commands.theme': '切换主题',
   'editor.saved': '已保存',
   'editor.saving': '正在保存…',
+  'editor.failed': '保存失败',
   'editor.paused': '自动保存已暂停',
   'editor.conflict': '已在 Saffron 外修改',
   'editor.disk': '使用磁盘版本',
