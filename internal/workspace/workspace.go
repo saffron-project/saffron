@@ -171,7 +171,7 @@ func (s *Service) monitor(root string, w *fsnotify.Watcher, stop, done chan stru
 		errs = w.Errors
 	}
 	pending := false
-	touched := map[string]bool{}
+	touched := map[string]fsnotify.Op{}
 	treeAt := time.Time{}
 	for {
 		select {
@@ -183,7 +183,7 @@ func (s *Service) monitor(root string, w *fsnotify.Watcher, stop, done chan stru
 			} else {
 				pending = true
 				if rel, err := filepath.Rel(root, event.Name); err == nil {
-					touched[filepath.ToSlash(rel)] = true
+					touched[filepath.ToSlash(rel)] |= event.Op
 				}
 			}
 		case e, ok := <-errs:
@@ -199,7 +199,10 @@ func (s *Service) monitor(root string, w *fsnotify.Watcher, stop, done chan stru
 				pending = false
 				next := snapshot(root)
 				changed := false
-				for rel := range touched {
+				for rel, op := range touched {
+					if op&(fsnotify.Remove|fsnotify.Rename) != 0 {
+						s.doc.OnIdentityChange(rel)
+					}
 					s.titlesMu.Lock()
 					delete(s.titles, rel)
 					s.titlesMu.Unlock()
@@ -208,7 +211,7 @@ func (s *Service) monitor(root string, w *fsnotify.Watcher, stop, done chan stru
 						changed = true
 					}
 				}
-				touched = map[string]bool{}
+				touched = map[string]fsnotify.Op{}
 				unlock := s.doc.BeginLibraryMutation()
 				for p := range old {
 					if _, ok := next[p]; !ok {

@@ -50,6 +50,7 @@ type identity struct {
 	token, seen, own string
 	watch            bool
 	parents          map[string]string
+	file             os.FileInfo
 }
 
 // One library mutex also serializes writes to each path. Events must not reenter services.
@@ -194,6 +195,15 @@ func (p parsed) encode(changed bool) ([]byte, error) {
 				return nil, apperr.Wrap(apperr.Invalid, "cannot encode metadata", e)
 			}
 			enc.Close()
+			// Reparse the emitted YAML: aliases may still reference a removed anchor.
+			var verified yaml.Node
+			if err := yaml.Unmarshal(buf.Bytes(), &verified); err != nil {
+				return nil, apperr.Wrap(apperr.Invalid, "metadata edit would invalidate YAML aliases", err)
+			}
+			var decoded map[string]any
+			if err := verified.Decode(&decoded); err != nil {
+				return nil, apperr.Wrap(apperr.Invalid, "metadata edit would invalidate YAML", err)
+			}
 			front = "---\n" + buf.String() + "---\n"
 			if p.nl == "\r\n" {
 				front = strings.ReplaceAll(front, "\n", "\r\n")
@@ -203,6 +213,9 @@ func (p parsed) encode(changed bool) ([]byte, error) {
 	body := strings.ReplaceAll(p.body, "\r\n", "\n")
 	if p.nl == "\r\n" {
 		body = strings.ReplaceAll(body, "\n", "\r\n")
+	}
+	if front != "" && body != "" && !strings.HasSuffix(front, "\n") {
+		front += p.nl
 	}
 	return []byte(p.bom + front + body), nil
 }
@@ -242,11 +255,20 @@ func (s *Service) read(path string, watch bool) (Doc, error) {
 		return Doc{}, e
 	}
 	p := parse(b)
+	info, err := os.Stat(abs)
+	if err != nil {
+		return Doc{}, apperr.File(err)
+	}
 	id := s.ids[path]
+	if id != nil && id.file != nil && !os.SameFile(id.file, info) {
+		s.Removed(path)
+		id = nil
+	}
 	if id == nil {
 		id = &identity{token: token(), parents: map[string]string{}}
 		s.ids[path] = id
 	}
+	id.file = info
 	h := hash(b)
 	if watch {
 		id.watch = true
@@ -329,6 +351,7 @@ func (s *Service) write(path, abs string, p parsed, changed bool, old []byte, mo
 	}
 	h := hash(data)
 	id.own = h
+	id.file, _ = os.Stat(abs)
 	if hash(old) != h && parse(old).body == p.body {
 		if len(id.parents) > 128 {
 			id.parents = map[string]string{}
@@ -350,6 +373,10 @@ func (b *Binding) Save(r SaveRequest) (SaveResult, error) {
 	}
 	id := s.ids[r.Path]
 	if r.RootEpoch != s.epoch || id == nil || r.WriteToken != id.token {
+		return conflict()
+	}
+	info, statErr := os.Stat(abs)
+	if statErr != nil || id.file == nil || !os.SameFile(id.file, info) {
 		return conflict()
 	}
 	if r.Resolve != "" && r.Resolve != "mine" {
@@ -413,7 +440,8 @@ func (b *Binding) Save(r SaveRequest) (SaveResult, error) {
 				v.FootComment = p.node.Content[idx+1].FootComment
 				v.HeadComment = p.node.Content[idx+1].HeadComment
 				v.LineComment = p.node.Content[idx+1].LineComment
-				p.node.Content[idx+1] = &v
+				v.Anchor = p.node.Content[idx+1].Anchor
+				*p.node.Content[idx+1] = v
 			} else {
 				p.node.Content = append(p.node.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: op.Key}, &v)
 			}
@@ -508,4 +536,27 @@ func (s *Service) Removed(path string) {
 			}
 		}
 	}
+}
+
+// OnIdentityChange consumes removal/rename provenance even if a replacement
+// already exists by the time the coalesced watcher batch is processed.
+func (s *Service) OnIdentityChange(path string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := s.ids[path]
+	if id == nil {
+		s.Removed(path) // Directory identity changes invalidate every tracked child.
+		return
+	}
+	abs, e := libpath.Resolve(s.root, path)
+	if e == nil && id.own != "" {
+		info, err := os.Stat(abs)
+		if err == nil && id.file != nil && os.SameFile(id.file, info) {
+			data, _, err := read(abs)
+			if err == nil && hash(data) == id.own {
+				return
+			}
+		}
+	}
+	s.Removed(path)
 }

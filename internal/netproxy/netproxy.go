@@ -168,11 +168,13 @@ func (b *Binding) Fetch(r Request) (Response, error) {
 		if errors.Is(e, context.DeadlineExceeded) {
 			code = apperr.Timeout
 		}
-		var ue *url.Error
-		if errors.As(e, &ue) {
-			e = ue.Err
-		}
-		return out, apperr.Wrap(code, "HTTP request failed", e)
+		// Neither net/http's wrapping text nor nested parser errors are safe:
+		// malformed redirect Locations can embed credentials outside url.Error.URL.
+		// Keep the safe request endpoint and a classified, fixed diagnostic only.
+		safe := &url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path}
+		failure := apperr.New(code, "HTTP request failed")
+		failure.Detail = safe.String() + ": request could not be completed"
+		return out, failure
 	}
 	defer res.Body.Close()
 	v, e := io.ReadAll(io.LimitReader(res.Body, limit+1))

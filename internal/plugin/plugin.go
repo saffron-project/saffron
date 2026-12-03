@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"saffron/internal/apperr"
 	"saffron/internal/store"
 	"strings"
@@ -292,8 +293,11 @@ func (b *Binding) InstallFromDir(abs string) (Info, error) {
 		return zero, apperr.File(e)
 	}
 	defer os.RemoveAll(tmp)
-	d, e := os.Open(tmp)
-	if e == nil {
+	if runtime.GOOS != "windows" {
+		d, err := os.Open(tmp)
+		if err != nil {
+			return zero, apperr.File(err)
+		}
 		e = d.Sync()
 		d.Close()
 	}

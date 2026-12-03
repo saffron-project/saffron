@@ -12,28 +12,58 @@ var shell32 = syscall.NewLazyDLL("shell32.dll")
 var user32 = syscall.NewLazyDLL("user32.dll")
 var kernel32 = syscall.NewLazyDLL("kernel32.dll")
 
-type fileOperation struct {
-	Window    uintptr
-	Operation uint32
-	From      *uint16
-	To        *uint16
-	Flags     uint16
-	Aborted   int32
-	Mappings  uintptr
-	Title     *uint16
+type comGUID struct {
+	A    uint32
+	B, C uint16
+	D    [8]byte
 }
+type comObject struct{ table *[23]uintptr }
 
+func (o *comObject) call(index int, args ...uintptr) uintptr {
+	r, _, _ := syscall.SyscallN(o.table[index], append([]uintptr{uintptr(unsafe.Pointer(o))}, args...)...)
+	return r
+}
+func failedHR(r uintptr) bool { return int32(uint32(r)) < 0 }
 func (s *Service) Trash(p string) error {
-	from, e := syscall.UTF16FromString(p)
-	if e != nil {
-		return apperr.File(e)
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	ole := syscall.NewLazyDLL("ole32.dll")
+	hr, _, _ := ole.NewProc("CoInitializeEx").Call(0, 2)
+	if failedHR(hr) {
+		return apperr.New(apperr.Unsupported, "recycle COM apartment unavailable")
 	}
-	from = append(from, 0)
-	op := fileOperation{Operation: 3, From: &from[0], Flags: 0x40 | 0x10 | 0x400 | 0x04}
-	r, _, _ := shell32.NewProc("SHFileOperationW").Call(uintptr(unsafe.Pointer(&op)))
-	runtime.KeepAlive(from)
-	if r != 0 || op.Aborted != 0 {
-		return apperr.New(apperr.IO, "Windows recycle operation failed or cancelled")
+	defer ole.NewProc("CoUninitialize").Call()
+	clsid := comGUID{0x3ad05575, 0x8857, 0x4850, [8]byte{0x92, 0x77, 0x11, 0xb8, 0x5b, 0xdb, 0x8e, 0x09}}
+	iid := comGUID{0x947aab5f, 0x0a5c, 0x4c13, [8]byte{0xb4, 0xd6, 0x4b, 0xf7, 0x83, 0x6f, 0xc9, 0xf8}}
+	var operation *comObject
+	hr, _, _ = ole.NewProc("CoCreateInstance").Call(uintptr(unsafe.Pointer(&clsid)), 0, 1, uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&operation)))
+	if failedHR(hr) || operation == nil {
+		return apperr.New(apperr.Unsupported, "recycle operation unavailable")
+	}
+	defer operation.call(2)
+	// RECYCLEONDELETE forbids a permanent-delete fallback; EARLYFAILURE stops
+	// immediately if the target cannot be recycled. All supported Wails Windows
+	// versions include these flags (introduced in Windows 8).
+	if failedHR(operation.call(5, 0x00080000|0x00100000|0x0400|0x0010|0x0004)) {
+		return apperr.New(apperr.Unsupported, "recycling is unavailable")
+	}
+	name, err := syscall.UTF16PtrFromString(p)
+	if err != nil {
+		return apperr.File(err)
+	}
+	shellIID := comGUID{0x43826d1e, 0xe718, 0x42ee, [8]byte{0xbc, 0x55, 0xa1, 0xe2, 0x61, 0xc3, 0x7b, 0xfe}}
+	var item *comObject
+	hr, _, _ = shell32.NewProc("SHCreateItemFromParsingName").Call(uintptr(unsafe.Pointer(name)), 0, uintptr(unsafe.Pointer(&shellIID)), uintptr(unsafe.Pointer(&item)))
+	if failedHR(hr) || item == nil {
+		return apperr.New(apperr.IO, "cannot resolve recycle item")
+	}
+	defer item.call(2)
+	if failedHR(operation.call(18, uintptr(unsafe.Pointer(item)), 0)) || failedHR(operation.call(21)) {
+		return apperr.New(apperr.Unsupported, "item could not be recycled")
+	}
+	var aborted int32
+	if failedHR(operation.call(22, uintptr(unsafe.Pointer(&aborted)))) || aborted != 0 {
+		return apperr.New(apperr.IO, "recycle operation aborted")
 	}
 	return nil
 }
@@ -60,7 +90,13 @@ func openURL(u string) error {
 func (s *Service) WriteClipboard(c Clipboard) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	r, _, _ := user32.NewProc("OpenClipboard").Call(0)
+	class, _ := syscall.UTF16PtrFromString("STATIC")
+	owner, _, _ := user32.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(class)), 0, 0, 0, 0, 0, 0, ^uintptr(2), 0, 0, 0)
+	if owner == 0 {
+		return apperr.New(apperr.IO, "clipboard owner window unavailable")
+	}
+	defer user32.NewProc("DestroyWindow").Call(owner)
+	r, _, _ := user32.NewProc("OpenClipboard").Call(owner)
 	if r == 0 {
 		return apperr.New(apperr.IO, "clipboard busy")
 	}

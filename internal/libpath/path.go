@@ -1,7 +1,6 @@
 package libpath
 
 import (
-	"net/url"
 	"os"
 	"path/filepath"
 	"saffron/internal/apperr"
@@ -20,8 +19,17 @@ func Resolve(root, rel string) (string, error) {
 	if root == "" {
 		return "", apperr.New(apperr.OutsideLibrary, "no library open")
 	}
-	decoded, e := url.PathUnescape(rel)
-	if e != nil || decoded != rel || filepath.IsAbs(rel) || strings.ContainsAny(rel, "\\:\x00") {
+	// Internal paths are literal names. Only reserved encoded separators and
+	// encoded traversal segments are rejected; a bare percent is valid.
+	lower := strings.ToLower(rel)
+	encodedUnsafe := strings.Contains(lower, "%2f") || strings.Contains(lower, "%5c")
+	for _, seg := range strings.Split(lower, "/") {
+		dots := strings.ReplaceAll(seg, "%2e", ".")
+		if dots == "." || dots == ".." {
+			encodedUnsafe = true
+		}
+	}
+	if encodedUnsafe || filepath.IsAbs(rel) || strings.ContainsAny(rel, "\\:\x00") {
 		return "", apperr.New(apperr.Invalid, "invalid relative path")
 	}
 	if rel != "" {

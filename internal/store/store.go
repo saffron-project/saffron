@@ -5,9 +5,7 @@ import (
 	"database/sql"
 	"embed"
 	"encoding/json"
-	"errors"
-	"fmt"
-	sqlite "modernc.org/sqlite"
+	_ "modernc.org/sqlite"
 	"os"
 	"path/filepath"
 	"saffron/internal/apperr"
@@ -36,6 +34,23 @@ func Open(path string) (OpenResult, error) {
 	if future > 1 {
 		return out, newerVersion()
 	}
+	corrupt, e := probeExisting(path)
+	if e != nil {
+		return out, e
+	}
+	if corrupt {
+		backup, err := backupFamily(path, os.Rename)
+		if err != nil {
+			return out, err
+		}
+		fresh, err := Open(path)
+		if err != nil {
+			return OpenResult{}, err
+		}
+		fresh.Reset = true
+		fresh.BackupPath = backup
+		return fresh, nil
+	}
 	d, e := sql.Open("sqlite", path)
 	if e != nil {
 		return out, apperr.File(e)
@@ -47,34 +62,11 @@ func Open(path string) (OpenResult, error) {
 		d.Close()
 		return out, newerVersion()
 	}
-	var check string
-	if e == nil {
-		e = d.QueryRow("PRAGMA quick_check").Scan(&check)
-		if e == nil && check != "ok" {
-			e = fmt.Errorf("quick_check: %s", check)
-		}
-	}
 	if e != nil {
-		var se *sqlite.Error
-		corrupt := (errors.As(e, &se) && (se.Code()&255 == 11 || se.Code()&255 == 26)) || (check != "" && check != "ok")
 		d.Close()
-		if !corrupt {
-			return out, apperr.File(e)
-		}
-		suffix := ".corrupt-" + time.Now().UTC().Format("20060102T150405.000000000")
-		for _, tail := range []string{"", "-wal", "-shm"} {
-			if _, e := os.Stat(path + tail); os.IsNotExist(e) {
-				continue
-			}
-			if e := os.Rename(path+tail, path+tail+suffix); e != nil {
-				return out, apperr.File(e)
-			}
-		}
-		out, e = Open(path)
-		out.Reset = true
-		out.BackupPath = path + suffix
-		return out, e
+		return out, apperr.File(e)
 	}
+
 	for _, q := range []string{"PRAGMA journal_mode=WAL", "PRAGMA synchronous=NORMAL", "PRAGMA foreign_keys=ON", "PRAGMA busy_timeout=5000"} {
 		if _, e = d.Exec(q); e != nil {
 			d.Close()

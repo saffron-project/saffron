@@ -54,6 +54,7 @@ func (s *Service) SetRoot(root string)                                          
 func (s *Service) ExtractTitle(head []byte) string                                // workspace 标题索引用；head 为文章开头不超过 64 KB
 func (s *Service) BeginLibraryMutation() func()                                   // workspace 结构变更与资源写入使用；返回解锁函数
 func (s *Service) UpdateFrontMatter(path string, edit func(m *yaml.Node) error) error // history 使用；m 一定是映射节点
+func (s *Service) OnIdentityChange(path string) // workspace: Remove/Rename provenance, including immediate recreation
 func (s *Service) OnDiskChange(path string)                                       // workspace：文件被写入或创建
 func (s *Service) Removed(path string)                                            // workspace：文件或文件夹被删除，可为前缀
 func (s *Service) Moved(from, to string)                                          // workspace：文件或文件夹被改名，可为前缀
