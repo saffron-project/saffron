@@ -801,9 +801,11 @@ test('article selection keeps one moving highlight and can reverse mid-flight', 
     .toBe(false);
   await folder.click();
   await expect(last).toBeHidden();
-  expect(await tree.evaluate((element) => element.scrollHeight)).toBe(
-    await tree.evaluate((element) => element.clientHeight),
-  );
+  expect(
+    await tree.evaluate(
+      (element) => element.scrollHeight - element.clientHeight,
+    ),
+  ).toBe(0);
 });
 test('keyboard tree focus directs rename and trash to the focused row', async ({
   page,

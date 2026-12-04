@@ -12,7 +12,7 @@
    if (!highlight) return;
 
    let movement: Animation | undefined;
-   let movesHighlight = false;
+   let movementBottom: number | undefined;
    let targetTop: number | undefined;
    let keyboard = false;
    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -25,7 +25,7 @@
      keyboard = true;
    }, input);
    reduced.addEventListener('change', () => {
-     if (reduced.matches && movesHighlight) movement?.cancel();
+     if (reduced.matches && movementBottom !== undefined) movement?.cancel();
    }, { signal: listeners.signal });
 
    const update = () => {
@@ -42,23 +42,28 @@
      const transform = (y: number, width = 1, height = row.height) =>
        `translateY(${y}px) scale(${width}, ${height / row.height})`;
      const target = transform(top);
+     // A running transform can keep the scroll area tall after a folder closes.
+     const contentBottom = (tree.lastElementChild?.getBoundingClientRect().bottom ?? row.bottom) - origin;
+     if (movementBottom !== undefined && movementBottom > contentBottom + 1) {
+       movement?.cancel();
+       movementBottom = undefined;
+     }
      const current = highlight.hidden ? null : highlight.getBoundingClientRect();
      highlight.hidden = false;
      if (targetTop === top) return;
      targetTop = top;
      highlight.style.transform = target;
      movement?.cancel();
+     movementBottom = undefined;
      if (!current || !highlight.animate) return;
-     movesHighlight = !matchMedia(reduced.media).matches;
-     if (!movesHighlight) {
+     if (matchMedia(reduced.media).matches) {
        movement = highlight.animate([{ opacity: 0.55 }, { opacity: 1 }], 150);
        return;
      }
 
-     // The old row can have disappeared when its folder collapsed.
-     const contentBottom = tree.lastElementChild?.getBoundingClientRect().bottom ?? row.bottom;
-     if (current.bottom > contentBottom + 1) return;
-
+     const currentBottom = current.bottom - origin;
+     if (currentBottom > contentBottom + 1) return;
+     movementBottom = Math.max(currentBottom, row.bottom - origin);
      const from = current.top - origin;
      const distance = top - from;
      const stretch = Math.min(Math.abs(distance) * 0.3, row.height * 0.65);
