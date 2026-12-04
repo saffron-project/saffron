@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { parse, wordCount } from '@saffron/markdown';
 
 const pluginRoot = process.env.SAFFRON_PLUGIN_DIR || path.resolve('../plugins');
@@ -108,21 +108,30 @@ async function evalApp(page: any, body: string) {
     `(async()=>{const {backend}=await import('/src/bridge/index.ts');const {editorHost}=await import('/src/editor-host/index.ts');${body}})()`,
   );
 }
-async function writingSurfaceBottom(page: any) {
-  const shot = await page.screenshot();
-  const colors = await page.evaluate(() => ({
-    surface: getComputedStyle(document.querySelector('.writing')!)
-      .backgroundColor,
-    background: getComputedStyle(document.body).backgroundColor,
-  }));
+async function writingSurfacePixels(page: Page, transitioning = false) {
+  const frame = await page.evaluate((transitioning) => {
+    const writing = document.querySelector('.writing')!;
+    const bounds = writing.getBoundingClientRect();
+    const group = getComputedStyle(
+      document.documentElement,
+      '::view-transition-group(main-surface)',
+    );
+    const origin = transitioning
+      ? new DOMMatrix(group.transform)
+      : { e: bounds.left, f: bounds.top };
+    const left = origin.e;
+    const width = transitioning ? Number.parseFloat(group.width) : bounds.width;
+    return {
+      columns: [left + 32, left + width / 2, left + width - 32].map(Math.floor),
+      bottom: Math.round(bounds.bottom),
+      corner: { x: Math.floor(left + 3), y: Math.floor(origin.f + 3) },
+      surface: getComputedStyle(writing).backgroundColor,
+      background: getComputedStyle(document.body).backgroundColor,
+    };
+  }, transitioning);
+  const shot = await page.screenshot({ scale: 'css' });
   return page.evaluate(
-    async ({
-      data,
-      colors,
-    }: {
-      data: string;
-      colors: { surface: string; background: string };
-    }) => {
+    async ({ data, frame }) => {
       const img = new Image();
       img.src = data;
       await img.decode();
@@ -136,21 +145,53 @@ async function writingSurfaceBottom(page: any) {
           .match(/[\d.]+/g)!
           .slice(0, 3)
           .map(Number);
-      const surface = parse(colors.surface);
-      const background = parse(colors.background);
+      const surface = parse(frame.surface);
+      const background = parse(frame.background);
       const distance = (a: number[], b: number[]) =>
         a.reduce((sum, value, i) => sum + (value - b[i]) ** 2, 0);
-      const x = Math.floor(img.width / 2);
-      for (let y = img.height - 1; y >= 0; y--) {
-        const pixel = [...context.getImageData(x, y, 1, 1).data.slice(0, 3)];
+      const isSurface = (pixel: number[]) => {
         const fromSurface = distance(pixel, surface);
-        if (fromSurface <= distance(pixel, background) && fromSurface < 900)
-          return y;
-      }
-      return -1;
+        return fromSurface <= distance(pixel, background) && fromSurface < 900;
+      };
+      const bottom = frame.columns.map((x) => {
+        const pixels = context.getImageData(x, 0, 1, img.height).data;
+        for (let y = Math.min(frame.bottom + 5, img.height - 1); y >= 0; y--) {
+          const pixel = Array.from(pixels.subarray(y * 4, y * 4 + 3));
+          if (isSurface(pixel)) return y;
+        }
+        return -1;
+      });
+      const { x, y } = frame.corner;
+      const corner = Array.from(
+        context.getImageData(x, y, 1, 1).data.slice(0, 3),
+      );
+      return { bottom, cornerIsSurface: isSurface(corner) };
     },
-    { data: `data:image/png;base64,${shot.toString('base64')}`, colors },
+    { data: `data:image/png;base64,${shot.toString('base64')}`, frame },
   );
+}
+type TransitionTestWindow = Window & {
+  layoutTransition?: ViewTransition;
+};
+
+async function seekLayoutTransition(page: Page, time: number) {
+  return page.evaluate(async (time) => {
+    const transition = (window as TransitionTestWindow).layoutTransition;
+    if (!transition) return false;
+    await transition.ready;
+    const animations = document
+      .getAnimations()
+      .filter(
+        (animation) =>
+          animation instanceof CSSAnimation &&
+          animation.animationName.includes('view-transition'),
+      );
+    for (const animation of animations) {
+      animation.pause();
+      animation.currentTime = time;
+    }
+    return animations.length > 0;
+  }, time);
 }
 const fixtureManifest = (id: string) => ({
   id,
@@ -983,33 +1024,104 @@ for (const theme of ['light', 'dark']) {
 test('sidebar transitions keep the writing surface bottom stable', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await page.emulateMedia({
+    colorScheme: 'dark',
+    reducedMotion: 'no-preference',
+  });
   await page.addInitScript(() => {
     const seed = (window as any).__SAFFRON_SEED__;
     seed.appState.layout.panels = [
       { id: 'core.history', open: true, height: 300 },
     ];
+    const start = document.startViewTransition?.bind(document);
+    if (start) {
+      document.startViewTransition = (update) => {
+        const transition = start(update);
+        (window as TransitionTestWindow).layoutTransition = transition;
+        return transition;
+      };
+    }
   });
   await page.goto('/');
   await expect(page.getByRole('textbox', { name: '文章标题' })).toHaveText(
     '春天的第一篇',
   );
-  const baseline = await writingSurfaceBottom(page);
-  expect(baseline).toBeGreaterThan(900);
-  const checkTransition = async (action: () => Promise<unknown>) => {
-    await action();
-    await page.waitForTimeout(100);
-    expect(
-      Math.abs((await writingSurfaceBottom(page)) - baseline),
-    ).toBeLessThanOrEqual(2);
-    await page.waitForTimeout(300);
-    expect(await writingSurfaceBottom(page)).toBe(baseline);
+  await expect(page.locator('.writing')).toHaveCSS(
+    'background-color',
+    'rgb(28, 29, 32)',
+  );
+  const baseline = (await writingSurfacePixels(page)).bottom[1];
+  expect(baseline).toBeGreaterThan(600);
+  const supportsTransitions = await page.evaluate(
+    () => !!document.startViewTransition,
+  );
+  const checkBottom = async (transitioning = false) => {
+    const { bottom } = await writingSurfacePixels(page, transitioning);
+    for (const y of bottom)
+      expect(Math.abs(y - baseline)).toBeLessThanOrEqual(2);
   };
-  await checkTransition(() => page.keyboard.press('Meta+Shift+E'));
-  await checkTransition(() => page.keyboard.press('Meta+Shift+E'));
-  await checkTransition(() =>
-    page.getByRole('button', { name: '发布历史', exact: true }).click(),
-  );
-  await checkTransition(() =>
-    page.getByRole('button', { name: '发布历史', exact: true }).click(),
-  );
+  const stopTransition = () =>
+    page.evaluate(async () => {
+      const transition = (window as TransitionTestWindow).layoutTransition;
+      transition?.skipTransition();
+      await transition?.finished;
+    });
+  const checkMotion = async () => {
+    for (const time of [36, 95, 210]) {
+      expect(await seekLayoutTransition(page, time)).toBe(true);
+      await checkBottom(true);
+    }
+    await stopTransition();
+  };
+  const history = page.getByRole('button', { name: '发布历史', exact: true });
+  const panel = page.getByRole('toolbar', { name: '发布历史' });
+  const files = page.locator('.files');
+  for (const [button, section] of [
+    [history, panel],
+    [page.getByRole('button', { name: '文章列表', exact: true }), files],
+  ]) {
+    for (const open of [false, true]) {
+      await button.click();
+      if (supportsTransitions) await checkMotion();
+      if (open) await expect(section).toBeVisible();
+      else await expect(section).toBeHidden();
+      await checkBottom();
+    }
+  }
+
+  if (supportsTransitions) {
+    await history.click();
+    expect(await seekLayoutTransition(page, 36)).toBe(true);
+    await history.press('Space');
+    await expect(panel).toBeVisible();
+    await checkMotion();
+    await checkBottom();
+
+    const windowShell = page.locator('.window');
+    for (const focus of [true, false]) {
+      expect((await writingSurfacePixels(page)).cornerIsSurface).toBe(!focus);
+      await page.keyboard.press('Meta+Shift+F');
+      expect(await seekLayoutTransition(page, 0)).toBe(true);
+      expect((await writingSurfacePixels(page, true)).cornerIsSurface).toBe(
+        !focus,
+      );
+      await stopTransition();
+      if (focus) await expect(windowShell).toHaveClass(/\bfocus\b/);
+      else await expect(windowShell).not.toHaveClass(/\bfocus\b/);
+    }
+  }
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(() => {
+    delete (window as TransitionTestWindow).layoutTransition;
+  });
+  await history.click();
+  await expect(panel).toBeHidden();
+  expect(
+    await page.evaluate(
+      () => !!(window as TransitionTestWindow).layoutTransition,
+    ),
+  ).toBe(false);
+  await checkBottom();
 });
