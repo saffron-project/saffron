@@ -5,6 +5,7 @@ import type {
   ViewAction,
   ViewNode,
 } from '@saffron/plugin-api';
+import { tick } from 'svelte';
 import { get, writable } from 'svelte/store';
 import {
   backend,
@@ -88,7 +89,10 @@ export interface ActiveDialog {
 export const dialog = writable<ActiveDialog | null>(null);
 const queue: ActiveDialog[] = [];
 let noticeId = 0,
-  layoutTimer: ReturnType<typeof setTimeout>;
+  layoutTimer: ReturnType<typeof setTimeout>,
+  themeTransitionSeq = 0,
+  pendingThemeLink: HTMLLinkElement | null = null,
+  pendingThemeTimer: ReturnType<typeof setTimeout> | undefined;
 export function notify(n: Notice) {
   const id = ++noticeId;
   notices.update((ns) => [...ns, { ...n, id }]);
@@ -124,33 +128,72 @@ export function persistLayout() {
     void backend.appstate.set('layout', get(state).layout);
   }, 500);
 }
-export function togglePanel(id: string) {
-  mutate((s) => {
-    const p = s.layout.panels.find((p) => p.id === id);
-    if (p) p.open = !p.open;
-    else s.layout.panels.push({ id, open: true, height: 260 });
+export function transitionState(update: () => void) {
+  const reduced =
+    typeof matchMedia !== 'undefined' &&
+    matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const startViewTransition =
+    typeof document === 'undefined'
+      ? undefined
+      : document.startViewTransition?.bind(document);
+  if (reduced || !startViewTransition) {
+    update();
+    return;
+  }
+  const transition = startViewTransition(async () => {
+    update();
+    await tick();
   });
+  void transition.updateCallbackDone.catch(() => {});
+  void transition.finished.catch(() => {});
+}
+export function togglePanel(id: string) {
+  transitionState(() =>
+    mutate((s) => {
+      s.settingsPage = null;
+      const p = s.layout.panels.find((p) => p.id === id);
+      if (p) p.open = !p.open;
+      else s.layout.panels.push({ id, open: true, height: 260 });
+    }),
+  );
   persistLayout();
 }
 export function openSettingsPage(pluginId?: string) {
-  mutate((s) => {
-    s.settingsPage = pluginId || 'general';
-    s.focus = false;
-  });
+  transitionState(() =>
+    mutate((s) => {
+      s.settingsPage = pluginId || 'general';
+      s.focus = false;
+    }),
+  );
+}
+export function closeSettingsPage() {
+  transitionState(() =>
+    mutate((s) => {
+      s.settingsPage = null;
+    }),
+  );
+}
+export function toggleSettings() {
+  if (get(state).settingsPage) closeSettingsPage();
+  else openSettingsPage();
 }
 export function movePanelToWindow(key: string) {
-  mutate((s) => {
-    const p = s.layout.panels.find((p) => p.id === key);
-    if (p) p.open = false;
-  });
+  transitionState(() =>
+    mutate((s) => {
+      const p = s.layout.panels.find((p) => p.id === key);
+      if (p) p.open = false;
+    }),
+  );
   persistLayout();
 }
 export function restorePanel(key: string) {
-  mutate((s) => {
-    const p = s.layout.panels.find((p) => p.id === key);
-    if (p) p.open = true;
-    else s.layout.panels.push({ id: key, open: true, height: 260 });
-  });
+  transitionState(() =>
+    mutate((s) => {
+      const p = s.layout.panels.find((p) => p.id === key);
+      if (p) p.open = true;
+      else s.layout.panels.push({ id: key, open: true, height: 260 });
+    }),
+  );
   persistLayout();
 }
 export const registry = {
@@ -369,16 +412,83 @@ export function applyTheme() {
   const selected =
     choices.find((c) => `${c.pluginId}/${c.id}` === s.settings.theme) ||
     choices.find((c) => c.kind === (dark ? 'dark' : 'light'));
+  const applyFallbackTheme = () => {
+    if (selected) delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  };
+  const href = selected
+    ? `/plugins/${selected.pluginId}/${selected.css}?v=${selected.version}`
+    : '';
   let link = document.getElementById('theme') as HTMLLinkElement | null;
-  if (selected) {
-    if (!link) {
-      link = document.createElement('link');
-      link.id = 'theme';
-      link.rel = 'stylesheet';
-      document.head.append(link);
-    }
-    link.href = `/plugins/${selected.pluginId}/${selected.css}?v=${selected.version}`;
-  } else link?.remove();
+  const currentHref =
+    pendingThemeLink?.getAttribute('href') || link?.getAttribute('href') || '';
+  if (currentHref === href) {
+    applyFallbackTheme();
+    return;
+  }
+  if (pendingThemeLink) {
+    clearTimeout(pendingThemeTimer);
+    pendingThemeLink.remove();
+    pendingThemeLink = null;
+  }
+  const animated =
+    !!link &&
+    typeof matchMedia !== 'undefined' &&
+    !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const transitionId = ++themeTransitionSeq;
+  if (animated) document.documentElement.classList.add('theme-switching');
+  const finish = () => {
+    if (!animated) return;
+    setTimeout(() => {
+      if (transitionId === themeTransitionSeq)
+        document.documentElement.classList.remove('theme-switching');
+    }, 320);
+  };
+  if (!href) {
+    applyFallbackTheme();
+    link?.remove();
+    finish();
+    return;
+  }
+  if (!link) {
+    applyFallbackTheme();
+    link = document.createElement('link');
+    link.id = 'theme';
+    link.rel = 'stylesheet';
+    link.href = href;
+    document.head.append(link);
+    return;
+  }
+  const current = link;
+  const next = document.createElement('link');
+  next.rel = 'stylesheet';
+  next.href = href;
+  let committed = false;
+  const commit = () => {
+    if (committed || pendingThemeLink !== next) return;
+    committed = true;
+    clearTimeout(timer);
+    if (pendingThemeLink === next) pendingThemeLink = null;
+    applyFallbackTheme();
+    next.id = 'theme';
+    current.remove();
+    finish();
+  };
+  const cancel = () => {
+    if (committed || pendingThemeLink !== next) return;
+    committed = true;
+    clearTimeout(timer);
+    if (pendingThemeLink === next) pendingThemeLink = null;
+    next.remove();
+    if (transitionId === themeTransitionSeq)
+      document.documentElement.classList.remove('theme-switching');
+  };
+  const timer = setTimeout(cancel, 5000);
+  pendingThemeLink = next;
+  pendingThemeTimer = timer;
+  next.addEventListener('load', commit, { once: true });
+  next.addEventListener('error', cancel, { once: true });
+  document.head.append(next);
 }
 export async function initialize() {
   backend.events.on('app:notice', notify);
@@ -623,9 +733,12 @@ export async function initialize() {
     'toggleArticleList',
     '开关文章列表',
     () => {
-      mutate((s) => {
-        s.layout.articleList.open = !s.layout.articleList.open;
-      });
+      transitionState(() =>
+        mutate((s) => {
+          s.settingsPage = null;
+          s.layout.articleList.open = !s.layout.articleList.open;
+        }),
+      );
       persistLayout();
     },
     'Mod+Shift+E',
@@ -635,9 +748,11 @@ export async function initialize() {
     'toggleFocus',
     t('commands.focus'),
     () =>
-      mutate((s) => {
-        s.focus = !s.focus;
-      }),
+      transitionState(() =>
+        mutate((s) => {
+          s.focus = !s.focus;
+        }),
+      ),
     'Mod+Shift+F',
   );
   add('openSettings', '打开设置', () => openSettingsPage(), 'Mod+,');
@@ -683,9 +798,13 @@ export async function initialize() {
     );
   });
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && get(state).focus)
-      mutate((s) => {
-        s.focus = false;
-      });
+    if (e.key !== 'Escape' || get(dialog)) return;
+    if (get(state).settingsPage) closeSettingsPage();
+    else if (get(state).focus)
+      transitionState(() =>
+        mutate((s) => {
+          s.focus = false;
+        }),
+      );
   });
 }

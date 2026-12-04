@@ -13,9 +13,15 @@ const commands = new Map<string, Command>(),
   recent: string[] = [];
 let articleList = false,
   opener: (p: string) => void = () => {};
-export const palette = writable<{ open: boolean; query: string }>({
+let paletteInstance = 0;
+export const palette = writable<{
+  open: boolean;
+  query: string;
+  instance: number;
+}>({
   open: false,
   query: '',
+  instance: 0,
 });
 export function register(c: Command) {
   if (commands.has(c.id)) throw Error('Duplicate command ' + c.id);
@@ -53,7 +59,12 @@ export function list() {
     });
 }
 export function openPalette(mode: 'commands' | 'files') {
-  palette.set({ open: true, query: mode === 'commands' ? '>' : '' });
+  paletteInstance += 1;
+  palette.set({
+    open: true,
+    query: mode === 'commands' ? '>' : '',
+    instance: paletteInstance,
+  });
 }
 export function setArticleOpener(fn: typeof opener) {
   opener = fn;

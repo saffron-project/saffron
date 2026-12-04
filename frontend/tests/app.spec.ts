@@ -189,7 +189,21 @@ test('custom SVG panel icons load from plugin resources', async ({ page }) => {
 test('commands, article creation, settings and focus mode', async ({
   page,
 }, info) => {
+  await page.addInitScript(`
+    const original=document.startViewTransition?.bind(document);
+    if(original){window.__viewTransitions=0;document.startViewTransition=callback=>{window.__viewTransitions++;return original(callback)}}
+  `);
   await page.goto('/');
+  await expect(page.getByRole('textbox', { name: '文章标题' })).toHaveText(
+    '春天的第一篇',
+  );
+  await page.keyboard.press('Meta+Shift+P');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Meta+Shift+P');
+  await expect(
+    page.getByRole('textbox', { name: '搜索命令或文章' }),
+  ).toBeFocused();
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Meta+Shift+P');
   await page.getByRole('textbox', { name: '搜索命令或文章' }).fill('>新建文章');
   await page.keyboard.press('Enter');
@@ -203,6 +217,23 @@ test('commands, article creation, settings and focus mode', async ({
   await expect(
     page.getByRole('heading', { name: '通用', exact: true }),
   ).toBeVisible();
+  await page.evaluate(
+    "import('/src/shell/index.ts').then(({registry})=>registry.dialog({title:'测试模态',view:{type:'text',text:'modal'},buttons:[{id:'close',label:'关闭'}],dismissible:false},{},()=>{},()=>{}))",
+  );
+  const modal = page.getByRole('dialog', { name: '测试模态', exact: true });
+  await expect(modal).toBeVisible();
+  await page.mouse.click(12, 12);
+  await page.keyboard.press('Escape');
+  await expect(modal).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: '通用', exact: true }),
+  ).toBeVisible();
+  await modal.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(modal).toHaveCount(0);
+  if (await page.evaluate(() => !!document.startViewTransition))
+    expect(
+      await page.evaluate(() => (window as any).__viewTransitions),
+    ).toBeGreaterThan(0);
   await page
     .locator('.settings')
     .getByRole('button', { name: '深色', exact: true })
@@ -215,7 +246,11 @@ test('commands, article creation, settings and focus mode', async ({
   await page.screenshot({
     path: `/tmp/saffron-${info.project.name}-settings.png`,
   });
-  await page.getByRole('button', { name: '返回写作' }).click();
+  await expect(page.getByRole('button', { name: '返回写作' })).toHaveCount(0);
+  await page.getByRole('button', { name: '发布历史', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: '通用', exact: true }),
+  ).toHaveCount(0);
   await page.keyboard.press('Meta+Shift+F');
   await expect(page.locator('.window')).toHaveClass(/focus/);
   await page.screenshot({
@@ -287,7 +322,7 @@ test('copy publishing cards and dark theme remain usable', async ({
   });
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await page.getByRole('button', { name: '深色', exact: true }).click();
-  await page.getByRole('button', { name: '返回写作', exact: true }).click();
+  await page.getByRole('button', { name: '设置', exact: true }).click();
   await expect(card).toBeVisible();
   await expect(page).toHaveScreenshot('publish-cards-dark.png', {
     maxDiffPixelRatio: 0.001,
@@ -436,19 +471,111 @@ test('inline tree rename, menu delays, focus targets and hidden save failures', 
   await expect(
     page.locator('.toast').filter({ hasText: '无法读写文件' }),
   ).toBeVisible();
+  let releaseTheme = () => {};
+  const themeGate = new Promise<void>((resolve) => {
+    releaseTheme = resolve;
+  });
+  await page
+    .context()
+    .route(
+      '**/plugins/saffron.theme-dark/dist/theme.css**',
+      async (route: any) => {
+        await themeGate;
+        await route.fulfill({
+          body: readFileSync(
+            path.join(pluginRoot, 'theme-dark/dist/theme.css'),
+          ),
+          contentType: 'text/css',
+        });
+      },
+    );
   await page.evaluate(
     "import('/src/commands/index.ts').then(m=>m.execute('core.switchTheme'))",
   );
   await expect(page.getByRole('dialog', { name: '切换主题' })).toBeVisible();
+  const initialTheme = await page.locator('#theme').getAttribute('href');
+  const initialBackground = await page.evaluate(
+    () => getComputedStyle(document.body).backgroundColor,
+  );
   await page
     .getByRole('dialog')
     .getByRole('button', { name: '深色', exact: true })
     .click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        document.documentElement.classList.contains('theme-switching'),
+      ),
+    )
+    .toBe(true);
+  expect(await page.locator('#theme').getAttribute('href')).toBe(initialTheme);
+  expect(
+    await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
+  ).toBe(initialBackground);
+  const durations = await page.evaluate(() =>
+    [
+      getComputedStyle(document.body).transitionDuration,
+      getComputedStyle(document.querySelector('.writing')!).transitionDuration,
+      getComputedStyle(document.querySelector('.statusbar')!)
+        .transitionDuration,
+    ].join(','),
+  );
+  expect(durations.split(',').every((x) => x === '0.28s')).toBe(true);
+  releaseTheme();
   await expect(page.locator('#theme')).toHaveAttribute(
     'href',
     /saffron\.theme-dark/,
   );
+  await expect
+    .poll(() =>
+      page.evaluate(() => getComputedStyle(document.body).backgroundColor),
+    )
+    .not.toBe(initialBackground);
+  let failLight = () => {};
+  const lightGate = new Promise<void>((resolve) => {
+    failLight = resolve;
+  });
+  await page
+    .context()
+    .route(
+      '**/plugins/saffron.theme-light/dist/theme.css**',
+      async (route: any) => {
+        await lightGate;
+        await route.abort();
+      },
+    );
+  await page.evaluate(
+    "import('/src/shell/index.ts').then(({setSetting})=>setSetting('core','theme','saffron.theme-light/light'))",
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document.querySelectorAll('link[href*="saffron.theme-light"]').length,
+      ),
+    )
+    .toBe(1);
+  failLight();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document.querySelectorAll('link[href*="saffron.theme-light"]').length,
+      ),
+    )
+    .toBe(0);
+  await expect(page.locator('#theme')).toHaveAttribute(
+    'href',
+    /saffron\.theme-dark/,
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        document.documentElement.classList.contains('theme-switching'),
+      ),
+    )
+    .toBe(false);
 });
 test('declarative controls submit complete values and card keyboard focus selects', async ({
   page,
@@ -660,9 +787,15 @@ for (const theme of ['light', 'dark']) {
     await page.keyboard.press('Meta+Shift+P');
     await capture('D1-command-palette');
     await page.keyboard.press('Escape');
+    await expect(
+      page.getByRole('dialog', { name: '命令面板', exact: true }),
+    ).toHaveCount(0);
     await page.keyboard.press('Meta+p');
     await capture('D2-quick-open');
     await page.keyboard.press('Escape');
+    await expect(
+      page.getByRole('dialog', { name: '命令面板', exact: true }),
+    ).toHaveCount(0);
     await page
       .getByRole('button', { name: '添加平台账号', exact: true })
       .click();
@@ -718,7 +851,7 @@ for (const theme of ['light', 'dark']) {
     await capture('E2-plugin-management');
     await page.getByRole('button', { name: 'WordPress', exact: true }).click();
     await capture('E3-plugin-settings');
-    await page.getByRole('button', { name: '返回写作', exact: true }).click();
+    await page.getByRole('button', { name: '设置', exact: true }).click();
     await evalApp(
       page,
       "window.originalSave=backend.document.save;backend.document.save=req=>new Promise(resolve=>window.completeSave=()=>window.originalSave(req).then(resolve));editorHost.insertMarkdown('保存状态。');void editorHost.flush().catch(()=>{})",

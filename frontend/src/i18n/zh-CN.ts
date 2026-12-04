@@ -7,7 +7,6 @@ export const messages = {
   'shell.files': '文章列表',
   'shell.settings': '设置',
   'shell.noRecords': '暂无记录',
-  'shell.back': '返回写作',
   'commands.placeholder': '搜索命令或文章',
   'commands.core': '核心',
   'commands.palette': '命令面板',

@@ -27,11 +27,22 @@ export function openMenu(items: MenuItem[], x: number, y: number) {
   const levels: Level[] = [];
   let pointer: Point = { x, y };
   const previous = document.activeElement as HTMLElement | null;
+  function dismiss(element: HTMLDivElement) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      element.remove();
+      return;
+    }
+    if (element.classList.contains('closing')) return;
+    element.classList.add('closing');
+    element.setAttribute('aria-hidden', 'true');
+    element.inert = true;
+    setTimeout(() => element.remove(), 150);
+  }
   function trim(from: number) {
     for (const level of levels.splice(from)) {
       clearTimeout(level.timer);
       clearTimeout(level.stall);
-      level.element.remove();
+      dismiss(level.element);
     }
   }
   function close() {
