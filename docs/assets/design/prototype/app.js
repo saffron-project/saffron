@@ -96,6 +96,7 @@
     win.classList.toggle('focus', S.focus);
     win.classList.toggle('settings-on', !!S.settings);
     win.classList.toggle('no-status', !S.statusbar || !S.library);
+    moveSelection(null);
     $$('.act.plug').forEach(b => { b.style.display = S.library && enabled(b.dataset.pluginOf) ? '' : 'none'; });
     const isOn = t => t === 'files' ? S.files : panelOn(t) || (t === 'publish' && S.detached);
     $$('.act').forEach(b => b.classList.toggle('on', b.dataset.toggle === 'settings' ? !!S.settings : !S.settings && isOn(b.dataset.toggle)));
@@ -150,19 +151,93 @@
 
   // ---------------------------------------------------------------- article list
 
+  const list = $('#tree');
+  const scroller = document.createElement('div');
+  scroller.className = 'tree-scroll';
+  list.before(scroller);
+  scroller.append(list);
+  const highlight = document.createElement('li');
+  highlight.className = 'tree-selection';
+  highlight.setAttribute('aria-hidden', 'true');
+  highlight.hidden = true;
+  list.append(highlight);
+  let selectionMotion;
+  let motionBottom;
+
+  function moveSelection(current, duration = 280) {
+    const selected = $('.row.sel', list);
+    if (!selected || !list.offsetHeight) {
+      selectionMotion?.cancel();
+      highlight.hidden = true;
+      return;
+    }
+    const origin = list.getBoundingClientRect().top;
+    const row = selected.getBoundingClientRect();
+    const y = row.top - origin;
+    const transform = (top, width = 1, height = row.height) =>
+      `translateY(${top}px) scale(${width}, ${height / row.height})`;
+    const target = transform(y);
+    const contentBottom = list.clientHeight;
+    if (motionBottom !== undefined && motionBottom > contentBottom + 1) {
+      selectionMotion?.cancel();
+      motionBottom = undefined;
+    }
+    highlight.hidden = false;
+    if (highlight.style.transform === target) return;
+    highlight.style.transform = target;
+    selectionMotion?.cancel();
+    motionBottom = undefined;
+    if (!current || !highlight.animate) return;
+    if (reducedMotion()) {
+      selectionMotion = highlight.animate([{ opacity: 0.55 }, { opacity: 1 }], 150);
+      return;
+    }
+    if (current.bottom - origin > contentBottom + 1) return;
+    motionBottom = Math.max(current.bottom, row.bottom) - origin;
+    const distance = y - (current.top - origin);
+    const stretch = Math.min(Math.abs(distance) * 0.3, row.height * 0.65);
+    const middle = y - distance * 0.45 - (distance < 0 ? stretch : 0);
+    selectionMotion = highlight.animate([
+      { transform: transform(current.top - origin, current.width / highlight.offsetWidth, current.height) },
+      { transform: transform(middle, 0.85, row.height + stretch), offset: 0.55 },
+      { transform: target },
+    ], { duration, easing: 'ease-in-out' });
+  }
+
   function renderTree() {
-    const row = (n, depth) => n.kids
-      ? `<li><div class="row" data-folder="${esc(n.name)}" tabindex="-1" style="padding-left:${10 + depth * 15}px">${icon(n.open ? 'angle-down' : 'angle-right')}<span class="name">${esc(n.name)}</span></div>
-         ${n.open ? `<ul>${n.kids.map(k => row(k, depth + 1)).join('')}</ul>` : ''}</li>`
-      : `<li><div class="row${n.sel ? ' sel' : ''}" data-file="${esc(n.name)}" tabindex="-1" style="padding-left:${10 + depth * 15}px"><span class="leaf"></span><span class="name">${esc(n.name)}</span></div></li>`;
-    $('#tree').innerHTML = S.library ? tree.map(n => row(n, 0)).join('') : '<li class="tree-empty"><button class="btn primary" data-cmd="打开文章库">打开文件夹…</button></li>';
+    const row = (n, depth) => {
+      const selection = n.sel ? ' sel' : '';
+      const indent = 10 + depth * 15;
+      if (n.kids) return `<li><button class="row${selection}" data-folder="${esc(n.name)}" aria-expanded="${n.open}" style="padding-left:${indent}px">${icon(n.open ? 'angle-down' : 'angle-right')}<span class="name">${esc(n.name)}</span></button>
+         ${n.open ? `<ul>${n.kids.map(k => row(k, depth + 1)).join('')}</ul>` : ''}</li>`;
+      return `<li><button class="row${selection}" data-file="${esc(n.name)}" style="padding-left:${indent}px"><span class="leaf"></span><span class="name">${esc(n.name)}</span></button></li>`;
+    };
+    const restoreFocus = list.contains(document.activeElement);
+    const current = highlight.hidden ? null : highlight.getBoundingClientRect();
+    const rows = S.library ? tree.map(n => row(n, 0)).join('') : '<li class="tree-empty"><button class="btn primary" data-cmd="打开文章库">打开文件夹…</button></li>';
+    while (list.lastChild !== highlight) list.lastChild.remove();
+    highlight.insertAdjacentHTML('afterend', rows);
+    moveSelection(current);
+    if (restoreFocus) $('.row.sel', list)?.focus({ preventScroll: true });
     $$('#files .head .ibtn').forEach(b => { b.style.display = S.library ? '' : 'none'; });
     $('#lib-name').textContent = S.library ? '我的文章库' : '';
   }
 
   function selectFile(name) {
-    const walk = l => l.forEach(n => { if (n.kids) walk(n.kids); else n.sel = n.name === name; });
+    const walk = nodes => nodes.forEach(node => {
+      node.sel = node.name === name;
+      if (node.kids) walk(node.kids);
+    });
     walk(tree);
+  }
+
+  function selectTreeRow(row, duration) {
+    if (row.classList.contains('sel')) return;
+    const current = highlight.hidden ? null : highlight.getBoundingClientRect();
+    selectFile(row.dataset.folder ?? row.dataset.file);
+    $('.row.sel', list)?.classList.remove('sel');
+    row.classList.add('sel');
+    moveSelection(current, duration);
   }
 
   function findNode(name, list = tree) {
@@ -173,13 +248,34 @@
     }
   }
 
-  $('#tree').addEventListener('click', e => {
-    const r = e.target.closest('.row');
-    if (!r) return;
-    if (r.dataset.folder) { const n = findNode(r.dataset.folder); n.open = !n.open; return renderTree(); }
-    selectFile(r.dataset.file);
-    if (r.dataset.file === '春天的第一篇' && S.newDoc) { S.newDoc = null; S.words = 1024; return renderAll(); }
-    renderTree();
+  list.addEventListener('focusin', e => {
+    const row = e.target.closest('.row:focus-visible');
+    if (row) selectTreeRow(row, 210);
+  });
+
+  list.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    const row = e.target.closest('.row');
+    if (!row) return;
+    e.preventDefault();
+    const rows = $$('.row', list);
+    rows[rows.indexOf(row) + (e.key === 'ArrowDown' ? 1 : -1)]?.focus();
+  });
+
+  list.addEventListener('click', e => {
+    const row = e.target.closest('.row');
+    if (!row) return;
+    selectTreeRow(row, e.detail === 0 ? 210 : 280);
+    if (row.dataset.folder) {
+      const folder = findNode(row.dataset.folder);
+      folder.open = !folder.open;
+      return renderTree();
+    }
+    if (row.dataset.file === '春天的第一篇' && S.newDoc) {
+      S.newDoc = null;
+      S.words = 1024;
+      renderAll();
+    }
   });
 
   $('#tree').addEventListener('contextmenu', e => {
