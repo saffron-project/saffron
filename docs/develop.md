@@ -26,7 +26,7 @@
 
 依赖版本：除 Wails 外，引入时选择发布超过 7 天的版本，由 `go.sum` 与 `pnpm-lock.yaml` 锁定；不使用 `latest` 等浮动版本。表中未列出的依赖需先经用户确认再加入本表。
 
-当前 `task build` 与 `task dev` 都是 Wails 非 production 开发构建；macOS 使用 `private_mac_apis` 仅为程序化打开 WebView 开发者工具（`docs/specs/core/app.md` §调试），该 tag 不影响 Windows 与 Linux。生产打包方式待定；采用 Wails `production` tag 时重新评估私有 API。
+当前 `task build` 与 `task dev` 都是 Wails 非 production 开发构建；macOS 启用 `private_mac_apis` 的目的是程序化打开 WebView 开发者工具（`docs/specs/core/app.md` §调试）。该 tag 是 Wails 全局开关，也会选择 Wails 其他 macOS 私有实现路径，因此只允许非 production 开发构建使用；不影响 Windows 与 Linux。`--devtools` 是内部开发调试入口，不纳入终端用户指南。生产打包方式待定；采用 Wails `production` tag 时重新评估私有 API。
 
 ## 测试
 

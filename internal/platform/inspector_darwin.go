@@ -1,6 +1,6 @@
-//go:build darwin && cgo && private_mac_apis && (!production || devtools)
+//go:build darwin && cgo && !purego && !ios && !server && private_mac_apis && (!production || devtools)
 
-package app
+package platform
 
 /*
 #cgo CFLAGS: -x objective-c
@@ -36,7 +36,7 @@ static void saffronShowAndDetachInspector(WKWebView *webView) {
 	}
 
 	inspector = [inspector retain];
-	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
 		SEL detachSelector = NSSelectorFromString(@"detach");
 		@try {
 			if ([inspector respondsToSelector:detachSelector]) {
@@ -74,14 +74,14 @@ void saffronOpenDevtools(void *window) {
 				((void (*)(id, SEL, BOOL))objc_msgSend)(preferences, setDeveloperExtras, YES);
 				developerExtrasSet = YES;
 			} @catch (NSException *exception) {
+				NSLog(@"[Saffron] Could not enable Web Inspector developer extras: %@", exception.reason);
 			}
 		}
 		if (!developerExtrasSet) {
 			@try {
 				[preferences setValue:@YES forKey:@"developerExtrasEnabled"];
 			} @catch (NSException *exception) {
-				[nsWindow release];
-				return;
+				NSLog(@"[Saffron] Could not enable Web Inspector developer extras: %@", exception.reason);
 			}
 		}
 
@@ -92,8 +92,8 @@ void saffronOpenDevtools(void *window) {
 */
 import "C"
 
-import "github.com/wailsapp/wails/v3/pkg/application"
+import "unsafe"
 
-func openDevtools(window *application.WebviewWindow) {
-	C.saffronOpenDevtools(window.NativeWindow())
+func (s *Service) OpenWebInspector(window unsafe.Pointer) {
+	C.saffronOpenDevtools(window)
 }

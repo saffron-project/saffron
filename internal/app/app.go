@@ -130,7 +130,11 @@ func Run(frontend, builtin fs.FS) error {
 	main.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
 		focus.publish(main.Focus)
 		if devtoolsEnabled {
-			openDevtools(main)
+			if runtime.GOOS == "darwin" {
+				native.OpenWebInspector(main.NativeWindow())
+			} else {
+				main.OpenDevTools()
+			}
 		}
 	})
 	main.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {

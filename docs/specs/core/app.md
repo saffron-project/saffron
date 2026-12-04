@@ -31,7 +31,7 @@ Wails v3 会注册服务上的**全部导出方法**，且方法签名必须可�
 
 ## 调试
 
-- 启动参数 `--devtools` 在主窗口 WebView 就绪后打开开发者工具；macOS 上为独立 Web Inspector 窗口，且需要 `private_mac_apis` tag。production 且未加 `devtools` tag 的构建中该参数无效。macOS 的私有 API 与构建限制见 `docs/develop.md` §技术选型。
+- 启动参数 `--devtools` 在主窗口 WebView 就绪后打开开发者工具；macOS 上为独立 Web Inspector 窗口，需要 `private_mac_apis` tag，原生调用经 `platform`（`docs/specs/core/platform.md`）；Windows 与 Linux 直接使用 Wails 窗口 API。production 且未加 `devtools` tag 的构建中该参数无效。macOS 的私有 API 与构建限制见 `docs/develop.md` §技术选型。
 
 ## 接口（绑定）
 
