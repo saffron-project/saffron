@@ -63,6 +63,7 @@ export function setScope(scope: 'articleList', active: boolean): void;
 - 分发：在 `window` 上以冒泡阶段监听 `keydown`。编辑器插件在自己的 DOM 上先处理按键并用 `preventDefault` 标记，因此顺序自然为：编辑器快捷键 → 核心命令 → 作用域命令 → 插件命令。`defaultPrevented` 的事件不再分发。编辑器插件不得占用核心命令的快捷键（编辑器契约，`docs/specs/packages/plugin-api.md` §编辑器插件）。
 - 作用域命令：`core.rename` 等只在文章列表焦点下生效；`shell` 在文章列表获得 / 失去焦点时调用 `setScope('articleList', boolean)`，作用域不满足时快捷键不触发、面板中仍按可用显示。
 - 冲突：先注册者生效，后注册者的快捷键忽略并记日志；插件快捷键不能覆盖核心快捷键。
+- `F12` 是开发调试保留键：非 production 的 Wails 构建中，`shell` 在 `window` 的捕获阶段打开当前 WebView 开发者工具并阻止继续分发；它不参与命令注册、不出现在命令面板，编辑器与插件不得占用。macOS 还需要 `private_mac_apis` 开发构建（`docs/develop.md` §技术选型）。production 构建不安装该监听。
 - 插件命令的可用状态不由宿主同步调用 Worker 求值：`plugin-host` 把插件通过 `CommandHandle.setEnabled` 推送的最近一次状态缓存起来，并包装成本接口的同步 `enabled()`；尚未推送时使用注册时的初始 `enabled`（缺省 `true`）。
 
 ## 命令面板与快速打开

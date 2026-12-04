@@ -13,7 +13,7 @@ tasks:
     cmds:
       - pnpm build
       - mkdir -p build/bin
-      - go build -o build/bin/saffron{{.EXE}} .
+      - go build -tags private_mac_apis -o build/bin/saffron{{.EXE}} .
   dev:
     desc: 构建并启动桌面应用
     cmds:

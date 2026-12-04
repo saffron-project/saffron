@@ -55,9 +55,6 @@ func Run(frontend, builtin fs.FS) error {
 		SingleInstance: &application.SingleInstanceOptions{UniqueID: "app.saffron.desktop", OnSecondInstanceLaunch: func(application.SecondInstanceData) {
 			focus.request()
 		}},
-		KeyBindings: map[string]func(application.Window){
-			"F12": func(window application.Window) { window.OpenDevTools() },
-		},
 		ShouldQuit: func() bool { return s.lifecycle.request("application-quit") },
 		OnShutdown: func() {
 			if cleanup != nil {
