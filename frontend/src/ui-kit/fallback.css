@@ -218,15 +218,25 @@ button {
   letter-spacing: 0.04em;
 }
 
-/* Article list */
+/* Article list and settings navigation */
 
-.files {
+.files,
+.snav {
   width: 260px;
   flex: none;
   display: flex;
   flex-direction: column;
   padding: 5px 10px 15px 5px;
   min-width: 0;
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.files .head,
+.snav .search {
+  flex: none;
+  height: 32px;
+  margin-bottom: 10px;
 }
 
 .head {
@@ -261,7 +271,6 @@ button {
 }
 
 .tree-scroll {
-  margin-top: 10px;
   overflow: auto;
 }
 
@@ -1145,23 +1154,17 @@ button {
 }
 
 .snav {
-  width: 260px;
-  flex: none;
-  padding: 5px 10px 15px 5px;
-  display: flex;
-  flex-direction: column;
+  overflow: auto;
 }
 
 .search {
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 12px 0 9px;
+  gap: 5px;
+  padding: 0 10px;
   border-radius: 8px;
   background: var(--hover);
   color: var(--muted);
-  margin-bottom: 18px;
 }
 
 .search input {
@@ -1177,8 +1180,19 @@ button {
   color: var(--faint);
 }
 
+.snav .grp {
+  flex: none;
+}
+
 .snav .grp + .grp {
   margin-top: 20px;
+}
+
+.snav .row {
+  display: block;
+  padding-block: 5.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .spage {
