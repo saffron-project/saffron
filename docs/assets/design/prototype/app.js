@@ -73,6 +73,17 @@
   const PANEL_PLUGIN = { publish: '便捷发布', sample: '示例插件' };
   const panelOn = id => id === 'history' ? S.history : !!S[id] && enabled(PANEL_PLUGIN[id]);
 
+  // ---------------------------------------------------------------- continuous motion
+
+  const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function continuous(update) {
+    const start = document.startViewTransition?.bind(document);
+    if (!start || reducedMotion()) return update();
+    const transition = start(() => update());
+    transition.updateCallbackDone.catch(() => {});
+    transition.finished.catch(() => {});
+  }
+
   // ---------------------------------------------------------------- layout
 
   const win = $('#win');
@@ -130,9 +141,11 @@
   function toggle(name) {
     if (name === 'settings') return S.settings ? closeSettings() : openSettings('general');
     if (name === 'publish' && S.detached && pubWin && !pubWin.closed) return pubWin.focus();
-    if (S.settings) S.settings = null;
-    S[name] = !S[name];
-    apply();
+    continuous(() => {
+      if (S.settings) S.settings = null;
+      S[name] = !S[name];
+      apply();
+    });
   }
 
   // ---------------------------------------------------------------- article list
@@ -316,7 +329,7 @@
     const cmd = t.closest('[data-cmd]');
     if (cmd) return run(cmd.dataset.cmd);
     const close = t.closest('[data-close]');
-    if (close) { S[close.dataset.close] = false; return apply(); }
+    if (close) return continuous(() => { S[close.dataset.close] = false; apply(); });
     if (t.closest('[data-detach]')) {
       pubWin = window.open('?s=C3&from=main&theme=' + root.dataset.theme, 'saffron-publish', 'width=420,height=860');
       S.publish = false; S.detached = true;
@@ -337,7 +350,7 @@
   addEventListener('message', e => {
     const m = e.data || {};
     if (m.saffron === 'hello') return e.source.postMessage({ saffron: 'cards', cards }, '*');
-    if (m.saffron === 'theme') { root.dataset.theme = m.theme; return; }
+    if (m.saffron === 'theme') { applyThemeValue(m.theme); return; }
     if (m.saffron === 'settings') { window.focus(); return openSettings(m.page); }
     if (m.saffron === 'cards') { cards = m.cards; return renderPublishAll(); }
     if (m.saffron === 'dock' || m.saffron === 'closed') {
@@ -381,9 +394,9 @@
       else location.href = '?s=' + { general: 'E1', plugins: 'E2', wordpress: 'E3' }[page] + themeQ;
       return;
     }
-    S.settings = page; renderSettings(); apply();
+    continuous(() => { S.settings = page; renderSettings(); apply(); });
   }
-  function closeSettings() { S.settings = null; apply(); }
+  function closeSettings() { continuous(() => { S.settings = null; apply(); }); }
 
   function renderSettings(filter = '') {
     if (S.settings === 'wordpress' && !enabled('WordPress')) S.settings = 'plugins';
@@ -393,20 +406,19 @@
     const cut = nav.indexOf(null);
     $('#snav').innerHTML = `<label class="search">${icon('search')}<input id="sfind" placeholder="搜索设置" value="${esc(filter)}"></label>
       <div class="grp">${grp(nav.slice(0, cut))}</div><div class="grp">${grp(nav.slice(cut + 1))}</div>`;
-    const back = '<button class="btn text" data-back>返回写作</button>';
     const theme = S.theme;
     const pages = {
-      general: `<div class="top"><h1>通用</h1>${back}</div>
+      general: `<div class="top"><h1>通用</h1></div>
         <div class="sgroup"><h2>文章库</h2><div class="srow"><span class="lbl">当前文章库</span><span class="val">~/Writing</span><button class="btn">更改…</button></div></div>
         <div class="sgroup"><h2>外观</h2><div class="srow"><span class="lbl">主题</span><div class="seg" data-theme-seg>
           ${[['system', '跟随系统'], ['light', '浅色', '浅色主题'], ['dark', '深色', '深色主题']].filter(o => !o[2] || enabled(o[2])).map(([k, l]) => `<button class="${theme === k ? 'on' : ''}" data-set-theme="${k}">${l}</button>`).join('')}</div></div></div>
         <div class="sgroup"><h2>编辑器</h2><div class="srow"><span class="lbl">编辑器插件</span><button class="select">内置编辑器${icon('angle-down')}</button></div></div>
         <div class="sgroup"><h2>界面</h2><div class="srow"><span class="lbl">显示底栏</span><button class="switch${S.statusbar ? ' on' : ''}" data-statusbar role="switch" aria-checked="${S.statusbar}"></button></div></div>`,
-      plugins: `<div class="top"><h1>插件管理</h1><button class="btn">从文件夹安装…</button>${back}</div>
+      plugins: `<div class="top"><h1>插件管理</h1><button class="btn">从文件夹安装…</button></div>
         ${pluginList.map(p => `<div class="srow plugin-row zone"><span class="lbl">${p.name}</span>
           ${p.settings ? '<button class="btn sm text" data-page="wordpress">设置</button>' : ''}${p.local ? '<button class="btn sm text">卸载</button>' : ''}
           <span class="type">${p.type}</span><span class="slot">${p.locked ? icon('lock') : ''}</span><button class="switch${p.on ? ' on' : ''}" role="switch" aria-checked="${p.on}"${p.locked ? ' disabled' : ''} data-plugin="${p.name}"></button></div>`).join('')}`,
-      wordpress: `<div class="top"><h1>WordPress</h1>${back}</div>
+      wordpress: `<div class="top"><h1>WordPress</h1></div>
         <div class="sgroup"><h2>账号</h2>
           ${accounts.map(s => `<div class="srow zone"><span class="lbl">baba · ${s}</span><button class="btn sm text">删除</button></div>`).join('')}
           <button class="add" data-new-account>${icon('plus')}添加账号</button></div>`,
@@ -426,7 +438,6 @@
     const t = e.target;
     const page = t.closest('[data-page]');
     if (page) return openSettings(page.dataset.page);
-    if (t.closest('[data-back]')) return closeSettings();
     const th = t.closest('[data-set-theme]');
     if (th) { S.theme = th.dataset.setTheme; setTheme(); return renderSettings(); }
     if (t.closest('[data-statusbar]')) { S.statusbar = !S.statusbar; apply(); return renderSettings(); }
@@ -443,8 +454,14 @@
     if (S.settings) renderSettings();
   }
 
+  function applyThemeValue(value) {
+    if (!reducedMotion()) root.classList.add('theme-switching');
+    root.dataset.theme = value;
+    setTimeout(() => root.classList.remove('theme-switching'), 320);
+  }
+
   function setTheme() {
-    root.dataset.theme = S.theme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : S.theme;
+    applyThemeValue(S.theme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : S.theme);
     if (pubWin && !pubWin.closed) pubWin.postMessage({ saffron: 'theme', theme: root.dataset.theme }, '*');
   }
 

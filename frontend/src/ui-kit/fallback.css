@@ -15,6 +15,8 @@
   --font-bold: "Geist", "Noto Serif SC", "Songti SC", serif;
   --mono: "Geist Mono", "Noto Serif SC", "Songti SC", monospace;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --motion-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --motion-medium: 300ms;
 }
 
 [data-theme="dark"] {
@@ -1307,7 +1309,7 @@ button {
   left: 50%;
   top: 14vh;
   width: 600px;
-  transform: translateX(-50%);
+  translate: -50% 0;
   background: var(--surface);
   border-radius: 24px;
   box-shadow: var(--float);
@@ -1398,7 +1400,7 @@ button {
   position: absolute;
   left: 50%;
   top: 50%;
-  transform: translate(-50%, -50%);
+  translate: -50% -50%;
   width: 480px;
   background: var(--surface);
   border-radius: 32px;
@@ -1515,6 +1517,77 @@ button {
   margin-left: -3px;
 }
 
+/* Continuous motion */
+
+.writing,
+.spage {
+  view-transition-name: main-surface;
+}
+
+.files {
+  view-transition-name: files-pane;
+}
+
+.plugins {
+  view-transition-name: plugins-pane;
+}
+
+::view-transition-group(*) {
+  animation-duration: var(--motion-medium);
+  animation-timing-function: var(--motion-ease);
+}
+
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: var(--motion-medium);
+  animation-timing-function: var(--motion-ease);
+}
+
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition-property:
+    background-color, color, border-color, outline-color, box-shadow, fill,
+    stroke, caret-color, text-decoration-color !important;
+  transition-duration: 280ms !important;
+  transition-timing-function: var(--motion-ease) !important;
+  transition-delay: 0ms !important;
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes menu-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes menu-item-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 /* Menus */
 
 .menu {
@@ -1525,6 +1598,13 @@ button {
   background: var(--surface);
   border-radius: 16px;
   box-shadow: var(--float);
+  transform-origin: top left;
+  animation: menu-in 220ms var(--motion-ease);
+}
+
+.menu.closing {
+  pointer-events: none;
+  animation: menu-out 140ms ease-in forwards;
 }
 
 .menu .it {
@@ -1537,6 +1617,26 @@ button {
   color: var(--title);
   cursor: default;
   white-space: nowrap;
+  animation: menu-item-in 150ms var(--motion-ease) both;
+}
+
+.menu .it:nth-child(1) {
+  animation-delay: 70ms;
+}
+.menu .it:nth-child(2) {
+  animation-delay: 90ms;
+}
+.menu .it:nth-child(3) {
+  animation-delay: 110ms;
+}
+.menu .it:nth-child(4) {
+  animation-delay: 130ms;
+}
+.menu .it:nth-child(5) {
+  animation-delay: 150ms;
+}
+.menu .it:nth-child(n + 6) {
+  animation-delay: 165ms;
 }
 
 .menu .it .l {
@@ -1675,4 +1775,12 @@ body.sorting * {
 
 .detached .panel .head {
   padding-left: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu,
+  .menu .it,
+  .toast {
+    animation: none !important;
+  }
 }
