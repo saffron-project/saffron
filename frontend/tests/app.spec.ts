@@ -702,7 +702,8 @@ test('article selection keeps one moving highlight and can reverse mid-flight', 
   await page.goto('/');
   const title = page.getByRole('textbox', { name: '文章标题' });
   await expect(title).toHaveText('春天的第一篇');
-  const tree = page.locator('.files .tree').first();
+  const scroller = page.locator('.files .tree-scroll');
+  const tree = scroller.locator('.tree-root');
   const highlight = tree.locator('.tree-selection');
   const first = tree.getByRole('button', { name: '春天', exact: true });
   const second = tree.getByRole('button', { name: '第二篇', exact: true });
@@ -720,6 +721,7 @@ test('article selection keeps one moving highlight and can reverse mid-flight', 
         y,
         width,
         height,
+        opacity: Number(getComputedStyle(element).opacity),
         duration: animation.effect.getTiming().duration,
       };
     }, time);
@@ -734,8 +736,15 @@ test('article selection keeps one moving highlight and can reverse mid-flight', 
   const start = (await first.boundingBox())!;
   const end = (await second.boundingBox())!;
   expect(await settle()).toBeCloseTo(start.y, 1);
+  const secondBackground = () =>
+    second.evaluate((row) => getComputedStyle(row).backgroundColor);
+  await second.hover();
+  await expect.poll(secondBackground).not.toBe('rgba(0, 0, 0, 0)');
   await second.click();
   const initial = await frame(0);
+  expect(await secondBackground()).toBe('rgba(0, 0, 0, 0)');
+  await frame(50);
+  expect(await secondBackground()).toBe('rgba(0, 0, 0, 0)');
   await expect(page.locator('.ProseMirror')).toHaveText('第二篇正文');
   expect(initial.duration).toBe(280);
   expect(initial.y).toBeCloseTo(start.y, 1);
@@ -771,7 +780,7 @@ test('article selection keeps one moving highlight and can reverse mid-flight', 
   await last.focus();
   await expect(last).toBeFocused();
   await expect
-    .poll(() => tree.evaluate((element) => element.scrollTop))
+    .poll(() => scroller.evaluate((element) => element.scrollTop))
     .toBeGreaterThan(0);
   expect(await settle()).toBeCloseTo((await last.boundingBox())!.y, 1);
 
@@ -790,6 +799,7 @@ test('article selection keeps one moving highlight and can reverse mid-flight', 
   expect(reduced.y).toBeCloseTo((await selected.boundingBox())!.y, 1);
   const reducedEnd = await frame(75);
   expect(reducedEnd.y).toBeCloseTo(reduced.y, 1);
+  expect(reducedEnd.opacity).toBeGreaterThan(reduced.opacity);
 
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect
@@ -799,13 +809,18 @@ test('article selection keeps one moving highlight and can reverse mid-flight', 
       ),
     )
     .toBe(false);
+  await folder.focus();
+  await expect(selected).toHaveText('归档');
+  const folding = await frame(60);
+  expect(folding.y).toBeGreaterThan((await folder.boundingBox())!.y);
   await folder.click();
   await expect(last).toBeHidden();
   expect(
-    await tree.evaluate(
+    await scroller.evaluate(
       (element) => element.scrollHeight - element.clientHeight,
     ),
   ).toBe(0);
+  expect(await settle()).toBeCloseTo((await folder.boundingBox())!.y, 1);
 });
 test('keyboard tree focus directs rename and trash to the focused row', async ({
   page,

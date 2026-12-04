@@ -37,13 +37,12 @@
      }
 
      const row = selected.getBoundingClientRect();
-     const origin = tree.getBoundingClientRect().top - tree.scrollTop;
+     const origin = tree.getBoundingClientRect().top;
      const top = row.top - origin;
      const transform = (y: number, width = 1, height = row.height) =>
        `translateY(${y}px) scale(${width}, ${height / row.height})`;
      const target = transform(top);
-     // A running transform can keep the scroll area tall after a folder closes.
-     const contentBottom = (tree.lastElementChild?.getBoundingClientRect().bottom ?? row.bottom) - origin;
+     const contentBottom = tree.clientHeight;
      if (movementBottom !== undefined && movementBottom > contentBottom + 1) {
        movement?.cancel();
        movementBottom = undefined;

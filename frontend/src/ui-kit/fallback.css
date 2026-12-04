@@ -260,8 +260,15 @@ button {
   list-style: none;
 }
 
+.tree-scroll {
+  margin-top: 10px;
+  overflow: auto;
+}
+
 .tree-root {
   position: relative;
+  margin: 0;
+  overflow: clip;
 }
 
 .tree-selection {
@@ -280,6 +287,7 @@ button {
 
 .tree-selection:not([hidden]) ~ li .row.sel {
   background: transparent;
+  transition: none;
 }
 
 .tree-empty {
