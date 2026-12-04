@@ -1543,6 +1543,14 @@ button {
   animation-timing-function: var(--motion-ease);
 }
 
+::view-transition-old(main-surface),
+::view-transition-new(main-surface) {
+  height: 100%;
+  object-fit: none;
+  object-position: center top;
+  overflow: clip;
+}
+
 html.theme-switching,
 html.theme-switching *,
 html.theme-switching *::before,
