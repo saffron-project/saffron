@@ -96,6 +96,7 @@
     win.classList.toggle('focus', S.focus);
     win.classList.toggle('settings-on', !!S.settings);
     win.classList.toggle('no-status', !S.statusbar || !S.library);
+    moveSelection(null);
     $$('.act.plug').forEach(b => { b.style.display = S.library && enabled(b.dataset.pluginOf) ? '' : 'none'; });
     const isOn = t => t === 'files' ? S.files : panelOn(t) || (t === 'publish' && S.detached);
     $$('.act').forEach(b => b.classList.toggle('on', b.dataset.toggle === 'settings' ? !!S.settings : !S.settings && isOn(b.dataset.toggle)));
@@ -150,12 +151,58 @@
 
   // ---------------------------------------------------------------- article list
 
+  const list = $('#tree');
+  const highlight = document.createElement('li');
+  highlight.className = 'tree-selection';
+  highlight.setAttribute('aria-hidden', 'true');
+  highlight.hidden = true;
+  list.append(highlight);
+  let selectionMotion;
+
+  function moveSelection(current) {
+    const selected = $('.row.sel', list);
+    if (!selected || !list.offsetHeight) {
+      selectionMotion?.cancel();
+      highlight.hidden = true;
+      return;
+    }
+    const origin = list.getBoundingClientRect().top - list.scrollTop;
+    const row = selected.getBoundingClientRect();
+    const y = row.top - origin;
+    const transform = (top, width = 1, height = row.height) =>
+      `translateY(${top}px) scale(${width}, ${height / row.height})`;
+    const target = transform(y);
+    highlight.hidden = false;
+    if (highlight.style.transform === target) return;
+    highlight.style.transform = target;
+    selectionMotion?.cancel();
+    if (!current || !highlight.animate) return;
+    if (reducedMotion()) {
+      selectionMotion = highlight.animate([{ opacity: 0.55 }, { opacity: 1 }], 150);
+      return;
+    }
+    const contentBottom = list.lastElementChild.getBoundingClientRect().bottom;
+    if (current.bottom > contentBottom + 1) return;
+    const distance = y - (current.top - origin);
+    const stretch = Math.min(Math.abs(distance) * 0.3, row.height * 0.65);
+    const middle = y - distance * 0.45 - (distance < 0 ? stretch : 0);
+    selectionMotion = highlight.animate([
+      { transform: transform(current.top - origin, current.width / highlight.offsetWidth, current.height) },
+      { transform: transform(middle, 0.85, row.height + stretch), offset: 0.55 },
+      { transform: target },
+    ], { duration: 280, easing: 'ease-in-out' });
+  }
+
   function renderTree() {
     const row = (n, depth) => n.kids
       ? `<li><div class="row" data-folder="${esc(n.name)}" tabindex="-1" style="padding-left:${10 + depth * 15}px">${icon(n.open ? 'angle-down' : 'angle-right')}<span class="name">${esc(n.name)}</span></div>
          ${n.open ? `<ul>${n.kids.map(k => row(k, depth + 1)).join('')}</ul>` : ''}</li>`
       : `<li><div class="row${n.sel ? ' sel' : ''}" data-file="${esc(n.name)}" tabindex="-1" style="padding-left:${10 + depth * 15}px"><span class="leaf"></span><span class="name">${esc(n.name)}</span></div></li>`;
-    $('#tree').innerHTML = S.library ? tree.map(n => row(n, 0)).join('') : '<li class="tree-empty"><button class="btn primary" data-cmd="打开文章库">打开文件夹…</button></li>';
+    const current = highlight.hidden ? null : highlight.getBoundingClientRect();
+    const rows = S.library ? tree.map(n => row(n, 0)).join('') : '<li class="tree-empty"><button class="btn primary" data-cmd="打开文章库">打开文件夹…</button></li>';
+    while (list.lastChild !== highlight) list.lastChild.remove();
+    highlight.insertAdjacentHTML('afterend', rows);
+    moveSelection(current);
     $$('#files .head .ibtn').forEach(b => { b.style.display = S.library ? '' : 'none'; });
     $('#lib-name').textContent = S.library ? '我的文章库' : '';
   }

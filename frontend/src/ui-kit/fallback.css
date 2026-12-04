@@ -260,6 +260,28 @@ button {
   list-style: none;
 }
 
+.tree-root {
+  position: relative;
+}
+
+.tree-selection {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--hover);
+  transform-origin: center top;
+  pointer-events: none;
+}
+
+.tree .row {
+  position: relative;
+}
+
+.tree-selection:not([hidden]) ~ li .row.sel {
+  background: transparent;
+}
+
 .tree-empty {
   padding: 10px;
 }

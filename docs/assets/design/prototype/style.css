@@ -135,7 +135,13 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .head h2 { margin: 0; font-size: 15px; line-height: 21px; font-weight: 600; color: var(--title); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.tree { list-style: none; margin: 10px 0 0; padding: 0; overflow: auto; }
+.tree { list-style: none; margin: 10px 0 0; padding: 0; overflow: auto; position: relative; }
+
+.tree-selection { position: absolute; inset: 0 0 auto; height: 32px; border-radius: 8px; background: var(--hover); transform-origin: center top; pointer-events: none; }
+
+.tree .row { position: relative; }
+
+.tree-selection:not([hidden]) ~ li .row.sel { background: transparent; }
 
 .tree li { list-style: none; }
 

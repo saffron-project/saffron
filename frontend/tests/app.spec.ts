@@ -687,6 +687,124 @@ test('declarative controls submit complete values and card keyboard focus select
   ).toBe(true);
 });
 
+test('article selection keeps one moving highlight and can reverse mid-flight', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1120, height: 520 });
+  await page.emulateMedia({
+    colorScheme: info.project.name === 'webkit' ? 'dark' : 'light',
+    reducedMotion: 'no-preference',
+  });
+  await page.addInitScript(() => {
+    const { files } = (window as any).__SAFFRON_SEED__.library;
+    for (let i = 10; i < 35; i++) files[`归档/条目${i}.md`] = `条目${i}`;
+  });
+  await page.goto('/');
+  const title = page.getByRole('textbox', { name: '文章标题' });
+  await expect(title).toHaveText('春天的第一篇');
+  const tree = page.locator('.files .tree').first();
+  const highlight = tree.locator('.tree-selection');
+  const first = tree.getByRole('button', { name: '春天', exact: true });
+  const second = tree.getByRole('button', { name: '第二篇', exact: true });
+  const selected = tree.locator('.row.sel');
+  const frame = (time: number) =>
+    highlight.evaluate(async (element, time) => {
+      const [animation] = element.getAnimations();
+      if (!animation?.effect) throw new Error('Missing highlight animation');
+      animation.pause();
+      animation.currentTime = time;
+      await animation.ready;
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return {
+        x,
+        y,
+        width,
+        height,
+        duration: animation.effect.getTiming().duration,
+      };
+    }, time);
+  const settle = () =>
+    highlight.evaluate(async (element) => {
+      for (const animation of element.getAnimations()) animation.finish();
+      return element.getBoundingClientRect().top;
+    });
+
+  await expect(highlight).toHaveCount(1);
+  await expect(highlight).toBeVisible();
+  const start = (await first.boundingBox())!;
+  const end = (await second.boundingBox())!;
+  expect(await settle()).toBeCloseTo(start.y, 1);
+  await second.click();
+  const initial = await frame(0);
+  await expect(page.locator('.ProseMirror')).toHaveText('第二篇正文');
+  expect(initial.duration).toBe(280);
+  expect(initial.y).toBeCloseTo(start.y, 1);
+  const midway = await frame(154);
+  expect(midway.y).toBeGreaterThan(start.y);
+  expect(midway.y).toBeLessThan(end.y);
+  expect(midway.width / start.width).toBeGreaterThan(0.84);
+  expect(midway.width / start.width).toBeLessThan(0.88);
+  expect(midway.height).toBeGreaterThan(start.height);
+  const screenshot = info.outputPath('article-highlight-in-motion.png');
+  await page.screenshot({ path: screenshot });
+  await info.attach('article-highlight-in-motion', { path: screenshot });
+
+  await first.click();
+  const reverse = await frame(0);
+  expect(reverse.x).toBeCloseTo(midway.x, 1);
+  expect(reverse.y).toBeCloseTo(midway.y, 1);
+  expect(reverse.width).toBeCloseTo(midway.width, 1);
+  expect(reverse.height).toBeCloseTo(midway.height, 1);
+  expect(await settle()).toBeCloseTo(start.y, 1);
+  await expect(title).toHaveText('春天的第一篇');
+
+  await first.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(second).toBeFocused();
+  expect((await frame(0)).duration).toBe(210);
+  expect(await settle()).toBeCloseTo(end.y, 1);
+  await expect(title).toHaveText('春天的第一篇');
+
+  const folder = tree.getByRole('button', { name: '归档', exact: true });
+  await folder.click();
+  const last = tree.getByRole('button', { name: '条目34', exact: true });
+  await last.focus();
+  await expect(last).toBeFocused();
+  await expect
+    .poll(() => tree.evaluate((element) => element.scrollTop))
+    .toBeGreaterThan(0);
+  expect(await settle()).toBeCloseTo((await last.boundingBox())!.y, 1);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => matchMedia('(prefers-reduced-motion: reduce)').matches,
+      ),
+    )
+    .toBe(true);
+  await page.keyboard.press('ArrowUp');
+  await expect(selected).toHaveText('条目33');
+  const reduced = await frame(0);
+  expect(reduced.duration).toBe(150);
+  expect(reduced.y).toBeCloseTo((await selected.boundingBox())!.y, 1);
+  const reducedEnd = await frame(75);
+  expect(reducedEnd.y).toBeCloseTo(reduced.y, 1);
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => matchMedia('(prefers-reduced-motion: reduce)').matches,
+      ),
+    )
+    .toBe(false);
+  await folder.click();
+  await expect(last).toBeHidden();
+  expect(await tree.evaluate((element) => element.scrollHeight)).toBe(
+    await tree.evaluate((element) => element.clientHeight),
+  );
+});
 test('keyboard tree focus directs rename and trash to the focused row', async ({
   page,
 }, info) => {
