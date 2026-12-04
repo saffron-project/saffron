@@ -1543,6 +1543,17 @@ button {
   animation-timing-function: var(--motion-ease);
 }
 
+/* Keep the full surface painted while the unscaled snapshots crossfade. */
+::view-transition-group(main-surface) {
+  background-color: var(--surface);
+  border-radius: 24px;
+  overflow: clip;
+}
+
+html:has(.window.focus)::view-transition-group(main-surface) {
+  border-radius: 0;
+}
+
 ::view-transition-old(main-surface),
 ::view-transition-new(main-surface) {
   height: 100%;
