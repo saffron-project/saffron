@@ -108,6 +108,50 @@ async function evalApp(page: any, body: string) {
     `(async()=>{const {backend}=await import('/src/bridge/index.ts');const {editorHost}=await import('/src/editor-host/index.ts');${body}})()`,
   );
 }
+async function writingSurfaceBottom(page: any) {
+  const shot = await page.screenshot();
+  const colors = await page.evaluate(() => ({
+    surface: getComputedStyle(document.querySelector('.writing')!)
+      .backgroundColor,
+    background: getComputedStyle(document.body).backgroundColor,
+  }));
+  return page.evaluate(
+    async ({
+      data,
+      colors,
+    }: {
+      data: string;
+      colors: { surface: string; background: string };
+    }) => {
+      const img = new Image();
+      img.src = data;
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(img, 0, 0);
+      const parse = (color: string) =>
+        color
+          .match(/[\d.]+/g)!
+          .slice(0, 3)
+          .map(Number);
+      const surface = parse(colors.surface);
+      const background = parse(colors.background);
+      const distance = (a: number[], b: number[]) =>
+        a.reduce((sum, value, i) => sum + (value - b[i]) ** 2, 0);
+      const x = Math.floor(img.width / 2);
+      for (let y = img.height - 1; y >= 0; y--) {
+        const pixel = [...context.getImageData(x, y, 1, 1).data.slice(0, 3)];
+        const fromSurface = distance(pixel, surface);
+        if (fromSurface <= distance(pixel, background) && fromSurface < 900)
+          return y;
+      }
+      return -1;
+    },
+    { data: `data:image/png;base64,${shot.toString('base64')}`, colors },
+  );
+}
 const fixtureManifest = (id: string) => ({
   id,
   manifest: {
@@ -935,3 +979,37 @@ for (const theme of ['light', 'dark']) {
     await empty.close();
   });
 }
+
+test('sidebar transitions keep the writing surface bottom stable', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const seed = (window as any).__SAFFRON_SEED__;
+    seed.appState.layout.panels = [
+      { id: 'core.history', open: true, height: 300 },
+    ];
+  });
+  await page.goto('/');
+  await expect(page.getByRole('textbox', { name: '文章标题' })).toHaveText(
+    '春天的第一篇',
+  );
+  const baseline = await writingSurfaceBottom(page);
+  expect(baseline).toBeGreaterThan(900);
+  const checkTransition = async (action: () => Promise<unknown>) => {
+    await action();
+    await page.waitForTimeout(100);
+    expect(
+      Math.abs((await writingSurfaceBottom(page)) - baseline),
+    ).toBeLessThanOrEqual(2);
+    await page.waitForTimeout(300);
+    expect(await writingSurfaceBottom(page)).toBe(baseline);
+  };
+  await checkTransition(() => page.keyboard.press('Meta+Shift+E'));
+  await checkTransition(() => page.keyboard.press('Meta+Shift+E'));
+  await checkTransition(() =>
+    page.getByRole('button', { name: '发布历史', exact: true }).click(),
+  );
+  await checkTransition(() =>
+    page.getByRole('button', { name: '发布历史', exact: true }).click(),
+  );
+});

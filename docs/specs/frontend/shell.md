@@ -80,6 +80,7 @@ interface LayoutState {                        // 存于 appstate.layout
 ## 写作区
 
 - 写作区由 `shell` 提供容器交给 `editor-host`；正文上方的冲突提示（D6）由 `shell` 按 `editorHost.conflict` 渲染，按钮调用 `editorHost.resolveConflict`。
+- 写作区与设置页主体共享 `main-surface` 视图过渡；宽度变化时旧 / 新画面填满过渡组高度，内容不按宽高比缩放，而是顶部居中裁剪，避免底边纵向跳动。
 - `editorHost.errors` 有值时显示 D7 通知。
 - 菜单项名称按平台：macOS「在访达中显示」，其他平台「在文件管理器中显示」。
 

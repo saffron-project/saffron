@@ -483,6 +483,8 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 ::view-transition-old(*), ::view-transition-new(*) { animation-duration: var(--motion-medium); animation-timing-function: var(--motion-ease); }
 
+::view-transition-old(main-surface), ::view-transition-new(main-surface) { height: 100%; object-fit: none; object-position: center top; overflow: clip; }
+
 html.theme-switching, html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after {
   transition-property: background-color, color, border-color, outline-color, box-shadow, fill, stroke, caret-color, text-decoration-color !important;
   transition-duration: 280ms !important;
