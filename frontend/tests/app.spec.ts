@@ -108,7 +108,7 @@ async function evalApp(page: any, body: string) {
     `(async()=>{const {backend}=await import('/src/bridge/index.ts');const {editorHost}=await import('/src/editor-host/index.ts');${body}})()`,
   );
 }
-async function writingSurfaceBottom(page: Page, transitioning = false) {
+async function writingSurfacePixels(page: Page, transitioning = false) {
   const frame = await page.evaluate((transitioning) => {
     const writing = document.querySelector('.writing')!;
     const bounds = writing.getBoundingClientRect();
@@ -116,11 +116,15 @@ async function writingSurfaceBottom(page: Page, transitioning = false) {
       document.documentElement,
       '::view-transition-group(main-surface)',
     );
-    const left = transitioning ? new DOMMatrix(group.transform).e : bounds.left;
+    const origin = transitioning
+      ? new DOMMatrix(group.transform)
+      : { e: bounds.left, f: bounds.top };
+    const left = origin.e;
     const width = transitioning ? Number.parseFloat(group.width) : bounds.width;
     return {
       columns: [left + 32, left + width / 2, left + width - 32].map(Math.floor),
       bottom: Math.round(bounds.bottom),
+      corner: { x: Math.floor(left + 3), y: Math.floor(origin.f + 3) },
       surface: getComputedStyle(writing).backgroundColor,
       background: getComputedStyle(document.body).backgroundColor,
     };
@@ -145,27 +149,34 @@ async function writingSurfaceBottom(page: Page, transitioning = false) {
       const background = parse(frame.background);
       const distance = (a: number[], b: number[]) =>
         a.reduce((sum, value, i) => sum + (value - b[i]) ** 2, 0);
-      return frame.columns.map((x) => {
+      const isSurface = (pixel: number[]) => {
+        const fromSurface = distance(pixel, surface);
+        return fromSurface <= distance(pixel, background) && fromSurface < 900;
+      };
+      const bottom = frame.columns.map((x) => {
         const pixels = context.getImageData(x, 0, 1, img.height).data;
         for (let y = Math.min(frame.bottom + 5, img.height - 1); y >= 0; y--) {
           const pixel = Array.from(pixels.subarray(y * 4, y * 4 + 3));
-          const fromSurface = distance(pixel, surface);
-          if (fromSurface <= distance(pixel, background) && fromSurface < 900)
-            return y;
+          if (isSurface(pixel)) return y;
         }
         return -1;
       });
+      const { x, y } = frame.corner;
+      const corner = Array.from(
+        context.getImageData(x, y, 1, 1).data.slice(0, 3),
+      );
+      return { bottom, cornerIsSurface: isSurface(corner) };
     },
     { data: `data:image/png;base64,${shot.toString('base64')}`, frame },
   );
 }
 type TransitionTestWindow = Window & {
-  sidebarTransition?: ViewTransition;
+  layoutTransition?: ViewTransition;
 };
 
-async function seekSidebarTransition(page: Page, time: number) {
+async function seekLayoutTransition(page: Page, time: number) {
   return page.evaluate(async (time) => {
-    const transition = (window as TransitionTestWindow).sidebarTransition;
+    const transition = (window as TransitionTestWindow).layoutTransition;
     if (!transition) return false;
     await transition.ready;
     const animations = document
@@ -1027,7 +1038,7 @@ test('sidebar transitions keep the writing surface bottom stable', async ({
     if (start) {
       document.startViewTransition = (update) => {
         const transition = start(update);
-        (window as TransitionTestWindow).sidebarTransition = transition;
+        (window as TransitionTestWindow).layoutTransition = transition;
         return transition;
       };
     }
@@ -1040,14 +1051,28 @@ test('sidebar transitions keep the writing surface bottom stable', async ({
     'background-color',
     'rgb(28, 29, 32)',
   );
-  const baseline = (await writingSurfaceBottom(page))[1];
+  const baseline = (await writingSurfacePixels(page)).bottom[1];
   expect(baseline).toBeGreaterThan(600);
   const supportsTransitions = await page.evaluate(
     () => !!document.startViewTransition,
   );
   const checkBottom = async (transitioning = false) => {
-    for (const y of await writingSurfaceBottom(page, transitioning))
+    const { bottom } = await writingSurfacePixels(page, transitioning);
+    for (const y of bottom)
       expect(Math.abs(y - baseline)).toBeLessThanOrEqual(2);
+  };
+  const stopTransition = () =>
+    page.evaluate(async () => {
+      const transition = (window as TransitionTestWindow).layoutTransition;
+      transition?.skipTransition();
+      await transition?.finished;
+    });
+  const checkMotion = async () => {
+    for (const time of [36, 95, 210]) {
+      expect(await seekLayoutTransition(page, time)).toBe(true);
+      await checkBottom(true);
+    }
+    await stopTransition();
   };
   const history = page.getByRole('button', { name: '发布历史', exact: true });
   const panel = page.getByRole('toolbar', { name: '发布历史' });
@@ -1058,18 +1083,7 @@ test('sidebar transitions keep the writing surface bottom stable', async ({
   ]) {
     for (const open of [false, true]) {
       await button.click();
-      if (supportsTransitions) {
-        for (const time of [36, 95, 210]) {
-          expect(await seekSidebarTransition(page, time)).toBe(true);
-          await checkBottom(true);
-        }
-        await page.evaluate(async () => {
-          const transition = (window as TransitionTestWindow)
-            .sidebarTransition!;
-          transition.skipTransition();
-          await transition.finished;
-        });
-      }
+      if (supportsTransitions) await checkMotion();
       if (open) await expect(section).toBeVisible();
       else await expect(section).toBeHidden();
       await checkBottom();
@@ -1078,24 +1092,35 @@ test('sidebar transitions keep the writing surface bottom stable', async ({
 
   if (supportsTransitions) {
     await history.click();
-    expect(await seekSidebarTransition(page, 36)).toBe(true);
+    expect(await seekLayoutTransition(page, 36)).toBe(true);
     await history.press('Space');
     await expect(panel).toBeVisible();
-    await page.evaluate(
-      () => (window as TransitionTestWindow).sidebarTransition?.finished,
-    );
+    await checkMotion();
     await checkBottom();
+
+    const windowShell = page.locator('.window');
+    for (const focus of [true, false]) {
+      expect((await writingSurfacePixels(page)).cornerIsSurface).toBe(!focus);
+      await page.keyboard.press('Meta+Shift+F');
+      expect(await seekLayoutTransition(page, 0)).toBe(true);
+      expect((await writingSurfacePixels(page, true)).cornerIsSurface).toBe(
+        !focus,
+      );
+      await stopTransition();
+      if (focus) await expect(windowShell).toHaveClass(/\bfocus\b/);
+      else await expect(windowShell).not.toHaveClass(/\bfocus\b/);
+    }
   }
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.evaluate(() => {
-    delete (window as TransitionTestWindow).sidebarTransition;
+    delete (window as TransitionTestWindow).layoutTransition;
   });
   await history.click();
   await expect(panel).toBeHidden();
   expect(
     await page.evaluate(
-      () => !!(window as TransitionTestWindow).sidebarTransition,
+      () => !!(window as TransitionTestWindow).layoutTransition,
     ),
   ).toBe(false);
   await checkBottom();

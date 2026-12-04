@@ -128,7 +128,9 @@ export function persistLayout() {
     void backend.appstate.set('layout', get(state).layout);
   }, 500);
 }
-export function transitionState(update: () => void) {
+let activeLayoutTransition: ViewTransition | undefined;
+
+export function transitionState(update: () => void, type?: 'sidebar') {
   const reduced =
     typeof matchMedia !== 'undefined' &&
     matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -141,20 +143,34 @@ export function transitionState(update: () => void) {
     return;
   }
   const transition = startViewTransition(async () => {
+    const { focus, settingsPage } = get(state);
+    activeLayoutTransition = transition;
+    document.documentElement.classList.toggle(
+      'sidebar-transition',
+      type === 'sidebar' && !focus && !settingsPage,
+    );
     update();
     await tick();
   });
   void transition.updateCallbackDone.catch(() => {});
-  void transition.finished.catch(() => {});
+  void transition.finished
+    .catch(() => {})
+    .then(() => {
+      if (activeLayoutTransition !== transition) return;
+      activeLayoutTransition = undefined;
+      document.documentElement.classList.remove('sidebar-transition');
+    });
 }
 export function togglePanel(id: string) {
-  transitionState(() =>
-    mutate((s) => {
-      s.settingsPage = null;
-      const p = s.layout.panels.find((p) => p.id === id);
-      if (p) p.open = !p.open;
-      else s.layout.panels.push({ id, open: true, height: 260 });
-    }),
+  transitionState(
+    () =>
+      mutate((s) => {
+        s.settingsPage = null;
+        const p = s.layout.panels.find((p) => p.id === id);
+        if (p) p.open = !p.open;
+        else s.layout.panels.push({ id, open: true, height: 260 });
+      }),
+    'sidebar',
   );
   persistLayout();
 }
@@ -178,21 +194,25 @@ export function toggleSettings() {
   else openSettingsPage();
 }
 export function movePanelToWindow(key: string) {
-  transitionState(() =>
-    mutate((s) => {
-      const p = s.layout.panels.find((p) => p.id === key);
-      if (p) p.open = false;
-    }),
+  transitionState(
+    () =>
+      mutate((s) => {
+        const p = s.layout.panels.find((p) => p.id === key);
+        if (p) p.open = false;
+      }),
+    'sidebar',
   );
   persistLayout();
 }
 export function restorePanel(key: string) {
-  transitionState(() =>
-    mutate((s) => {
-      const p = s.layout.panels.find((p) => p.id === key);
-      if (p) p.open = true;
-      else s.layout.panels.push({ id: key, open: true, height: 260 });
-    }),
+  transitionState(
+    () =>
+      mutate((s) => {
+        const p = s.layout.panels.find((p) => p.id === key);
+        if (p) p.open = true;
+        else s.layout.panels.push({ id: key, open: true, height: 260 });
+      }),
+    'sidebar',
   );
   persistLayout();
 }
@@ -733,11 +753,13 @@ export async function initialize() {
     'toggleArticleList',
     '开关文章列表',
     () => {
-      transitionState(() =>
-        mutate((s) => {
-          s.settingsPage = null;
-          s.layout.articleList.open = !s.layout.articleList.open;
-        }),
+      transitionState(
+        () =>
+          mutate((s) => {
+            s.settingsPage = null;
+            s.layout.articleList.open = !s.layout.articleList.open;
+          }),
+        'sidebar',
       );
       persistLayout();
     },
