@@ -13,7 +13,7 @@ tasks:
     cmds:
       - pnpm build
       - mkdir -p build/bin
-      - go build -o build/bin/saffron{{.EXE}} .
+      - go build -tags private_mac_apis -o build/bin/saffron{{.EXE}} .
   dev:
     desc: 构建并启动桌面应用
     cmds:
@@ -33,7 +33,9 @@ tasks:
       - pnpm test
       - node scripts/check-go-format.mjs
       - go vet ./...
+      - go vet -tags private_mac_apis ./...
       - go test ./...
+      - go test -tags private_mac_apis ./internal/app ./internal/platform
       - hugo --source site --gc --minify
   e2e:
     desc: Chromium 与 WebKit 界面回归

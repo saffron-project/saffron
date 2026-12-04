@@ -56,6 +56,7 @@
     <li><b>workspace → document</b>：标题提取、文章库变更锁、通知文件的外部变化</li>
     <li><b>history → document</b>：对文章加锁后追加发布记录</li>
     <li><b>app → plugin</b>：启动时扫描插件，为外置窗口提供插件资源</li>
+    <li><b>app → platform</b>：仅在 <code>--devtools</code> 启动时打开 WebView 开发者工具</li>
     <li><b>plugin / settings / appstate → store</b>：读写各自的表（<code>plugins</code> 与 <code>plugin_storage</code> / <code>settings</code> / <code>app_state</code>）</li>
     <li><b>双向箭头</b>：workspace 推送文件列表变化，document 推送外部修改与元数据变更，settings 推送设置变更，plugin 推送插件启停与安装卸载，app 推送退出前保存与窗口事件</li>
   </ul>
@@ -190,6 +191,7 @@ const A = 0, B = 147, C = 294, D = 441, E = 588, NW = 124, NH = 46;
   edge(svg, [[149, 113], [116, 113]]);
   edge(svg, [[265, 113], [298, 113]]);
   edge(svg, [[447, 113], [414, 113]]);
+  edge(svg, [[95, 210], [80, 136]], { label: '--devtools', at: [87, 172], rotate: true });
   edge(svg, [[190.5, 233], [223.5, 233]]);
   edge(svg, [[132.5, 256], [132.5, 320]], { label: '创建窗口', at: [138, 292] });
   edge(svg, [[300, 256], [300, 343], [372.5, 343]]);

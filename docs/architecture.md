@@ -23,7 +23,7 @@
 
 | 模块 | Spec | 允许的直接依赖 / 调用 | 允许触及的外部资源与反向事件 |
 | --- | --- | --- | --- |
-| `app` | `docs/specs/core/app.md` | 作为装配根构造、注入并关闭全部 Go 服务；除此以外的运行期业务调用只允许 `plugin`（启动扫描、插件资源）与 Wails 的窗口 / 生命周期 API | 创建与关闭外置窗口；向前端发出 `app:*` 事件 |
+| `app` | `docs/specs/core/app.md` | 作为装配根构造、注入并关闭全部 Go 服务；除此以外的运行期业务调用只允许 `plugin`（启动扫描、插件资源）与 Wails 的窗口 / 生命周期 API；`--devtools` 的原生 WebView 调试能力经 `platform` | 创建与关闭外置窗口；向前端发出 `app:*` 事件 |
 | `workspace` | `docs/specs/core/workspace.md` | `platform`（回收站、在文件管理器中显示）、`document`（根目录、标题提取、文章库变更锁、路径变化、删除通知）、`libpath` | 读取、监听文章库目录并执行文件 / 文件夹操作；写入非文章资源；向前端发出 `workspace:*` 事件 |
 | `document` | `docs/specs/core/document.md` | `libpath` | 读取文章；作为唯一写入者原子写入文章文件；向前端发出 `document:*` 事件 |
 | `history` | `docs/specs/core/history.md` | `document` | 无 |
@@ -31,7 +31,7 @@
 | `appstate` | `docs/specs/core/appstate.md` | `store` | 无 |
 | `plugin` | `docs/specs/core/plugin.md` | `store` | 内置插件嵌入资源与用户配置目录下的插件文件；向前端发出 `plugin:*` 事件 |
 | `netproxy` | `docs/specs/core/netproxy.md` | 无核心服务依赖 | 向平台 API 发 HTTP 请求 |
-| `platform` | `docs/specs/core/platform.md` | 无核心服务依赖 | 钥匙串、回收站、剪贴板、浏览器、文件选择框、文件管理器等系统 API |
+| `platform` | `docs/specs/core/platform.md` | 无核心服务依赖 | 钥匙串、回收站、剪贴板、浏览器、文件选择框、文件管理器、WebView 开发者工具等系统 API |
 | `store` | `docs/specs/core/store.md` | 无核心服务依赖 | SQLite |
 | `apperr` | `docs/specs/core/apperr.md` | 无 | 错误类型与错误码定义；全部 Go 模块都可以 import |
 | `libpath` | `docs/specs/core/workspace.md` §路径 | 无 | 无状态路径校验；只允许 `workspace` 与 `document` import |

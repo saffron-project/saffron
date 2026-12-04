@@ -58,6 +58,12 @@ type PickFilesResult struct {
 }
 ```
 
+原生 WebView 调试入口不属于 `Platform` 接口，也不经绑定暴露给前端或插件；仅 `app` 在 `--devtools` 启动时调用具体 `Service`：
+
+```go
+func (s *Service) OpenWebInspector(nativeWindow unsafe.Pointer)
+```
+
 绑定适配器 `platform.Binding` 只暴露 `OS`、`WriteClipboard`、`OpenExternal`、`PickFolder`、`PickFiles` 以及：
 
 ```go
@@ -78,6 +84,7 @@ func (b *Binding) SecretDelete(pluginID, key string) error
 | 剪贴板 | macOS `NSPasteboardTypeHTML` + `NSPasteboardTypeString`；Windows `CF_HTML` + `CF_UNICODETEXT`；Linux GTK4 `GdkClipboard` 同时提供 `text/html` 与 `text/plain`；同时写入纯文本与 HTML（CP-1） | 只有 `Text` 时写纯文本；不依赖需要用户激活的浏览器 Clipboard API |
 | 打开链接 | Wails 的浏览器 API | 只允许 `http`、`https`、`mailto`，其他返回 `invalid`（PH-2、PB-1） |
 | 文件选择框 | Wails 的对话框 API | 单文件超过 20 MB 时跳过并列入 `skipped`（`reason: "too_large"`），其余文件照常；选中后无法读取的文件列入 `unreadable`，系统对话框或读取流程本身不可恢复时才返回错误（NF-7） |
+| WebView 开发者工具 | macOS 私有 WebKit API；Windows 与 Linux 由 `app` 直接使用 Wails 窗口 API | 仅供本地开发调试；macOS 私有 API 不可用时降级为无操作，错误只写入系统日志 |
 
 ## 测试
 
