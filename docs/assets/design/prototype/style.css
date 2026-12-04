@@ -129,13 +129,15 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 /* Article list */
 
-.files { width: 260px; flex: none; display: flex; flex-direction: column; padding: 5px 10px 15px 5px; min-width: 0; }
+.files, .snav { width: 260px; flex: none; display: flex; flex-direction: column; padding: 5px 10px 15px 5px; min-width: 0; font-size: 14px; line-height: 21px; }
+
+.files .head, .snav .search { flex: none; height: 32px; margin-bottom: 10px; }
 
 .head { display: flex; align-items: center; height: 32px; padding: 0 0 0 10px; gap: 5px; }
 
 .head h2 { margin: 0; font-size: 15px; line-height: 21px; font-weight: 600; color: var(--title); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.tree-scroll { margin-top: 10px; overflow: auto; }
+.tree-scroll { overflow: auto; }
 
 .tree { list-style: none; margin: 0; padding: 0; overflow: clip; position: relative; }
 
@@ -424,15 +426,19 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .window.settings-on .settings { display: flex; }
 
-.snav { width: 260px; flex: none; padding: 5px 10px 15px 5px; display: flex; flex-direction: column; }
+.snav { overflow: auto; }
 
-.search { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px 0 9px; border-radius: 8px; background: var(--hover); color: var(--muted); margin-bottom: 18px; }
+.search { display: flex; align-items: center; gap: 5px; padding: 0 10px; border-radius: 8px; background: var(--hover); color: var(--muted); }
 
 .search input { border: 0; background: none; outline: none; flex: 1; min-width: 0; color: var(--title); }
 
 .search input::placeholder { color: var(--faint); }
 
+.snav .grp { flex: none; }
+
 .snav .grp + .grp { margin-top: 20px; }
+
+.snav .row { display: block; padding-block: 5.5px; overflow: hidden; text-overflow: ellipsis; }
 
 .spage { flex: 1; min-width: 0; background: var(--surface); border-radius: 24px; margin-right: 10px; overflow: auto; }
 
