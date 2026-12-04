@@ -217,6 +217,19 @@ test('commands, article creation, settings and focus mode', async ({
   await expect(
     page.getByRole('heading', { name: '通用', exact: true }),
   ).toBeVisible();
+  await page.evaluate(
+    "import('/src/shell/index.ts').then(({registry})=>registry.dialog({title:'测试模态',view:{type:'text',text:'modal'},buttons:[{id:'close',label:'关闭'}],dismissible:false},{},()=>{},()=>{}))",
+  );
+  const modal = page.getByRole('dialog', { name: '测试模态', exact: true });
+  await expect(modal).toBeVisible();
+  await page.mouse.click(12, 12);
+  await page.keyboard.press('Escape');
+  await expect(modal).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: '通用', exact: true }),
+  ).toBeVisible();
+  await modal.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(modal).toHaveCount(0);
   if (await page.evaluate(() => !!document.startViewTransition))
     expect(
       await page.evaluate(() => (window as any).__viewTransitions),
@@ -481,6 +494,9 @@ test('inline tree rename, menu delays, focus targets and hidden save failures', 
   );
   await expect(page.getByRole('dialog', { name: '切换主题' })).toBeVisible();
   const initialTheme = await page.locator('#theme').getAttribute('href');
+  const initialBackground = await page.evaluate(
+    () => getComputedStyle(document.body).backgroundColor,
+  );
   await page
     .getByRole('dialog')
     .getByRole('button', { name: '深色', exact: true })
@@ -494,6 +510,9 @@ test('inline tree rename, menu delays, focus targets and hidden save failures', 
     )
     .toBe(true);
   expect(await page.locator('#theme').getAttribute('href')).toBe(initialTheme);
+  expect(
+    await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
+  ).toBe(initialBackground);
   const durations = await page.evaluate(() =>
     [
       getComputedStyle(document.body).transitionDuration,
@@ -504,6 +523,48 @@ test('inline tree rename, menu delays, focus targets and hidden save failures', 
   );
   expect(durations.split(',').every((x) => x === '0.28s')).toBe(true);
   releaseTheme();
+  await expect(page.locator('#theme')).toHaveAttribute(
+    'href',
+    /saffron\.theme-dark/,
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(() => getComputedStyle(document.body).backgroundColor),
+    )
+    .not.toBe(initialBackground);
+  let failLight = () => {};
+  const lightGate = new Promise<void>((resolve) => {
+    failLight = resolve;
+  });
+  await page
+    .context()
+    .route(
+      '**/plugins/saffron.theme-light/dist/theme.css**',
+      async (route: any) => {
+        await lightGate;
+        await route.abort();
+      },
+    );
+  await page.evaluate(
+    "import('/src/shell/index.ts').then(({setSetting})=>setSetting('core','theme','saffron.theme-light/light'))",
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document.querySelectorAll('link[href*="saffron.theme-light"]').length,
+      ),
+    )
+    .toBe(1);
+  failLight();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document.querySelectorAll('link[href*="saffron.theme-light"]').length,
+      ),
+    )
+    .toBe(0);
   await expect(page.locator('#theme')).toHaveAttribute(
     'href',
     /saffron\.theme-dark/,

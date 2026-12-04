@@ -106,8 +106,8 @@ interface LayoutState {                        // 存于 appstate.layout
 
 ## 主题（PL-5）
 
-- `theme` 为 `system` 时，按 `prefers-color-scheme` 在已启用主题中选第一个对应 `kind` 的主题，并监听系统切换；否则使用指定主题，该主题不可用时回退到 `system`。没有匹配的主题（如两个内置主题都停用）时不加载主题 CSS，界面使用 `ui-kit` 内置的浅色 fallback 变量（`docs/specs/frontend/ui-kit.md` §主题变量）。
-- 应用：在 `<head>` 中替换唯一的 `<link id="theme">` 指向 `/plugins/<id>/<css>?v=<插件版本>`；外置窗口同样处理，因此覆盖主窗口与插件界面。插件资源另有 `Cache-Control: no-store` 兜底。
+- `theme` 为 `system` 时，按 `prefers-color-scheme` 在已启用主题中选第一个对应 `kind` 的主题，并监听系统切换；否则使用指定主题，该主题不可用时回退到 `system`。没有匹配的主题（如两个内置主题都停用）时不加载主题 CSS，界面按系统明暗使用 `ui-kit` 内置 fallback 变量（`docs/specs/frontend/ui-kit.md` §主题变量）。
+- 应用：先并行加载指向 `/plugins/<id>/<css>?v=<插件版本>` 的新样式，加载成功后才替换 `<link id="theme">`；加载失败或超时保留当前主题。替换期间所有颜色按 `docs/design.md` §全局交互 同步过渡。外置窗口同样处理，因此覆盖主窗口与插件界面。插件资源另有 `Cache-Control: no-store` 兜底。
 - `core.switchTheme` 打开列表，选项为「跟随系统」与已启用的全部主题。
 
 ## 通知与对话框

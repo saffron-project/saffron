@@ -505,15 +505,38 @@ html.theme-switching, html.theme-switching *, html.theme-switching *::before, ht
   to { opacity: 1; transform: translateX(0); }
 }
 
+
+@keyframes layer-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes layer-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes float-in {
+  from { opacity: 0; transform: scale(.94); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes float-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(.96); }
+}
+
 /* Floating layers */
 
 .layer { position: fixed; inset: 0; z-index: 20; display: none; background: var(--scrim); }
 
-.layer.show { display: block; }
+.layer.show { display: block; animation: layer-in 140ms var(--motion-ease); }
+
+.layer.closing { animation: layer-out 140ms ease-in forwards; }
 
 .layer.clear { background: none; }
 
-.palette { position: absolute; left: 50%; top: 14vh; width: 600px; transform: translateX(-50%); background: var(--surface); border-radius: 24px; box-shadow: var(--float); padding: 10px; }
+.palette { position: absolute; left: 50%; top: 14vh; width: 600px; translate: -50% 0; background: var(--surface); border-radius: 24px; box-shadow: var(--float); padding: 10px; animation: float-in 220ms var(--motion-ease); }
 
 .palette .q { display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 15px 0 13px; }
 
@@ -539,7 +562,7 @@ html.theme-switching, html.theme-switching *, html.theme-switching *::before, ht
 
 .palette li .key { margin-left: 0; min-width: 48px; text-align: right; }
 
-.dialog { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 480px; background: var(--surface); border-radius: 32px; box-shadow: var(--float); padding: 30px; }
+.dialog { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 480px; background: var(--surface); border-radius: 32px; box-shadow: var(--float); padding: 30px; animation: float-in 220ms var(--motion-ease); }
 
 .dialog h2 { margin: 0 0 20px; font-size: 20px; line-height: 29px; font-weight: 600; color: var(--title); }
 
@@ -576,6 +599,8 @@ html.theme-switching, html.theme-switching *, html.theme-switching *::before, ht
 .error { display: flex; align-items: center; gap: 6px; color: var(--danger); font-size: 13px; line-height: 20px; margin: 20px 0 0 103px; }
 
 .error .ico { margin-left: -3px; }
+
+.layer.closing .palette, .layer.closing .dialog { animation: float-out 140ms ease-in forwards; }
 
 /* Menus */
 
@@ -643,6 +668,9 @@ body.sorting, body.sorting * { cursor: grabbing; -webkit-user-select: none; user
 .detached .panel .head { padding-left: 10px; }
 
 @media (prefers-reduced-motion: reduce) {
+  .layer,
+  .palette,
+  .dialog,
   .menu,
   .menu .it,
   .toast {

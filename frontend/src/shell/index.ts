@@ -178,18 +178,22 @@ export function toggleSettings() {
   else openSettingsPage();
 }
 export function movePanelToWindow(key: string) {
-  mutate((s) => {
-    const p = s.layout.panels.find((p) => p.id === key);
-    if (p) p.open = false;
-  });
+  transitionState(() =>
+    mutate((s) => {
+      const p = s.layout.panels.find((p) => p.id === key);
+      if (p) p.open = false;
+    }),
+  );
   persistLayout();
 }
 export function restorePanel(key: string) {
-  mutate((s) => {
-    const p = s.layout.panels.find((p) => p.id === key);
-    if (p) p.open = true;
-    else s.layout.panels.push({ id: key, open: true, height: 260 });
-  });
+  transitionState(() =>
+    mutate((s) => {
+      const p = s.layout.panels.find((p) => p.id === key);
+      if (p) p.open = true;
+      else s.layout.panels.push({ id: key, open: true, height: 260 });
+    }),
+  );
   persistLayout();
 }
 export const registry = {
@@ -408,15 +412,20 @@ export function applyTheme() {
   const selected =
     choices.find((c) => `${c.pluginId}/${c.id}` === s.settings.theme) ||
     choices.find((c) => c.kind === (dark ? 'dark' : 'light'));
-  document.documentElement.dataset.theme =
-    selected?.kind || (dark ? 'dark' : 'light');
+  const applyFallbackTheme = () => {
+    if (selected) delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  };
   const href = selected
     ? `/plugins/${selected.pluginId}/${selected.css}?v=${selected.version}`
     : '';
   let link = document.getElementById('theme') as HTMLLinkElement | null;
   const currentHref =
     pendingThemeLink?.getAttribute('href') || link?.getAttribute('href') || '';
-  if (currentHref === href) return;
+  if (currentHref === href) {
+    applyFallbackTheme();
+    return;
+  }
   if (pendingThemeLink) {
     clearTimeout(pendingThemeTimer);
     pendingThemeLink.remove();
@@ -436,11 +445,13 @@ export function applyTheme() {
     }, 320);
   };
   if (!href) {
+    applyFallbackTheme();
     link?.remove();
     finish();
     return;
   }
   if (!link) {
+    applyFallbackTheme();
     link = document.createElement('link');
     link.id = 'theme';
     link.rel = 'stylesheet';
@@ -458,15 +469,25 @@ export function applyTheme() {
     committed = true;
     clearTimeout(timer);
     if (pendingThemeLink === next) pendingThemeLink = null;
+    applyFallbackTheme();
     next.id = 'theme';
     current.remove();
     finish();
   };
-  const timer = setTimeout(commit, 800);
+  const cancel = () => {
+    if (committed || pendingThemeLink !== next) return;
+    committed = true;
+    clearTimeout(timer);
+    if (pendingThemeLink === next) pendingThemeLink = null;
+    next.remove();
+    if (transitionId === themeTransitionSeq)
+      document.documentElement.classList.remove('theme-switching');
+  };
+  const timer = setTimeout(cancel, 5000);
   pendingThemeLink = next;
   pendingThemeTimer = timer;
   next.addEventListener('load', commit, { once: true });
-  next.addEventListener('error', commit, { once: true });
+  next.addEventListener('error', cancel, { once: true });
   document.head.append(next);
 }
 export async function initialize() {
@@ -777,7 +798,7 @@ export async function initialize() {
     );
   });
   window.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
+    if (e.key !== 'Escape' || get(dialog)) return;
     if (get(state).settingsPage) closeSettingsPage();
     else if (get(state).focus)
       transitionState(() =>

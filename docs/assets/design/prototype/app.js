@@ -468,16 +468,28 @@
   // ---------------------------------------------------------------- layer: palette and dialogs
 
   const layer = $('#layer');
-  let layerLocked = false;
+  let layerLocked = false, layerSerial = 0;
 
   function showLayer(html, { locked = false } = {}) {
+    layerSerial++;
     layer.innerHTML = html;
+    layer.classList.remove('closing');
     layer.classList.add('show');
     layerLocked = locked;
     hydrate(layer);
   }
 
-  function hideLayer() { layer.classList.remove('show'); layer.innerHTML = ''; layerLocked = false; }
+  function hideLayer() {
+    const serial = ++layerSerial;
+    layerLocked = false;
+    if (reducedMotion()) { layer.classList.remove('show'); layer.innerHTML = ''; return; }
+    layer.classList.add('closing');
+    setTimeout(() => {
+      if (serial !== layerSerial) return;
+      layer.classList.remove('show', 'closing');
+      layer.innerHTML = '';
+    }, 150);
+  }
 
   layer.addEventListener('mousedown', e => { if (e.target === layer && !layerLocked) hideLayer(); });
 

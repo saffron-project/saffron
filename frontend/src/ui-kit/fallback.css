@@ -1604,7 +1604,7 @@ html.theme-switching *::after {
 
 .menu.closing {
   pointer-events: none;
-  animation: menu-out 140ms ease-in forwards;
+  animation: menu-out 140ms var(--motion-ease) forwards;
 }
 
 .menu .it {
