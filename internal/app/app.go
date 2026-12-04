@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -39,6 +40,7 @@ func Run(frontend, builtin fs.FS) error {
 	s := &windowService{windows: map[string]pluginWindow{}, notices: []Notice{}, logger: logger}
 	mux := http.NewServeMux()
 	var main *application.WebviewWindow
+	devtoolsEnabled := devtoolsRequested(os.Args[1:])
 	var focus focusRequests
 	var cleanup func()
 	s.lifecycle = newLifecycle(3*time.Second, func() { s.app.Event.Emit("app:flush", map[string]any{}) }, func(origin string) {
@@ -125,7 +127,12 @@ func Run(frontend, builtin fs.FS) error {
 	main = s.app.Window.NewWithOptions(options)
 	// The native implementation is created asynchronously by Run. Focus before
 	// WindowRuntimeReady would silently do nothing and lose pending launches.
-	main.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) { focus.publish(main.Focus) })
+	main.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
+		focus.publish(main.Focus)
+		if devtoolsEnabled {
+			openDevtools(main)
+		}
+	})
 	main.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		if !s.lifecycle.request("window-close") {
 			e.Cancel()
@@ -154,4 +161,8 @@ func startupFailure(s *windowService, cause error) error {
 		return err
 	}
 	return cause
+}
+
+func devtoolsRequested(args []string) bool {
+	return slices.Contains(args, "--devtools")
 }

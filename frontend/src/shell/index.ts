@@ -20,7 +20,6 @@ import * as commands from '../commands';
 import { editorHost } from '../editor-host';
 import { errorText, t } from '../i18n';
 import { openMenu } from '../ui-kit/menu';
-import { installDevtoolsShortcut } from './devtools';
 export interface Panel {
   id: string;
   pluginId: string;
@@ -492,7 +491,6 @@ export function applyTheme() {
   document.head.append(next);
 }
 export async function initialize() {
-  installDevtoolsShortcut(report);
   backend.events.on('app:notice', notify);
   const [settings, plugins, os] = await Promise.all([
     backend.settings.getAll('core'),
