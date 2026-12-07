@@ -189,7 +189,20 @@ func (c *updateController) check(ctx context.Context) (UpdateStatus, error) {
 	if err := c.require(); err != nil {
 		return c.status(), err
 	}
-	_, err := c.updater.Check(ctx)
+	release, err := c.updater.Check(ctx)
+	c.mu.Lock()
+	if err != nil {
+		c.lastError = err.Error()
+	} else if release == nil {
+		c.release = nil
+		c.progress = nil
+		c.lastError = ""
+	} else {
+		c.release = release
+		c.progress = nil
+		c.lastError = ""
+	}
+	c.mu.Unlock()
 	return c.status(), err
 }
 
@@ -198,6 +211,14 @@ func (c *updateController) download(ctx context.Context) (UpdateStatus, error) {
 		return c.status(), err
 	}
 	err := c.updater.DownloadAndInstall(ctx)
+	c.mu.Lock()
+	if err != nil {
+		c.lastError = err.Error()
+	} else {
+		c.progress = nil
+		c.lastError = ""
+	}
+	c.mu.Unlock()
 	return c.status(), err
 }
 
