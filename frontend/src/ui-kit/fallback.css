@@ -1608,9 +1608,14 @@ button {
   z-index: 25;
 }
 
-::view-transition-old(toast-layer),
+::view-transition-old(toast-layer) {
+  animation: none;
+  opacity: 1;
+}
+
 ::view-transition-new(toast-layer) {
   animation: none;
+  opacity: 0;
 }
 
 html.theme-switching,
