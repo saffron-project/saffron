@@ -81,6 +81,23 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.target }}
           persist-credentials: false
+      - name: Prepare Windows signing certificate
+        if: matrix.goos == 'windows'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_BASE64)) {
+            throw 'WINDOWS_CERTIFICATE_BASE64 secret is required to sign the Windows installer'
+          }
+          try {
+            $certificateBytes = [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64.Trim())
+          } catch {
+            throw 'WINDOWS_CERTIFICATE_BASE64 is not valid base64'
+          }
+          $certificatePath = Join-Path $env:RUNNER_TEMP 'saffron-windows-certificate.pfx'
+          [System.IO.File]::WriteAllBytes($certificatePath, $certificateBytes)
+          "WINDOWS_CERTIFICATE_PATH=$certificatePath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -133,7 +150,17 @@ jobs:
       - name: Package Windows installer
         if: matrix.goos == 'windows'
         shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          WINDOWS_TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL }}
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/ci/package-windows.ps1 -Version "${{ needs.plan.outputs.package_version }}"
+      - name: Remove Windows signing certificate
+        if: matrix.goos == 'windows' && always()
+        shell: pwsh
+        run: |
+          if (-not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_PATH)) {
+            Remove-Item -Force $env:WINDOWS_CERTIFICATE_PATH -ErrorAction SilentlyContinue
+          }
       - name: Package macOS DMG
         if: matrix.goos == 'darwin'
         shell: bash

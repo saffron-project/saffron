@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory = $true)]
-    [string]$Version
+    [string]$Version,
+    [switch]$AllowUnsigned
 )
 
 $ErrorActionPreference = 'Stop'
@@ -66,22 +67,43 @@ try {
     Remove-Item -Force $syso -ErrorAction SilentlyContinue
 }
 
+$signingScript = Join-Path $root 'scripts\ci\sign-windows-file.ps1'
+$signingEnabled = -not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_PATH) -or -not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_THUMBPRINT)
+if ($signingEnabled) {
+    Invoke-Native 'powershell.exe' @(
+        '-NoProfile',
+        '-ExecutionPolicy', 'Bypass',
+        '-File', $signingScript,
+        '-FilePath', $exe
+    )
+} elseif (-not $AllowUnsigned) {
+    throw 'Windows signing is not configured. Set WINDOWS_CERTIFICATE_PATH (and WINDOWS_CERTIFICATE_PASSWORD when required) or WINDOWS_CERTIFICATE_THUMBPRINT, or pass -AllowUnsigned for a local unsigned test build.'
+}
+
 New-Item -ItemType Directory -Force -Path $nsisStage | Out-Null
 Copy-Item -Recurse -Force (Join-Path $root 'build\windows\nsis\*') $nsisStage
+if ($signingEnabled) {
+    Copy-Item -Force $signingScript (Join-Path $nsisStage 'sign-windows-file.ps1')
+}
 Copy-Item -Force (Join-Path $root 'build\windows\icon.ico') (Join-Path $bin 'icon.ico')
 Invoke-Native 'wails3' @('generate', 'webview2bootstrapper', '-dir', $nsisStage)
 
+$makensisArguments = @(
+    '-DINFO_PROJECTNAME=saffron',
+    '-DINFO_COMPANYNAME=saffron-project',
+    '-DINFO_PRODUCTNAME=Saffron',
+    "-DINFO_PRODUCTVERSION=$Version",
+    '-DINFO_COPYRIGHT=Copyright 2026 Saffron contributors',
+    "-DARG_WAILS_AMD64_BINARY=$exe"
+)
+if ($signingEnabled) {
+    $makensisArguments += '-DSAFFRON_SIGNING'
+}
+$makensisArguments += 'project.nsi'
+
 Push-Location $nsisStage
 try {
-    Invoke-Native 'makensis' @(
-        '-DINFO_PROJECTNAME=saffron',
-        '-DINFO_COMPANYNAME=saffron-project',
-        '-DINFO_PRODUCTNAME=Saffron',
-        "-DINFO_PRODUCTVERSION=$Version",
-        '-DINFO_COPYRIGHT=Copyright 2026 Saffron contributors',
-        "-DARG_WAILS_AMD64_BINARY=$exe",
-        'project.nsi'
-    )
+    Invoke-Native 'makensis' $makensisArguments
 } finally {
     Pop-Location
 }
