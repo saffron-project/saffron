@@ -100,6 +100,32 @@ export interface Notice {
   detail?: string;
   pluginId?: string;
 }
+export interface UpdateProgress {
+  written: number;
+  total: number;
+  rate: number;
+}
+export interface UpdateStatus {
+  supported: boolean;
+  reason?: 'development' | 'unsigned-build' | 'linux-package' | string;
+  currentVersion: string;
+  state:
+    | 'unsupported'
+    | 'idle'
+    | 'checking'
+    | 'up-to-date'
+    | 'available'
+    | 'downloading'
+    | 'verifying'
+    | 'installing'
+    | 'ready'
+    | 'error'
+    | string;
+  version?: string;
+  notes?: string;
+  progress?: UpdateProgress | null;
+  error?: string;
+}
 export interface EventMap {
   'app:flush': {};
   'app:notice': Notice;
@@ -117,6 +143,15 @@ export interface EventMap {
   'document:removed': { path: string };
   'settings:changed': { scope: string; key: string; value: unknown };
   'plugin:changed': { id: string };
+  'wails:updater:update-available': { version: string; notes?: string };
+  'wails:updater:no-update': null;
+  'wails:updater:download-progress': UpdateProgress;
+  'wails:updater:update-ready': { version: string; notes?: string };
+  'wails:updater:error': {
+    stage: string;
+    message: string;
+    provider?: string;
+  };
 }
 export type UiDialogEvent =
   | {
@@ -158,6 +193,10 @@ export interface Backend {
     flushDone(): Promise<void>;
     markReady(): Promise<void>;
     consumeNotices(): Promise<Notice[]>;
+    updateStatus(): Promise<UpdateStatus>;
+    checkUpdate(): Promise<UpdateStatus>;
+    downloadUpdate(): Promise<UpdateStatus>;
+    restartUpdate(): Promise<void>;
   };
   workspace: {
     open(p: string): Promise<LibraryInfo>;
@@ -227,6 +266,11 @@ export interface MemorySeed {
   appState?: Record<string, unknown>;
   plugins?: PluginInfo[];
   os?: 'darwin' | 'windows' | 'linux';
+  update?: {
+    status?: Partial<UpdateStatus>;
+    available?: { version: string; notes?: string } | null;
+    error?: string;
+  };
 }
 export interface MemoryControl {
   writeExternal(p: string, c: string): void;
@@ -238,4 +282,5 @@ export interface MemoryControl {
       | null,
   ): void;
   pickFolder(path: string): void;
+  updateActions(): string[];
 }

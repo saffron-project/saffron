@@ -14,6 +14,7 @@ import type {
   PluginInfo,
   SaveRequest,
   TreeNode,
+  UpdateStatus,
 } from './types';
 export function createMemoryBackend(
   seed: MemorySeed = {},
@@ -55,6 +56,14 @@ export function createMemoryBackend(
       | null = null,
     folder = '';
   const windowActions: string[] = [];
+  const updateActions: string[] = [];
+  const updateAvailable = seed.update?.available ?? null;
+  let updateStatus: UpdateStatus = {
+    supported: true,
+    currentVersion: '1.2.3',
+    state: 'idle',
+    ...seed.update?.status,
+  } as UpdateStatus;
   const listeners = new Map<string, Set<(p: any) => void>>();
   const on = (n: string, c: (p: any) => void) => {
     if (!listeners.has(n)) listeners.set(n, new Set());
@@ -176,6 +185,66 @@ export function createMemoryBackend(
       flushDone: async () => {},
       markReady: async () => {},
       consumeNotices: async () => [],
+      updateStatus: async () => structuredClone(updateStatus),
+      checkUpdate: async () => {
+        updateActions.push('check');
+        if (!updateStatus.supported) return structuredClone(updateStatus);
+        if (seed.update?.error) {
+          updateStatus = {
+            ...updateStatus,
+            state: 'error',
+            error: seed.update.error,
+          };
+          emitAll('wails:updater:error', {
+            stage: 'check',
+            message: seed.update.error,
+          });
+          throw new Error(seed.update.error);
+        }
+        if (updateAvailable) {
+          updateStatus = {
+            ...updateStatus,
+            state: 'available',
+            version: updateAvailable.version,
+            notes: updateAvailable.notes,
+            error: undefined,
+          };
+          emitAll('wails:updater:update-available', updateAvailable);
+        } else {
+          updateStatus = {
+            ...updateStatus,
+            state: 'up-to-date',
+            version: undefined,
+            notes: undefined,
+            progress: null,
+            error: undefined,
+          };
+          emitAll('wails:updater:no-update', null);
+        }
+        return structuredClone(updateStatus);
+      },
+      downloadUpdate: async () => {
+        updateActions.push('download');
+        if (!updateStatus.supported || updateStatus.state !== 'available')
+          throw new Error('no pending update');
+        updateStatus = { ...updateStatus, state: 'downloading' };
+        const progress = { written: 10, total: 10, rate: 10 };
+        updateStatus.progress = progress;
+        emitAll('wails:updater:download-progress', progress);
+        updateStatus = {
+          ...updateStatus,
+          state: 'ready',
+          progress: null,
+        };
+        emitAll('wails:updater:update-ready', {
+          version: updateStatus.version,
+          notes: updateStatus.notes,
+        });
+        return structuredClone(updateStatus);
+      },
+      restartUpdate: async () => {
+        updateActions.push('restart');
+      },
     },
     workspace: {
       open: async (p) => {
@@ -463,6 +532,7 @@ export function createMemoryBackend(
       pickFolder: (p) => {
         folder = p;
       },
+      updateActions: () => [...updateActions],
     },
   };
   return backend;
