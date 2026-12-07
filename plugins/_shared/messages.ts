@@ -19,6 +19,8 @@ export const messages = {
   addTarget: '添加平台账号',
   publishing: '发布中',
   copied: '已复制',
+  urlPublishMissing: '请先在 url 发布设置中填写网页 URL',
+  urlPublishInvalid: '网页 URL 必须是完整的 http 或 https 地址',
   confirmPublish: '确认发布',
   cancel: '取消',
   selectNewAccount: '选择新账号',

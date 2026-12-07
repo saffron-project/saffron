@@ -38,6 +38,9 @@ async function seed(page: any, extras: any[] = []) {
         path: '/writing',
         files: { '春天.md': article, '第二篇.md': '第二篇正文' },
       },
+      settings: {
+        'saffron.copy-rich-text': { url: 'https://example.com/editor' },
+      },
       appState: {
         lastArticle: { library: '/writing', path: '春天.md' },
         layout: {
@@ -550,16 +553,42 @@ test('empty start shows a real library action', async ({ page }, info) => {
 test('copy publishing cards and dark theme remain usable', async ({
   page,
 }, info) => {
+  const configuredUrl = 'https://example.com/configured';
   await page.goto('/');
+  await evalApp(
+    page,
+    'window.opened=[];const originalOpenExternal=backend.platform.openExternal;backend.platform.openExternal=async url=>{window.opened.push(url);return originalOpenExternal(url)}',
+  );
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page
+    .locator('.snav')
+    .getByRole('button', { name: 'url 发布', exact: true })
+    .click();
+  const urlInput = page.getByRole('textbox', {
+    name: '网页 URL',
+    exact: true,
+  });
+  await urlInput.fill(configuredUrl);
+  await urlInput.press('Tab');
+  await expect
+    .poll(() =>
+      evalApp(
+        page,
+        "return backend.settings.getAll('saffron.copy-rich-text').then(s=>s.url)",
+      ),
+    )
+    .toBe(configuredUrl);
+  await page.getByRole('button', { name: '设置', exact: true }).click();
   await page.getByRole('button', { name: '添加平台账号', exact: true }).click();
   await page
     .getByRole('dialog')
-    .getByRole('button', { name: '复制为富文本', exact: true })
+    .getByRole('button', { name: 'url 发布', exact: true })
     .click();
-  const card = page.locator('.card').filter({ hasText: '复制为富文本' });
+  const card = page.locator('.card').filter({ hasText: 'url 发布' });
   await expect(card).toBeVisible();
   await card.getByRole('button', { name: '复制', exact: true }).click();
   await expect(card).toContainText('已复制');
+  expect(await evalApp(page, 'return window.opened')).toEqual([configuredUrl]);
   await expect(
     page.getByRole('button', { name: '一键发布 0', exact: true }),
   ).toBeDisabled();
@@ -647,9 +676,9 @@ test('external view synchronization and bottom return restore the panel', async 
   await expect(external.getByRole('dialog')).toBeVisible();
   await external
     .getByRole('dialog')
-    .getByRole('button', { name: '复制为富文本', exact: true })
+    .getByRole('button', { name: 'url 发布', exact: true })
     .click();
-  await expect(external.locator('.card')).toContainText('复制为富文本');
+  await expect(external.locator('.card')).toContainText('url 发布');
   const bottom = await external
     .getByRole('button', { name: '回到插件区', exact: true })
     .boundingBox();
@@ -1257,6 +1286,17 @@ for (const theme of ['light', 'dark']) {
     await capture('E2-plugin-management');
     await page.getByRole('button', { name: '测试 API', exact: true }).click();
     await capture('E3-plugin-settings');
+    await evalApp(
+      page,
+      "await backend.settings.reset('saffron.copy-rich-text','url')",
+    );
+    await page
+      .locator('.snav')
+      .getByRole('button', { name: 'url 发布', exact: true })
+      .click();
+    await expect(
+      page.getByRole('textbox', { name: '网页 URL', exact: true }),
+    ).toHaveAttribute('placeholder', 'https://example.com/editor');
     await page.getByRole('button', { name: '设置', exact: true }).click();
     await evalApp(
       page,

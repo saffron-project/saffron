@@ -3,7 +3,9 @@ import {
   definePlugin,
   type PluginContext,
   type PublishRequest,
+  SaffronError,
 } from '@saffron/plugin-api';
+import { messages } from '../_shared/messages.js';
 export const inlineStyles: Record<string, string> = {
   h1: 'font-size:30px;font-weight:700',
   h2: 'font-size:24px;font-weight:600',
@@ -46,10 +48,36 @@ export async function base64(data: Uint8Array) {
   }
   return chunks.join('');
 }
+
+export function configuredUrl(ctx: PluginContext) {
+  const fail = (message: string): never => {
+    ctx.ui.notify({ level: 'error', title: message });
+    throw new SaffronError('invalid', message);
+  };
+  const raw = ctx.settings.get<string>('url');
+  const value = typeof raw === 'string' ? raw.trim() : '';
+  if (!value) return fail(messages.urlPublishMissing);
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return fail(messages.urlPublishInvalid);
+  }
+  if (
+    !/^https?:\/\//i.test(value) ||
+    (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+  )
+    return fail(messages.urlPublishInvalid);
+  const href = parsed.href;
+  if (/%(?![0-9a-fA-F]{2})/.test(href)) return fail(messages.urlPublishInvalid);
+  return href;
+}
+
 export async function copyArticle(
   ctx: PluginContext,
   { article }: PublishRequest,
 ) {
+  const targetUrl = configuredUrl(ctx);
   const tree = parse(article.body),
     rewrites = new Map<string, string>();
   for (const { url } of images(tree)) {
@@ -63,9 +91,10 @@ export async function copyArticle(
     text: article.body,
     html: toHtml(tree, {
       inlineStyles,
-      rewriteImage: (url) => rewrites.get(url) ?? url,
+      rewriteImage: (pageUrl) => rewrites.get(pageUrl) ?? pageUrl,
     }),
   });
+  await ctx.shell.openExternal(targetUrl);
   return { kind: 'copied' } as const;
 }
 export default definePlugin({

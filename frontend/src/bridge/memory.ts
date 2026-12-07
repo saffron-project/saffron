@@ -438,7 +438,12 @@ export function createMemoryBackend(
       },
       writeClipboard: async () => {},
       openExternal: async (u) => {
-        if (!/^https?:|^mailto:/.test(u)) fail('invalid');
+        if (
+          !/^https?:|^mailto:/.test(u) ||
+          [...u].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127) ||
+          /%(?![0-9a-fA-F]{2})/.test(u)
+        )
+          fail('invalid');
       },
       pickFolder: async () => folder,
       pickFiles: async () => ({ files: [], skipped: [] }),
