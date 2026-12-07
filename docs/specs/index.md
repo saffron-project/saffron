@@ -55,5 +55,4 @@
 | `docs/specs/plugins/image.md` | 图片 | 修改图片插入与保存时 |
 | `docs/specs/plugins/word-count.md` | 字数统计 | 修改字数显示时 |
 | `docs/specs/plugins/quick-publish.md` | 便捷发布 | 修改发布卡片、一键发布或外置窗口切换时 |
-| `docs/specs/plugins/wordpress.md` | WordPress | 修改 WordPress 账号、发布或图片上传时 |
 | `docs/specs/plugins/copy-rich-text.md` | 复制为富文本 | 修改富文本复制时 |

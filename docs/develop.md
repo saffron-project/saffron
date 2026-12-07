@@ -17,7 +17,7 @@
 | 前端框架 | Svelte 5 + TypeScript，Vite 构建，pnpm workspace 管理前端、`packages/` 与 `plugins/` |
 | 编辑器内核 | ProseMirror：`prosemirror-model`、`prosemirror-state`、`prosemirror-view`、`prosemirror-transform`、`prosemirror-commands`、`prosemirror-history`、`prosemirror-inputrules`、`prosemirror-keymap`、`prosemirror-tables`（SP-1 结论见 `docs/architecture.md` §架构验证；实现约束见 `docs/specs/plugins/editor-default.md` §实现） |
 | Markdown 处理 | unified / remark：`remark-parse`、`remark-gfm`、`remark-rehype`、`rehype-stringify`，类型包 `@types/mdast`；front matter 由 Go 处理，序列化由编辑器插件自己实现，不引入对应 remark 包 |
-| 测试 | Go `testing`、Vitest、Playwright；WordPress 契约测试用 Docker（compose 文件放在 `e2e/wordpress/`，镜像 tag 与初始化方式随该任务确定） |
+| 测试 | Go `testing`、Vitest、Playwright |
 | 代码检查与格式化 | `gofmt`、`go vet`、golangci-lint；TS / CSS 用 Biome，Svelte 类型检查用 `svelte-check` |
 | 任务入口 | Taskfile（`task`） |
 | 桌面打包 | wails3 CLI v3.1.0（与 Wails 库同版本）；Windows NSIS 3.12.0、macOS DMG、Linux AppImage / DEB / RPM（nfpm）；Windows Authenticode 签名见 §发布；macOS 公证与自动更新待定 |
@@ -35,9 +35,8 @@
 | --- | --- | --- | --- |
 | Go 单元与集成 | `go test`，`t.TempDir`、临时数据库、`httptest` | 各 Go 模块 Spec 的 §测试 | 每次提交审查前 |
 | 前端单元 | Vitest（假定时器） | 各前端模块与 `packages/` Spec 的 §测试 | 每次提交审查前 |
-| 界面 | Playwright，Chromium 与 WebKit 内核，`bridge` 换成内存实现 | `docs/design.md` §界面清单 中各界面的截图基线；另按 `docs/emphasis.md` §事项列表 第 6 条检查真实画面 | 改动界面时 |
+| 界面 | Playwright，Chromium 与 WebKit 内核，`bridge` 换成内存实现 | `docs/design.md` §界面清单 中核心拥有界面的截图基线；外部插件内部界面由对应插件仓库验证；另按 `docs/emphasis.md` §事项列表 第 6 条检查真实画面 | 改动界面时 |
 | 端到端 | Playwright 驱动 Wails server 构建（SP-2 已验证），临时配置目录与文章库 | 各 Spec §测试 中标注「端到端」的用例，含 `docs/specs/frontend/plugin-host.md` §测试插件 的故障隔离与能力用例 | 合并前 |
-| WordPress 契约 | Docker 中的 WordPress 5.6 与最新版（编排文件在 `e2e/wordpress/`） | `docs/specs/plugins/wordpress.md` §测试 | 发布前，或改动 WordPress 插件时 |
 | 性能 | 启动打点；10 万字文档在 Playwright WebKit 中测按键到显示的延迟 | NF-2、NF-3 | 发布前，或改动编辑器时 |
 | 原生冒烟 | macOS、Windows、Linux 手工清单 | 多窗口、钥匙串、回收站、在文件管理器中显示、HTML 剪贴板、真实用户粘贴图片、顶栏拖动 / 双击与窗口控制按钮、快捷键 | 发布前 |
 
