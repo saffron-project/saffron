@@ -190,6 +190,14 @@ saffron/
 - `plugins/*/dist/` 等构建产物不提交；Go 构建前需先构建内置插件（由 Taskfile 编排）。
 - 各目录创建时同步加入 `AGENTS.md` §文件索引（`docs/emphasis.md` §事项列表 第 1、2 条），模块 Spec 放在 `docs/specs/`。
 
+## 应用更新
+
+应用内更新使用 Wails v3.1.0 内置 `app.Updater`，不新增第三方更新框架，也不自研下载、验签、暂存、替换、回滚或重启逻辑。更新能力装配在 `app` 模块：构建时注入当前版本与更新公钥；运行时仅在支持替换自身文件的安装形态中初始化 updater。更新界面属于前端 `shell`，updater 只以 `WindowNone` 无窗口模式运行。
+
+更新源为 GitHub Release 最新稳定版中的 `update.json`，由 Wails `endpoint` provider 按 Wails Update Manifest 协议读取。Release 同时为自动更新发布专用载荷：Windows 为只含一个顶层 `saffron.exe` 的 zip，macOS 为只含一个顶层 `Saffron.app` 的 zip，Linux 为 AppImage 文件本身；NSIS 安装器、DMG、DEB 与 RPM 不进入更新 manifest。Linux 只有运行自 AppImage（存在 `APPIMAGE` 环境变量）时启用应用内更新；DEB / RPM 与其他直接运行二进制的形态只提示打开发布页。
+
+每个更新载荷的 SHA-256 digest 与 Ed25519 签名写入 `update.json`。更新私钥只存于 GitHub Actions secret；公钥在构建时注入二进制并由 `updater.Config.PublicKey` 固定为唯一信任根，因此无签名或签名错误的更新会被拒绝。`Restart` 复用应用正常退出流程，先完成 SV-1 的退出前保存，再由 updater helper 替换文件并重启；helper 失败时由 Wails updater 回滚。
+
 ## 架构验证
 
 下列问题已按 spike 流程验证（做法见 `docs/develop.md` §Spike 任务），结论写回本节，并补全受影响的模块 Spec（`docs/specs/index.md`）。SP-5 的统一顶栏假设未成立，已按平台调整；SP-6 的真实系统粘贴仍有一个与模块边界无关的残留验证项。该残留不改变插件 Worker、跨窗口事件或 Web Crypto 架构，因此不阻塞脚手架与基础模块；但它阻塞 IMG-1「粘贴图片」验收，必须在图片粘贴实现任务中用真实用户粘贴补验。若补验失败，再为 `editor-host` / `platform` 增加原生剪贴板读取通道并重新审查。后续新增架构疑问时仍先做 spike，任一影响模块边界的 spike 失败时回到本文档修改对应决策，再复审。

@@ -1,6 +1,6 @@
 # shell Spec
 
-模块：`frontend/src/shell/` · 需求：WS-1 ~ WS-3、UI-1 ~ UI-7、PH-2、PL-3、PL-5 · 界面：`docs/design.md` §A1 ~ §A4、§B1、§B2、§B4、§C1、§C3、§D6、§D7、§设置页、§E1 ~ §E3
+模块：`frontend/src/shell/` · 需求：WS-1 ~ WS-3、UI-1 ~ UI-7、UPD-1 ~ UPD-3、PH-2、PL-3、PL-5 · 界面：`docs/design.md` §A1 ~ §A4、§B1、§B2、§B4、§C1、§C3、§D6、§D7、§设置页、§E1 ~ §E3
 
 ## 职责
 
@@ -104,6 +104,7 @@ interface LayoutState {                        // 存于 appstate.layout
 
 - 主窗口中的独立视图，进入与返回按 `docs/design.md` §设置页。文章列表与设置导航共享 `files-pane` 视图过渡，两者位置与尺寸一致时左栏不得跳动。
 - 通用（E1）：当前文章库（`[更改…]` 执行 `core.openLibrary`）、主题、编辑器插件、显示底栏，分别读写 `settings` 的 `theme`、`editor`、`statusBar.visible`；主题与编辑器的选项不超过 3 个时用分段选择，超过时用下拉框（与插件设置项的规则一致）。
+- 通用（E1）的「更新」区域读取 `app.updateStatus()` 并订阅 updater 事件。主窗口启动后后台执行一次 `checkUpdate()`，失败只更新更新区域，不弹通知；发现新版本时底栏右侧显示「发现新版本 x.y.z」，点击进入设置页通用分类。用户在 E1 点击「下载并安装」才调用 `downloadUpdate()`；`ready` 后按钮调用 `restartUpdate()`。状态文案按 `docs/design.md` §E1；`unsupported` 且原因不是开发 / 未签名构建时显示「打开发布页」，点击调用 `platform.openExternal` 打开 latest Release。
 - 插件管理（E2）：`plugin.list()` 的结果；开关调用 `plugin.setEnabled`，返回 `locked` 时开关复原；`[从文件夹安装…]` 用 `platform.pickFolder` 后 `plugin.installFromDir`；`[卸载]` 调用 `plugin.uninstall`。
 - 插件设置（E3）：先渲染清单声明的设置项，再渲染插件的 `settingsPage` 视图。清单声明式设置项由 `shell` 按 `SettingDecl` 校验类型、枚举与数值范围后才调用 `settings.set`；非法值不写入并显示原因。
 - 搜索：匹配核心设置项名称、插件清单中 `settings[].title` 与 `settingsPage.keywords`；只保留含匹配项的分类（UI-7）。
@@ -141,3 +142,9 @@ interface LayoutState {                        // 存于 appstate.layout
 - 发布历史面板随文章切换与追加记录刷新，点击链接调用系统浏览器（PH-2、PB-5）。
 - 断网端到端：打开文章库、编辑、自动保存、字数统计、设置、主题与发布历史全部可用（NF-4）。
 - 截图基线：`docs/design.md` §界面清单 中的每个界面，浅色与深色。
+
+
+## 更新测试
+
+- 内存后端模拟发现新版本：底栏出现「发现新版本 x.y.z」，E1 点击「下载并安装」后显示进度，收到 `update-ready` 后显示「重启完成更新」（UPD-1）。
+- 模拟 `linux-package`：E1 不出现「下载并安装」，只出现「打开发布页」（UPD-3）。

@@ -496,7 +496,7 @@
 
   function renderSettings(filter = '') {
     if (S.settings === 'wordpress' && !enabled('WordPress')) S.settings = 'plugins';
-    const nav = [['general', '通用', ['文章库', '主题', '编辑器插件', '显示底栏']], ['plugins', '插件管理', pluginList.map(p => p.name)], null, ...(enabled('WordPress') ? [['wordpress', 'WordPress', ['账号', '添加账号']]] : [])];
+    const nav = [['general', '通用', ['文章库', '主题', '编辑器插件', '显示底栏', '检查更新']], ['plugins', '插件管理', pluginList.map(p => p.name)], null, ...(enabled('WordPress') ? [['wordpress', 'WordPress', ['账号', '添加账号']]] : [])];
     const match = item => !filter || item[1].includes(filter) || item[2].some(k => k.includes(filter));
     const grp = items => items.filter(match).map(([id, label]) => `<div class="row${S.settings === id ? ' sel' : ''}" data-page="${id}">${label}</div>`).join('');
     const cut = nav.indexOf(null);
@@ -509,7 +509,8 @@
         <div class="sgroup"><h2>外观</h2><div class="srow"><span class="lbl">主题</span><div class="seg" data-theme-seg>
           ${[['system', '跟随系统'], ['light', '浅色', '浅色主题'], ['dark', '深色', '深色主题']].filter(o => !o[2] || enabled(o[2])).map(([k, l]) => `<button class="${theme === k ? 'on' : ''}" data-set-theme="${k}">${l}</button>`).join('')}</div></div></div>
         <div class="sgroup"><h2>编辑器</h2><div class="srow"><span class="lbl">编辑器插件</span><button class="select">内置编辑器${icon('angle-down')}</button></div></div>
-        <div class="sgroup"><h2>界面</h2><div class="srow"><span class="lbl">显示底栏</span><button class="switch${S.statusbar ? ' on' : ''}" data-statusbar role="switch" aria-checked="${S.statusbar}"></button></div></div>`,
+        <div class="sgroup"><h2>界面</h2><div class="srow"><span class="lbl">显示底栏</span><button class="switch${S.statusbar ? ' on' : ''}" data-statusbar role="switch" aria-checked="${S.statusbar}"></button></div></div>
+        <div class="sgroup"><h2>更新</h2><div class="srow"><span class="lbl">当前版本</span><span class="val">1.2.3</span><button class="btn">检查更新</button></div></div>`,
       plugins: `<div class="top"><h1>插件管理</h1><button class="btn">从文件夹安装…</button></div>
         ${pluginList.map(p => `<div class="srow plugin-row zone"><span class="lbl">${p.name}</span>
           ${p.settings ? '<button class="btn sm text" data-page="wordpress">设置</button>' : ''}${p.local ? '<button class="btn sm text">卸载</button>' : ''}

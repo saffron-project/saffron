@@ -1,6 +1,6 @@
 # app Spec
 
-模块：`main.go`、`internal/app` · 需求：SV-1、UI-6、NF-2、NF-5 · 架构：`docs/assets/architecture/modules.html` 图 3、图 7、图 8（修改模块边界、插件机制或数据流时必读） · 验证结论：`docs/architecture.md` §架构验证 SP-4、SP-5
+模块：`main.go`、`internal/app` · 需求：SV-1、UI-6、UPD-1 ~ UPD-3、NF-2、NF-5 · 架构：`docs/assets/architecture/modules.html` 图 3、图 7、图 8（修改模块边界、插件机制或数据流时必读） · 验证结论：`docs/architecture.md` §架构验证 SP-4、SP-5
 
 ## 职责
 
@@ -50,6 +50,27 @@ func (a *AppBinding) CloseMainWindow()
 func (a *AppBinding) FlushDone()  // 前端完成退出前保存
 func (a *AppBinding) MarkReady()  // 前端报告文章可输入
 func (a *AppBinding) ConsumeNotices() []Notice // 取出并清除启动阶段排队的通知
+func (a *AppBinding) UpdateStatus() UpdateStatus
+func (a *AppBinding) CheckUpdate() (UpdateStatus, error)     // 同步执行检查；无更新时 state 为 "up-to-date"
+func (a *AppBinding) DownloadUpdate() (UpdateStatus, error) // 下载、验证并暂存上一次检查发现的更新
+func (a *AppBinding) RestartUpdate() error                  // 进入正常退出保存流程，由 updater helper 替换并重启
+
+type UpdateStatus struct {
+    Supported      bool            `json:"supported"`
+    Reason         string          `json:"reason,omitempty"`         // "development" | "unsigned-build" | "linux-package"
+    CurrentVersion string          `json:"currentVersion"`
+    State          string          `json:"state"`                    // Wails updater State；不支持时为 "unsupported"
+    Version        string          `json:"version,omitempty"`        // 可用或已暂存的新版本
+    Notes          string          `json:"notes,omitempty"`
+    Progress       *UpdateProgress `json:"progress,omitempty"`
+    Error          string          `json:"error,omitempty"`
+}
+
+type UpdateProgress struct {
+    Written int64   `json:"written"`
+    Total   int64   `json:"total"`
+    Rate    float64 `json:"rate"`
+}
 
 type Notice struct {
     Level  string `json:"level"`  // "info" | "error"
@@ -65,7 +86,21 @@ type Notice struct {
 | `app:flush` | `{}` | 主窗口即将关闭，要求前端立即保存 |
 | `app:plugin-window-closed` | `WindowInfo` | 外置窗口被关闭（用户关闭或 `ClosePluginWindow`） |
 | `app:notice` | `Notice` | 初始化后产生需要告知用户的警告；启动阶段的通知只排队，由前端订阅事件后用 `ConsumeNotices` 拉取，之后的通知只发事件 |
+| `wails:updater:update-available` | Wails `updater.Release` | 检查发现新版本 |
+| `wails:updater:no-update` | `null` | 检查确认已是最新 |
+| `wails:updater:download-progress` | Wails `updater.Progress` | 下载进度，约每秒 10 次 |
+| `wails:updater:update-ready` | Wails `updater.Release` | 下载、验证与暂存完成，可重启 |
+| `wails:updater:error` | Wails `updater.ErrorInfo` | 检查、下载、验证或安装失败 |
 
+## 应用更新（UPD-1 ~ UPD-3）
+
+- 构建时通过 `-X saffron/internal/app.version=<版本>` 注入不含 `v` 前缀的版本，通过 `-X saffron/internal/app.updatePublicKey=<base64>` 注入 Ed25519 更新公钥（SPKI DER 的 Base64）。未注入版本、开发版本或未注入公钥时不启用 updater，`UpdateStatus.Supported` 为 `false`。
+- 启用条件：Windows 与 macOS 的正式发布构建；Linux 仅在 `APPIMAGE` 环境变量存在时启用。Linux 其他形态返回 `Reason: "linux-package"`，前端只提供打开发布页（UPD-3）。
+- updater 使用 Wails v3.1.0 `endpoint` provider 读取 `https://github.com/saffron-project/saffron/releases/latest/download/update.json`，channel 为 `stable`，`Window` 为 `updater.WindowNone`。应用使用 Saffron 自己的设置页界面，不打开 Wails 默认更新窗口。
+- `CheckUpdate` 只检查并记录待更新版本，不下载；`DownloadUpdate` 对上一次检查发现的版本执行下载、digest 与签名验证、解包和暂存；`RestartUpdate` 调用 updater 的 `Restart`。`Restart` 内部触发应用退出，因此必须经过 §退出 的 `app:flush` 状态机，不能绕过保存。
+- Go 侧记录 updater 最近一次错误并体现在 `UpdateStatus.Error`；下载进度与生命周期事件直接使用 Wails updater 事件，见下表。前端启动后只在主窗口执行一次后台 `CheckUpdate`；用户也可在 E1 手动检查。
+
+## 外置插件窗口（UI-6）
 ## 外置插件窗口（UI-6）
 
 - 每个 `(pluginID, viewID)` 最多一个窗口；窗口 id 为 `<pluginID>/<viewID>`，地址为 `/?window=plugin&plugin=<id>&view=<viewId>&windowId=<windowId>`，前端据此只渲染该插件视图并知道自己所在的窗口（`docs/specs/frontend/shell.md` §外置窗口）。
@@ -91,3 +126,5 @@ SP-4 必须分别验证两条路径：点主窗口关闭按钮、macOS `Mod+Q`�
 - `SAFFRON_CONFIG_DIR` 生效，所有文件只写在该目录下（NF-5）。
 - 同一 `(pluginID, viewID)` 重复打开只产生一个窗口；关闭时发出 `app:plugin-window-closed`。
 - 退出状态机：首次关闭被取消并发出 `app:flush`；`FlushDone` 后真正退出；不调用时 3 秒后退出；`flushing` 中重复的关闭事件不产生第二次 `app:flush`（端到端测试，SV-1）。
+- 未注入版本或公钥时 `UpdateStatus.Supported` 为 `false`；Linux 非 AppImage 形态返回 `linux-package`（UPD-3）。
+- `CheckUpdate` 只调用 updater `Check`，不触发下载；`DownloadUpdate` 前必须先有成功检查；`RestartUpdate` 不直接退出进程，而是进入 updater 的正常重启流程（UPD-1）。
