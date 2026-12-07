@@ -65,7 +65,7 @@
     { name: '字数统计', type: '功能', on: true },
     { name: '示例插件', type: '功能', on: true },
     { name: '便捷发布', type: '发布', on: true },
-    { name: 'WordPress', type: '发布', on: true, settings: true },
+    { name: 'WordPress', type: '发布', on: true, settings: true, local: true },
     { name: '复制为富文本', type: '发布', on: true },
     { name: '掘金', type: '发布', on: false, local: true },
   ];

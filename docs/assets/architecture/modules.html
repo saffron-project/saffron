@@ -135,7 +135,7 @@ const A = 0, B = 147, C = 294, D = 441, E = 588, NW = 124, NH = 46;
   const svg = document.getElementById('front');
   defs(svg);
   box(svg, A, 0, NW, NH, '内置编辑器', '编辑器插件', 'plug', false);
-  box(svg, 400, 0, 312, NH, '插件 Worker（每插件一个）', '便捷发布 · WordPress · 复制为富文本 · 图片 · 字数统计', 'plug', false);
+  box(svg, 400, 0, 312, NH, '插件 Worker（每插件一个）', '便捷发布 · 复制为富文本 · 图片 · 字数统计；WordPress 等外部插件', 'plug', false);
   box(svg, E, 100, NW, NH, 'plugin-host', 'Worker · RPC · 看门狗');
   box(svg, B, 200, NW, NH, 'shell', '布局 · 面板 · 设置页');
   box(svg, A, 300, NW, NH, 'editor-host', '编辑器契约 · 保存调度');
@@ -249,17 +249,17 @@ const flows = [
   {
     title: '图 6 一键发布与发布记录',
     note: '用户在确认框（D3）确认后开始；每张卡片的发布互不影响。',
-    parts: ['便捷发布', 'plugin-host', 'WordPress', 'netproxy', 'history', 'document', 'editor-host'],
+    parts: ['便捷发布', 'plugin-host', '外部发布插件（如 WordPress）', 'netproxy', 'history', 'document', 'editor-host'],
     msgs: [
       ['便捷发布', 'plugin-host', 'ctx.publish.run(目标, 账号, path)'],
       ['plugin-host', 'editor-host', 'flush(path)：先保存该文章，失败或冲突则中止'],
       ['plugin-host', 'document', 'read(path)：读磁盘内容，经 listAccounts 解析账号'],
-      ['plugin-host', 'WordPress', 'publish(文章内容, 账号, 选项)，进度逐条回传'],
-      ['WordPress', 'netproxy', 'ctx.net.fetch：上传图片、创建或更新文章'],
-      ['WordPress', 'history', 'ctx.publishHistory.add(path, 记录)'],
+      ['plugin-host', '外部发布插件（如 WordPress）', 'publish(文章内容, 账号, 选项)，进度逐条回传'],
+      ['外部发布插件（如 WordPress）', 'netproxy', 'ctx.net.fetch：上传图片、创建或更新文章'],
+      ['外部发布插件（如 WordPress）', 'history', 'ctx.publishHistory.add(path, 记录)'],
       ['history', 'document', '对 path 加锁，追加到 front matter 并写入'],
       ['document', 'editor-host', '该文章已打开时推送 document:meta-changed', true],
-      ['WordPress', '便捷发布', '结果（成功链接或失败原因），更新卡片状态', true],
+      ['外部发布插件（如 WordPress）', '便捷发布', '结果（成功链接或失败原因），更新卡片状态', true],
     ],
   },
   {

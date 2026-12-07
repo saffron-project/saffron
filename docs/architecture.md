@@ -183,7 +183,6 @@ saffron/
 ├── testdata/
 │   ├── plugins/              # 每项插件能力一个测试插件（PL-2）
 │   └── markdown/             # Markdown 往返语料（ED-3）
-├── e2e/                      # Playwright
 └── site/                     # 文档站点（Hugo + Hextra），见 `docs/develop.md` §文档
 ```
 

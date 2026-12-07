@@ -238,25 +238,6 @@ importers:
         specifier: 3.2.4
         version: 3.2.4(@types/debug@4.1.13)(@types/node@22.13.10)
 
-  plugins/wordpress:
-    dependencies:
-      '@saffron/markdown':
-        specifier: workspace:*
-        version: link:../../packages/markdown
-      '@saffron/plugin-api':
-        specifier: workspace:*
-        version: link:../../packages/plugin-api
-    devDependencies:
-      typescript:
-        specifier: 5.9.3
-        version: 5.9.3
-      vite:
-        specifier: 6.1.0
-        version: 6.1.0(@types/node@22.13.10)
-      vitest:
-        specifier: 3.2.4
-        version: 3.2.4(@types/debug@4.1.13)(@types/node@22.13.10)
-
 packages:
 
   '@ampproject/remapping@2.3.0':
