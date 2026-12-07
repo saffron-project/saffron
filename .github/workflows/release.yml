@@ -94,6 +94,9 @@ jobs:
       - name: Add Go bin directory to PATH
         shell: bash
         run: echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Install Linux WebView dependencies
+        if: matrix.goos == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
       - name: Restore Wails CLI cache
         id: wails-cache
         uses: actions/cache@v4
@@ -106,9 +109,6 @@ jobs:
         if: steps.wails-cache.outputs.cache-hit != 'true'
         shell: bash
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@v${WAILS_VERSION}
-      - name: Install Linux WebView dependencies
-        if: matrix.goos == 'linux'
-        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
       - name: Install NSIS
         if: matrix.goos == 'windows'
         shell: bash
