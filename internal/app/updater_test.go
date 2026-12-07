@@ -223,6 +223,33 @@ func TestUpdateControllerCheckDoesNotDownloadAndDownloadStagesUpdate(t *testing.
 	}
 }
 
+func TestUpdateControllerIgnoresBindingCancellation(t *testing.T) {
+	fixture := newUpdaterFixture(t, false)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	status, err := fixture.controller.check(ctx)
+	if err != nil {
+		t.Fatalf("check with a cancelled binding context failed: %v", err)
+	}
+	if status.State != string(updater.StateAvailable) {
+		t.Fatalf("unexpected status after cancelled-context check: %+v", status)
+	}
+
+	status, err = fixture.controller.download(ctx)
+	if err != nil {
+		t.Fatalf("download with a cancelled binding context failed: %v", err)
+	}
+	staged := fixture.controller.updater.DownloadedPath()
+	if staged == "" {
+		t.Fatal("successful cancelled-context download did not produce a staged payload")
+	}
+	defer os.RemoveAll(filepath.Dir(staged))
+	if status.State != string(updater.StateReady) {
+		t.Fatalf("unexpected status after cancelled-context download: %+v", status)
+	}
+}
+
 func TestUpdateControllerRejectsTamperedPayload(t *testing.T) {
 	fixture := newUpdaterFixture(t, true)
 	ctx := updaterTestContext(t)
