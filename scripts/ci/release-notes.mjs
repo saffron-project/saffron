@@ -54,7 +54,14 @@ async function previousReleaseTag() {
   if (env.RELEASE_BASELINE) {
     return env.RELEASE_BASELINE;
   }
-  const releases = await githubApi('/releases?per_page=100');
+  const releases = [];
+  for (let page = 1; page <= 5; page += 1) {
+    const batch = await githubApi(`/releases?per_page=100&page=${page}`);
+    releases.push(...batch);
+    if (batch.length < 100) {
+      break;
+    }
+  }
   const candidates = releases
     .filter((release) => !release.draft && release.tag_name !== releaseTag)
     .filter((release) =>
@@ -116,9 +123,10 @@ function readCommits(baseline, targetCommit) {
 }
 
 function markdown(text) {
-  return String(text ?? '')
-    .replace(/\\/g, '\\\\')
-    .replace(/]/g, '\\]');
+  return String(text ?? '').replace(
+    /[\\`*_[\]]/g,
+    (character) => `\\${character}`,
+  );
 }
 
 const baseline = await previousReleaseTag();
