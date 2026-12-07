@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Name=Saffron
+Comment=A plugin-based desktop writing app
+Exec=saffron
+Terminal=false
+Type=Application
+Icon=saffron
+Categories=Office;TextEditor;
+StartupWMClass=saffron
