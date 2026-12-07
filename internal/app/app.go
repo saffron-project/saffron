@@ -125,6 +125,9 @@ func Run(frontend, builtin fs.FS) error {
 		options.Windows.WebView2CompositionHosting = true
 	}
 	main = s.app.Window.NewWithOptions(options)
+	s.mu.Lock()
+	s.main = main
+	s.mu.Unlock()
 	// The native implementation is created asynchronously by Run. Focus before
 	// WindowRuntimeReady would silently do nothing and lose pending launches.
 	main.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {

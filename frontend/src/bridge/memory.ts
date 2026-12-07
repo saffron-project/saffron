@@ -54,6 +54,7 @@ export function createMemoryBackend(
       | ((r: NetproxyRequest) => NetproxyResponse | Promise<NetproxyResponse>)
       | null = null,
     folder = '';
+  const windowActions: string[] = [];
   const listeners = new Map<string, Set<(p: any) => void>>();
   const on = (n: string, c: (p: any) => void) => {
     if (!listeners.has(n)) listeners.set(n, new Set());
@@ -162,6 +163,15 @@ export function createMemoryBackend(
       closePluginWindow: async (windowId) => {
         const [pluginId, viewId] = windowId.split('/');
         emitAll('app:plugin-window-closed', { windowId, pluginId, viewId });
+      },
+      minimiseMainWindow: async () => {
+        windowActions.push('minimise');
+      },
+      toggleMaximiseMainWindow: async () => {
+        windowActions.push('toggle-maximise');
+      },
+      closeMainWindow: async () => {
+        windowActions.push('close');
       },
       flushDone: async () => {},
       markReady: async () => {},
@@ -418,7 +428,7 @@ export function createMemoryBackend(
       },
     },
     platform: {
-      os: async () => 'darwin',
+      os: async () => seed.os || 'darwin',
       secretGet: async (i, k) => secrets.get(i + '/' + k) ?? null,
       secretSet: async (i, k, v) => {
         secrets.set(i + '/' + k, v);
@@ -435,6 +445,7 @@ export function createMemoryBackend(
     },
     events: { on, onUi: on, emit: emitAll },
     control: {
+      windowActions: () => [...windowActions],
       writeExternal: (p, c) => {
         files.set(p, enc.encode(c));
         meta.delete(p);

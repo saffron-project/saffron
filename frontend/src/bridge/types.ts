@@ -152,6 +152,9 @@ export interface Backend {
   app: {
     openPluginWindow(p: string, v: string, t: string): Promise<WindowInfo>;
     closePluginWindow(w: string): Promise<void>;
+    minimiseMainWindow(): Promise<void>;
+    toggleMaximiseMainWindow(): Promise<void>;
+    closeMainWindow(): Promise<void>;
     flushDone(): Promise<void>;
     markReady(): Promise<void>;
     consumeNotices(): Promise<Notice[]>;
@@ -223,9 +226,11 @@ export interface MemorySeed {
   settings?: Record<string, Record<string, unknown>>;
   appState?: Record<string, unknown>;
   plugins?: PluginInfo[];
+  os?: 'darwin' | 'windows' | 'linux';
 }
 export interface MemoryControl {
   writeExternal(p: string, c: string): void;
+  windowActions(): string[];
   failNextSave(c: ErrorCode, p?: ErrorParams): void;
   setFetchHandler(
     h:
