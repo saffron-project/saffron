@@ -1358,3 +1358,72 @@ test('sidebar transitions keep the writing surface bottom stable', async ({
   ).toBe(false);
   await checkBottom();
 });
+
+test('settings navigation keeps the article list position stable', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.addInitScript(() => {
+    const start = document.startViewTransition?.bind(document);
+    if (start) {
+      document.startViewTransition = (update) => {
+        const transition = start(update);
+        (window as TransitionTestWindow).layoutTransition = transition;
+        return transition;
+      };
+    }
+  });
+  await page.goto('/');
+  await expect(page.getByRole('textbox', { name: '文章标题' })).toHaveText(
+    '春天的第一篇',
+  );
+  if (!(await page.evaluate(() => !!document.startViewTransition))) return;
+  const settings = page
+    .locator('.activity')
+    .getByRole('button', { name: '设置', exact: true });
+  const filesBox = (await page.locator('.files').boundingBox())!;
+  const checkPair = async () => {
+    expect(await seekLayoutTransition(page, 140)).toBe(true);
+    const transition = await page.evaluate(() => {
+      const group = getComputedStyle(
+        document.documentElement,
+        '::view-transition-group(files-pane)',
+      );
+      const origin = new DOMMatrix(group.transform);
+      return {
+        animations: document
+          .getAnimations()
+          .map(
+            (animation) =>
+              (animation.effect as KeyframeEffect | null)?.pseudoElement,
+          ),
+        x: origin.e,
+        y: origin.f,
+        width: Number.parseFloat(group.width),
+        height: Number.parseFloat(group.height),
+      };
+    });
+    expect(transition.animations).toContain(
+      '::view-transition-old(files-pane)',
+    );
+    expect(transition.animations).toContain(
+      '::view-transition-new(files-pane)',
+    );
+    expect(transition.x).toBeCloseTo(filesBox.x, 1);
+    expect(transition.y).toBeCloseTo(filesBox.y, 1);
+    expect(transition.width).toBeCloseTo(filesBox.width, 1);
+    expect(transition.height).toBeCloseTo(filesBox.height, 1);
+    await page.evaluate(async () => {
+      const transition = (window as TransitionTestWindow).layoutTransition;
+      transition?.skipTransition();
+      await transition?.finished;
+    });
+  };
+
+  await settings.click();
+  await checkPair();
+  await expect(page.locator('.snav')).toBeVisible();
+  await settings.click();
+  await checkPair();
+  await expect(page.locator('.files')).toBeVisible();
+});
