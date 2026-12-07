@@ -1,6 +1,27 @@
 package app
 
-import "testing"
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/updater"
+	"github.com/wailsapp/wails/v3/pkg/updater/providers/endpoint"
+)
 
 func TestUpdateSupportFor(t *testing.T) {
 	tests := []struct {
@@ -39,5 +60,191 @@ func TestUnsupportedUpdateStatus(t *testing.T) {
 	}
 	if err := c.require(); err == nil {
 		t.Fatal("unsupported installation must reject update operations")
+	}
+}
+
+type updaterTestHost struct {
+	mu     sync.Mutex
+	events []string
+}
+
+func (h *updaterTestHost) Emit(name string, data ...any) bool {
+	h.mu.Lock()
+	h.events = append(h.events, name)
+	h.mu.Unlock()
+	return true
+}
+
+func (h *updaterTestHost) OnEvent(name string, callback func(payload any)) func() {
+	return func() {}
+}
+
+func (h *updaterTestHost) OpenWindow(updater.WindowOptions) updater.WindowHandle {
+	return nil
+}
+
+func (h *updaterTestHost) Quit() {}
+
+func (h *updaterTestHost) hasEvent(name string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, event := range h.events {
+		if event == name {
+			return true
+		}
+	}
+	return false
+}
+
+type updaterFixture struct {
+	controller       *updateController
+	host             *updaterTestHost
+	artifactRequests *atomic.Int32
+}
+
+func newUpdaterFixture(t *testing.T, tamperPayload bool) *updaterFixture {
+	t.Helper()
+	payload := []byte("verified update payload")
+	servedPayload := payload
+	if tamperPayload {
+		servedPayload = append([]byte(nil), payload...)
+		servedPayload[0] ^= 1
+	}
+
+	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256(payload)
+	signature := ed25519.Sign(privateKey, digest[:])
+	publicKeyDER, err := x509.MarshalPKIXPublicKey(publicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	artifactRequests := &atomic.Int32{}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/update.json", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		manifest := map[string]any{
+			"schemaVersion": 1,
+			"version":       "2.0.0",
+			"channel":       "stable",
+			"name":          "Saffron 2.0.0",
+			"notes":         "test update",
+			"artifacts": []map[string]any{{
+				"platform":      runtime.GOOS,
+				"arch":          runtime.GOARCH,
+				"url":           "payload.bin",
+				"filename":      "payload.bin",
+				"filetype":      "bin",
+				"size":          len(payload),
+				"digestAlgo":    "sha256",
+				"digest":        base64.StdEncoding.EncodeToString(digest[:]),
+				"signatureAlgo": "ed25519",
+				"signature":     base64.StdEncoding.EncodeToString(signature),
+			}},
+		}
+		_ = json.NewEncoder(w).Encode(manifest)
+	})
+	mux.HandleFunc("/payload.bin", func(w http.ResponseWriter, _ *http.Request) {
+		artifactRequests.Add(1)
+		_, _ = w.Write(servedPayload)
+	})
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+
+	provider, err := endpoint.New(endpoint.Config{URL: server.URL + "/update.json", Channel: "stable"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := &updaterTestHost{}
+	u := updater.New(host)
+	if err = u.Init(updater.Config{
+		CurrentVersion: "1.0.0",
+		Providers:      []updater.Provider{provider},
+		PublicKey:      publicKeyDER,
+		Channel:        "stable",
+		Window:         updater.WindowNone,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return &updaterFixture{
+		controller:       &updateController{updater: u, supported: true, current: "1.0.0"},
+		host:             host,
+		artifactRequests: artifactRequests,
+	}
+}
+
+func updaterTestContext(t *testing.T) context.Context {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	t.Cleanup(cancel)
+	return ctx
+}
+
+func TestUpdateControllerCheckDoesNotDownloadAndDownloadStagesUpdate(t *testing.T) {
+	fixture := newUpdaterFixture(t, false)
+	ctx := updaterTestContext(t)
+
+	status, err := fixture.controller.check(ctx)
+	if err != nil {
+		t.Fatalf("check failed: %v", err)
+	}
+	if status.State != string(updater.StateAvailable) || status.Version != "2.0.0" || status.Notes != "test update" {
+		t.Fatalf("unexpected status after check: %+v", status)
+	}
+	if got := fixture.artifactRequests.Load(); got != 0 {
+		t.Fatalf("check downloaded the artifact %d time(s) before confirmation", got)
+	}
+	if !fixture.host.hasEvent(updater.EventUpdateAvailable) {
+		t.Fatal("check did not emit update-available")
+	}
+
+	status, err = fixture.controller.download(ctx)
+	if err != nil {
+		t.Fatalf("download failed: %v", err)
+	}
+	staged := fixture.controller.updater.DownloadedPath()
+	if staged == "" {
+		t.Fatal("successful download did not produce a staged payload")
+	}
+	defer os.RemoveAll(filepath.Dir(staged))
+	if status.State != string(updater.StateReady) || status.Version != "2.0.0" || status.Error != "" {
+		t.Fatalf("unexpected status after download: %+v", status)
+	}
+	if got := fixture.artifactRequests.Load(); got != 1 {
+		t.Fatalf("artifact downloaded %d times, want 1", got)
+	}
+	for _, event := range []string{updater.EventDownloadStarted, updater.EventVerifying, updater.EventInstalling, updater.EventUpdateReady} {
+		if !fixture.host.hasEvent(event) {
+			t.Fatalf("download did not emit %s", event)
+		}
+	}
+}
+
+func TestUpdateControllerRejectsTamperedPayload(t *testing.T) {
+	fixture := newUpdaterFixture(t, true)
+	ctx := updaterTestContext(t)
+
+	status, err := fixture.controller.check(ctx)
+	if err != nil {
+		t.Fatalf("check failed: %v", err)
+	}
+	if status.State != string(updater.StateAvailable) {
+		t.Fatalf("unexpected status after check: %+v", status)
+	}
+	status, err = fixture.controller.download(ctx)
+	if err == nil {
+		t.Fatal("tampered payload was accepted")
+	}
+	if !strings.Contains(err.Error(), "digest mismatch") {
+		t.Fatalf("tampered payload failed with %q, want digest mismatch", err)
+	}
+	if status.State != string(updater.StateError) || !strings.Contains(status.Error, "digest mismatch") {
+		t.Fatalf("unexpected status after tampered download: %+v", status)
+	}
+	if !fixture.host.hasEvent(updater.EventError) {
+		t.Fatal("tampered payload did not emit updater error")
 	}
 }
