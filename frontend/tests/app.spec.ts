@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { parse, wordCount } from '@saffron/markdown';
 
 const pluginRoot = process.env.SAFFRON_PLUGIN_DIR || path.resolve('../plugins');
