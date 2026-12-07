@@ -716,7 +716,18 @@ test('selection follows a renamed directory when creating inside it', async ({
   await expect(renamed).toBeVisible();
   await expect(renamed).toHaveClass(/sel/);
   await page.getByRole('button', { name: '新建文件夹', exact: true }).click();
-  await expect(page.getByRole('textbox', { name: '文件夹名称' })).toBeVisible();
+  const create = page.getByRole('textbox', { name: '文件夹名称' });
+  await expect(create).toBeVisible();
+  await create.fill('inside');
+  await create.press('Enter');
+  await expect
+    .poll(() =>
+      evalApp(
+        page,
+        "return (await backend.workspace.tree()).children.find(n=>n.path==='renamed-folder')?.children?.some(n=>n.path==='renamed-folder/inside')||false",
+      ),
+    )
+    .toBe(true);
 });
 
 test('inline tree rename, menu delays, focus targets and hidden save failures', async ({

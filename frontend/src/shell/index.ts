@@ -396,7 +396,7 @@ export async function commitRename(value: string) {
 }
 function parentDir() {
   const s = get(state);
-  return commands.isScopeActive() && s.selected
+  return s.selected
     ? s.selectionKind === 'dir'
       ? s.selected
       : s.selected.split('/').slice(0, -1).join('/')
