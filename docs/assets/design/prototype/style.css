@@ -426,7 +426,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .window.settings-on .settings { display: flex; }
 
-.snav { overflow: auto; }
+.snav { overflow: auto; margin-right: 10px; }
 
 .search { display: flex; align-items: center; gap: 5px; padding: 0 10px; border-radius: 8px; background: var(--hover); color: var(--muted); }
 
