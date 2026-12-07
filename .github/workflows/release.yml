@@ -1,0 +1,218 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag in vX.Y.Z format
+        required: true
+        type: string
+      target:
+        description: Optional full target commit SHA; defaults to the selected ref
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  WAILS_VERSION: '3.1.0'
+  NODE_VERSION: '24'
+
+jobs:
+  plan:
+    name: Plan release
+    runs-on: ubuntu-24.04
+    outputs:
+      release_tag: ${{ steps.plan.outputs.release_tag }}
+      stable: ${{ steps.plan.outputs.stable }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
+      target: ${{ steps.plan.outputs.target }}
+      package_version: ${{ steps.plan.outputs.package_version }}
+      title: ${{ steps.plan.outputs.title }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Calculate release metadata
+        id: plan
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_TARGET: ${{ inputs.target }}
+        run: node scripts/ci/plan-release.mjs
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: plan
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows-x86_64
+            runner: windows-latest
+            goos: windows
+            goarch: amd64
+          - target: macos-arm64
+            runner: macos-latest
+            goos: darwin
+            goarch: arm64
+          - target: linux-x86_64
+            runner: ubuntu-24.04
+            goos: linux
+            goarch: amd64
+          - target: linux-arm64
+            runner: ubuntu-24.04-arm
+            goos: linux
+            goarch: arm64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.target }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: go.sum
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - name: Add Go bin directory to PATH
+        shell: bash
+        run: echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Restore Wails CLI cache
+        id: wails-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/go/bin/wails3
+            ~/go/bin/wails3.exe
+          key: wails3-${{ env.WAILS_VERSION }}-${{ runner.os }}-${{ runner.arch }}
+      - name: Install Wails CLI
+        if: steps.wails-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v${WAILS_VERSION}
+      - name: Install Linux WebView dependencies
+        if: matrix.goos == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
+      - name: Install NSIS
+        if: matrix.goos == 'windows'
+        shell: bash
+        run: |
+          if ! command -v makensis >/dev/null 2>&1; then
+            choco install nsis --version=3.12.0 -y --no-progress
+          fi
+          echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
+          echo 'C:\Program Files (x86)\NSIS\Bin' >> "$GITHUB_PATH"
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build frontend and embedded plugins
+        run: pnpm build
+      - name: Package Windows installer
+        if: matrix.goos == 'windows'
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/ci/package-windows.ps1 -Version "${{ needs.plan.outputs.package_version }}"
+      - name: Package macOS DMG
+        if: matrix.goos == 'darwin'
+        shell: bash
+        run: bash scripts/ci/package-macos.sh "${{ needs.plan.outputs.package_version }}"
+      - name: Package Linux installers
+        if: matrix.goos == 'linux'
+        shell: bash
+        run: bash scripts/ci/package-linux.sh "${{ needs.plan.outputs.package_version }}" "${{ matrix.goarch }}"
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: saffron-${{ matrix.target }}
+          path: build/bin/release/*
+          retention-days: 7
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.target }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: saffron-*
+          path: release-assets
+          merge-multiple: true
+      - name: Validate release assets
+        shell: bash
+        env:
+          PACKAGE_VERSION: ${{ needs.plan.outputs.package_version }}
+        run: |
+          set -euo pipefail
+          expected=(
+            "saffron_${PACKAGE_VERSION}_windows_x86_64-setup.exe"
+            "saffron_${PACKAGE_VERSION}_macos_arm64.dmg"
+            "saffron_${PACKAGE_VERSION}_linux_x86_64.AppImage"
+            "saffron_${PACKAGE_VERSION}_linux_x86_64.deb"
+            "saffron_${PACKAGE_VERSION}_linux_x86_64.rpm"
+            "saffron_${PACKAGE_VERSION}_linux_arm64.AppImage"
+            "saffron_${PACKAGE_VERSION}_linux_arm64.deb"
+            "saffron_${PACKAGE_VERSION}_linux_arm64.rpm"
+          )
+          missing=0
+          for file in "${expected[@]}"; do
+            if [ ! -f "release-assets/$file" ]; then
+              echo "missing release asset: $file" >&2
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            find release-assets -maxdepth 1 -type f -print >&2
+            exit 1
+          fi
+      - name: Generate checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          sha256sum -- * > SHA256SUMS.txt
+      - name: Fetch release tags
+        shell: bash
+        run: git fetch --tags --force origin
+      - name: Generate release notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.plan.outputs.release_tag }}
+          TARGET_SHA: ${{ needs.plan.outputs.target }}
+          RELEASE_STABLE: ${{ needs.plan.outputs.stable }}
+        run: node scripts/ci/release-notes.mjs > release-notes.md
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          bash scripts/ci/publish-release.sh
+          "${{ needs.plan.outputs.release_tag }}"
+          "${{ needs.plan.outputs.target }}"
+          "${{ needs.plan.outputs.title }}"
+          "${{ needs.plan.outputs.prerelease }}"
+          release-notes.md
+          release-assets
+      - name: Keep newest ten rolling prereleases
+        if: needs.plan.outputs.prerelease == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/ci/cleanup-prereleases.mjs --keep 10 --prefix main-
