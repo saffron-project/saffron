@@ -30,7 +30,9 @@ function git(args) {
 async function githubApi(path) {
   const token = env.GH_TOKEN ?? env.GITHUB_TOKEN;
   if (!token) {
-    throw new Error('GH_TOKEN or GITHUB_TOKEN is required when RELEASE_BASELINE is not set');
+    throw new Error(
+      'GH_TOKEN or GITHUB_TOKEN is required when RELEASE_BASELINE is not set',
+    );
   }
   const apiUrl = env.GITHUB_API_URL ?? 'https://api.github.com';
   const response = await fetch(`${apiUrl}/repos/${repository}${path}`, {
@@ -41,7 +43,9 @@ async function githubApi(path) {
     },
   });
   if (!response.ok) {
-    throw new Error(`GitHub API ${path} failed with ${response.status}: ${await response.text()}`);
+    throw new Error(
+      `GitHub API ${path} failed with ${response.status}: ${await response.text()}`,
+    );
   }
   return response.json();
 }
@@ -53,7 +57,11 @@ async function previousReleaseTag() {
   const releases = await githubApi('/releases?per_page=100');
   const candidates = releases
     .filter((release) => !release.draft && release.tag_name !== releaseTag)
-    .filter((release) => stable ? !release.prerelease : release.prerelease && release.tag_name.startsWith(rollingPrefix))
+    .filter((release) =>
+      stable
+        ? !release.prerelease
+        : release.prerelease && release.tag_name.startsWith(rollingPrefix),
+    )
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   if (candidates.length > 0) {
     return candidates[0].tag_name;
@@ -94,18 +102,30 @@ function readCommits(baseline, targetCommit) {
     return { hash, short, author, subject };
   });
   if (baseline && commits.length > maxCommits) {
-    return { commits: commits.slice(0, maxCommits), truncated: true, total: commits.length };
+    return {
+      commits: commits.slice(0, maxCommits),
+      truncated: true,
+      total: commits.length,
+    };
   }
-  return { commits, truncated: baseline ? false : commits.length >= maxCommits, total: commits.length };
+  return {
+    commits,
+    truncated: baseline ? false : commits.length >= maxCommits,
+    total: commits.length,
+  };
 }
 
 function markdown(text) {
-  return String(text ?? '').replace(/\\/g, '\\\\').replace(/]/g, '\\]');
+  return String(text ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/]/g, '\\]');
 }
 
 const baseline = await previousReleaseTag();
 if (baseline && !commitExists(baseline)) {
-  throw new Error(`previous release tag ${baseline} is not available locally; fetch tags first`);
+  throw new Error(
+    `previous release tag ${baseline} is not available locally; fetch tags first`,
+  );
 }
 if (!commitExists(target)) {
   throw new Error(`release target ${target} is not available locally`);
@@ -114,22 +134,27 @@ if (!commitExists(target)) {
 const targetCommit = git(['rev-parse', `${target}^{commit}`]);
 const { commits, truncated, total } = readCommits(baseline, targetCommit);
 const repoUrl = `https://github.com/${repository}`;
-const lines = ['## What\'s Changed', ''];
+const lines = ["## What's Changed", ''];
 
 if (commits.length === 0) {
   lines.push('- No commits since the previous release.');
 } else {
   for (const commit of commits) {
-    lines.push(`- [\`${commit.short}\`](${repoUrl}/commit/${commit.hash}) ${markdown(commit.subject)} — ${markdown(commit.author)}`);
+    lines.push(
+      `- [\`${commit.short}\`](${repoUrl}/commit/${commit.hash}) ${markdown(commit.subject)} — ${markdown(commit.author)}`,
+    );
   }
 }
 if (truncated) {
   lines.push(`- …and ${Math.max(0, total - commits.length)} more commits.`);
 }
 if (baseline) {
-  lines.push('', `**Full Changelog**: ${repoUrl}/compare/${baseline}...${targetCommit}`);
+  lines.push(
+    '',
+    `**Full Changelog**: ${repoUrl}/compare/${baseline}...${targetCommit}`,
+  );
 } else {
-  lines.push('', `**Full Changelog**: ${repoUrl}/commits/${target}`);
+  lines.push('', `**Full Changelog**: ${repoUrl}/commits/${targetCommit}`);
 }
 
 process.stdout.write(`${lines.join('\n')}\n`);

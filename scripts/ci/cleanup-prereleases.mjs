@@ -35,7 +35,9 @@ async function api(path, method = 'GET') {
     return null;
   }
   if (!response.ok) {
-    throw new Error(`GitHub API ${method} ${path} failed with ${response.status}: ${await response.text()}`);
+    throw new Error(
+      `GitHub API ${method} ${path} failed with ${response.status}: ${await response.text()}`,
+    );
   }
   return response.json();
 }
@@ -53,23 +55,37 @@ async function listReleases() {
 }
 
 const rolling = (await listReleases())
-  .filter((release) => !release.draft && release.prerelease && release.tag_name.startsWith(prefix))
+  .filter(
+    (release) =>
+      !release.draft &&
+      release.prerelease &&
+      release.tag_name.startsWith(prefix),
+  )
   .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
 const stale = rolling.slice(keep);
 
 if (stale.length === 0) {
-  console.log(`No stale ${prefix} releases found (${rolling.length}/${keep} retained).`);
+  console.log(
+    `No stale ${prefix} releases found (${rolling.length}/${keep} retained).`,
+  );
   process.exit(0);
 }
 
 for (const release of stale) {
-  console.log(`${dryRun ? 'Would delete' : 'Deleting'} release ${release.tag_name}`);
+  console.log(
+    `${dryRun ? 'Would delete' : 'Deleting'} release ${release.tag_name}`,
+  );
   if (!dryRun) {
     await api(`/releases/${release.id}`, 'DELETE');
     try {
-      await api(`/git/refs/tags/${encodeURIComponent(release.tag_name)}`, 'DELETE');
+      await api(
+        `/git/refs/tags/${encodeURIComponent(release.tag_name)}`,
+        'DELETE',
+      );
     } catch (error) {
-      console.warn(`Release deleted, but tag cleanup failed for ${release.tag_name}: ${error.message}`);
+      console.warn(
+        `Release deleted, but tag cleanup failed for ${release.tag_name}: ${error.message}`,
+      );
     }
   }
 }
