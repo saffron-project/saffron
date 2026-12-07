@@ -80,7 +80,7 @@
 | 图片 | `docs/specs/plugins/image.md` | 运行时为 Worker 插件，只能使用 `ctx`；不得直接 import 前端模块或调用 Go 服务 |
 | 字数统计 | `docs/specs/plugins/word-count.md` | Worker 插件；只能使用 `ctx`，可使用 `@saffron/markdown` 的字数统计 |
 | 便捷发布 | `docs/specs/plugins/quick-publish.md` | Worker 插件；只能使用 `ctx`，不得依赖具体平台发布插件 |
-| 复制为富文本 | `docs/specs/plugins/copy-rich-text.md` | Worker 插件；只能使用 `ctx`，可使用 `@saffron/markdown` 的解析与转 HTML |
+| url 发布 | `docs/specs/plugins/copy-rich-text.md` | Worker 插件；只能使用 `ctx`，可使用 `@saffron/markdown` 的解析与转 HTML |
 
 Worker 插件对 `@saffron/plugin-api` 与 `@saffron/markdown` 的 import 是编译期依赖，发布时必须按 `docs/specs/packages/plugin-api.md` §打包约束 打成单文件；运行期能力边界始终是 `ctx`。第三方插件与内置插件适用同一边界。
 

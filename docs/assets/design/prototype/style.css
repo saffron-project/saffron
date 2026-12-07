@@ -613,6 +613,7 @@ html.theme-switching, html.theme-switching *, html.theme-switching *::before, ht
 .input { height: 38px; padding: 0 13px; border-radius: 8px; background: var(--hover); border: 0; outline: none; color: var(--title); width: 100%; }
 
 .input:focus { box-shadow: 0 0 0 2px var(--accent); }
+.setting-input { max-width: 260px; flex: none; }
 
 .error { display: flex; align-items: center; gap: 6px; color: var(--danger); font-size: 13px; line-height: 20px; margin: 20px 0 0 103px; }
 

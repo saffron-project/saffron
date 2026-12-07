@@ -51,7 +51,7 @@
     { id: 2, platform: 'WordPress', acct: 'work.site', mode: 'draft', state: 'publishing', progress: '图片 2/5' },
     { id: 3, platform: 'WordPress', acct: 'old.site', mode: 'public', state: 'failed', reason: '401 应用密码无效', last: '10-02 08:00', link: 'old.site/spring' },
     { id: 4, platform: 'WordPress', acct: null, state: 'config' },
-    { id: 5, platform: '复制为富文本', copy: true, state: 'copied' },
+    { id: 5, platform: 'url 发布', copy: true, state: 'copied' },
   ];
   let cards = [allCards[0], { ...allCards[4], state: 'idle' }];
   const accounts = ['baba.blog', 'work.site'];
@@ -65,8 +65,8 @@
     { name: '字数统计', type: '功能', on: true },
     { name: '示例插件', type: '功能', on: true },
     { name: '便捷发布', type: '发布', on: true },
-    { name: 'WordPress', type: '发布', on: true, settings: true, local: true },
-    { name: '复制为富文本', type: '发布', on: true },
+    { name: 'WordPress', type: '发布', on: true, settings: 'wordpress', local: true },
+    { name: 'url 发布', type: '发布', on: true, settings: 'urlpublish' },
     { name: '掘金', type: '发布', on: false, local: true },
   ];
   const enabled = name => { const p = pluginList.find(x => x.name === name); return !p || p.on; };
@@ -133,7 +133,7 @@
 
   function renderCrumb() {
     const c = $('#crumb');
-    if (S.settings) c.innerHTML = `设置 / <b>${{ general: '通用', plugins: '插件管理', wordpress: 'WordPress' }[S.settings]}</b>`;
+    if (S.settings) c.innerHTML = `设置 / <b>${{ general: '通用', plugins: '插件管理', wordpress: 'WordPress', urlpublish: 'url 发布' }[S.settings]}</b>`;
     else if (!S.library) c.innerHTML = '<b>Saffron</b>';
     else if (!S.article) c.innerHTML = '<b>我的文章库</b>';
     else c.innerHTML = `我的文章库 / 随笔 / <b>${esc(S.newDoc || '春天的第一篇')}.md</b>`;
@@ -487,7 +487,7 @@
     if (!win.isConnected) {
       const main = params.get('from') === 'main' && window.opener;
       if (main) main.postMessage({ saffron: 'settings', page }, '*');
-      else location.href = '?s=' + { general: 'E1', plugins: 'E2', wordpress: 'E3' }[page] + themeQ;
+      else location.href = '?s=' + { general: 'E1', plugins: 'E2', wordpress: 'E3', urlpublish: 'E3-URL' }[page] + themeQ;
       return;
     }
     continuous(() => { S.settings = page; renderSettings(); apply(); });
@@ -495,8 +495,8 @@
   function closeSettings() { continuous(() => { S.settings = null; apply(); }); }
 
   function renderSettings(filter = '') {
-    if (S.settings === 'wordpress' && !enabled('WordPress')) S.settings = 'plugins';
-    const nav = [['general', '通用', ['文章库', '主题', '编辑器插件', '显示底栏']], ['plugins', '插件管理', pluginList.map(p => p.name)], null, ...(enabled('WordPress') ? [['wordpress', 'WordPress', ['账号', '添加账号']]] : [])];
+    if ((S.settings === 'wordpress' && !enabled('WordPress')) || (S.settings === 'urlpublish' && !enabled('url 发布'))) S.settings = 'plugins';
+    const nav = [['general', '通用', ['文章库', '主题', '编辑器插件', '显示底栏']], ['plugins', '插件管理', pluginList.map(p => p.name)], null, ...(enabled('WordPress') ? [['wordpress', 'WordPress', ['账号', '添加账号']]] : []), ...(enabled('url 发布') ? [['urlpublish', 'url 发布', ['网页 URL']]] : [])];
     const match = item => !filter || item[1].includes(filter) || item[2].some(k => k.includes(filter));
     const grp = items => items.filter(match).map(([id, label]) => `<div class="row${S.settings === id ? ' sel' : ''}" data-page="${id}">${label}</div>`).join('');
     const cut = nav.indexOf(null);
@@ -512,12 +512,14 @@
         <div class="sgroup"><h2>界面</h2><div class="srow"><span class="lbl">显示底栏</span><button class="switch${S.statusbar ? ' on' : ''}" data-statusbar role="switch" aria-checked="${S.statusbar}"></button></div></div>`,
       plugins: `<div class="top"><h1>插件管理</h1><button class="btn">从文件夹安装…</button></div>
         ${pluginList.map(p => `<div class="srow plugin-row zone"><span class="lbl">${p.name}</span>
-          ${p.settings ? '<button class="btn sm text" data-page="wordpress">设置</button>' : ''}${p.local ? '<button class="btn sm text">卸载</button>' : ''}
+          ${p.settings ? `<button class="btn sm text" data-page="${p.settings}">设置</button>` : ''}${p.local ? '<button class="btn sm text">卸载</button>' : ''}
           <span class="type">${p.type}</span><span class="slot">${p.locked ? icon('lock') : ''}</span><button class="switch${p.on ? ' on' : ''}" role="switch" aria-checked="${p.on}"${p.locked ? ' disabled' : ''} data-plugin="${p.name}"></button></div>`).join('')}`,
       wordpress: `<div class="top"><h1>WordPress</h1></div>
         <div class="sgroup"><h2>账号</h2>
           ${accounts.map(s => `<div class="srow zone"><span class="lbl">baba · ${s}</span><button class="btn sm text">删除</button></div>`).join('')}
           <button class="add" data-new-account>${icon('plus')}添加账号</button></div>`,
+      urlpublish: `<div class="top"><h1>url 发布</h1></div>
+        <div class="srow zone"><span class="lbl">网页 URL</span><input class="input setting-input" value="https://example.com/editor" aria-label="网页 URL"></div>`,
     };
     $('#spage').innerHTML = pages[S.settings] || '';
     hydrate($('#settings'));
@@ -679,7 +681,7 @@
 
   function dialogAddCard(step = 1, pick = accounts[0]) {
     const body = step === 1
-      ? `<h2>选择平台</h2><ul class="list pick"><li data-pick="wp" class="sel"><span class="grow">WordPress</span>${icon('angle-right')}</li><li data-pick="copy"><span class="grow">复制为富文本</span></li></ul>
+      ? `<h2>选择平台</h2><ul class="list pick"><li data-pick="wp" class="sel"><span class="grow">WordPress</span>${icon('angle-right')}</li><li data-pick="copy"><span class="grow">url 发布</span></li></ul>
         <div class="foot"><button class="btn" data-x>取消</button></div>`
       : `<h2>选择账号</h2><ul class="list pick">${accounts.map(a => `<li data-acct="${esc(a)}"${a === pick ? ' class="sel"' : ''}><span class="grow">${esc(a)}</span>${a === pick ? icon('check') : ''}</li>`).join('')}
         <li data-new>${icon('plus')}<span class="grow">添加新账号</span></li></ul>
@@ -693,7 +695,7 @@
       if (t.closest('[data-new]')) return dialogAccount({ from: 'card' });
       const pick = t.closest('[data-pick]');
       if (pick) {
-        if (pick.dataset.pick === 'copy') { cards.push({ id: Date.now(), platform: '复制为富文本', copy: true, state: 'idle' }); renderPublishAll(); return hideLayer(); }
+        if (pick.dataset.pick === 'copy') { cards.push({ id: Date.now(), platform: 'url 发布', copy: true, state: 'idle' }); renderPublishAll(); return hideLayer(); }
         return dialogAddCard(2);
       }
       const ac = t.closest('[data-acct]');
@@ -1108,6 +1110,7 @@
     E1() { S.settings = 'general'; },
     E2() { S.settings = 'plugins'; return () => $$('.plugin-row').find(r => r.textContent.includes('掘金')).classList.add('pin'); },
     E3() { S.settings = 'wordpress'; },
+    'E3-URL'() { S.settings = 'urlpublish'; },
   };
 
   function detach() {
