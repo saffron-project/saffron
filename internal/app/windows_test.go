@@ -11,7 +11,7 @@ func TestClosingRejectsLatePluginWindows(t *testing.T) {
 	// With no native application attached, any accidental window creation panics.
 	s := &windowService{windows: map[string]pluginWindow{}}
 	s.closePlugins()
-	binding := &AppBinding{service: s}
+	binding := &AppBinding{service: s, updates: &updateController{current: "dev"}}
 	var wg sync.WaitGroup
 	for range 50 {
 		wg.Go(func() {

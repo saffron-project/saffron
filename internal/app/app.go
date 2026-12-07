@@ -64,6 +64,7 @@ func Run(frontend, builtin fs.FS) error {
 			}
 		},
 	})
+	updates := newUpdateController(s.app)
 	result, err := store.Open(filepath.Join(config, "saffron.db"))
 	if err != nil {
 		return startupFailure(s, err)
@@ -107,7 +108,7 @@ func Run(frontend, builtin fs.FS) error {
 	mux.Handle("/library/", ws.Handler())
 	mux.Handle("/plugins/", plugins.Handler())
 	mux.Handle("/", application.AssetFileServerFS(frontend))
-	s.app.RegisterService(application.NewService(&AppBinding{s}))
+	s.app.RegisterService(application.NewService(&AppBinding{service: s, updates: updates}))
 	s.app.RegisterService(application.NewService(workspace.NewBinding(ws)))
 	s.app.RegisterService(application.NewService(document.NewBinding(docs)))
 	s.app.RegisterService(application.NewService(history.NewBinding(history.New(docs))))
