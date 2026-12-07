@@ -11,7 +11,8 @@
 ```ts
 interface Backend {
   app: { openPluginWindow(pluginId: string, viewId: string, title: string): Promise<WindowInfo>;
-         closePluginWindow(windowId: string): Promise<void>; flushDone(): Promise<void>; markReady(): Promise<void>;
+         closePluginWindow(windowId: string): Promise<void>; minimiseMainWindow(): Promise<void>;
+         toggleMaximiseMainWindow(): Promise<void>; closeMainWindow(): Promise<void>; flushDone(): Promise<void>; markReady(): Promise<void>;
          consumeNotices(): Promise<{ level: 'info' | 'error'; title: string; detail?: string }[]> };
   workspace: { open(absPath: string): Promise<LibraryInfo>; current(): Promise<LibraryInfo | null>; tree(): Promise<TreeNode>;
                index(): Promise<IndexEntry[]>; createArticle(dir: string): Promise<string>; createDir(parent: string, name: string): Promise<string>;
@@ -126,10 +127,12 @@ interface MemorySeed {
   settings?: Record<string, Record<string, unknown>>;                     // scope → key → value
   appState?: Record<string, unknown>;
   plugins?: PluginInfo[];                                                 // 缺省为空列表，由测试显式提供所需插件
+  os?: 'darwin' | 'windows' | 'linux';                                    // 缺省为 darwin
 }
 
 interface MemoryControl {
   writeExternal(path: string, content: string): void;                     // 模拟外部修改并发出事件
+  windowActions(): string[];                                              // 按调用顺序返回主窗口操作：minimise / toggle-maximise / close
   failNextSave(code: ErrorCode, params?: ErrorParams): void;               // 下一次 save 以该错误失败，只生效一次
   setFetchHandler(handler: ((req: NetproxyRequest) => NetproxyResponse | Promise<NetproxyResponse>) | null): void;
 }

@@ -32,6 +32,7 @@ type AppBinding struct{ service *windowService }
 type windowService struct {
 	mu        sync.Mutex
 	app       *application.App
+	main      *application.WebviewWindow
 	windows   map[string]pluginWindow
 	notices   []Notice
 	lifecycle *lifecycle
@@ -80,6 +81,30 @@ func (a *AppBinding) ClosePluginWindow(id string) error {
 	}
 	w.window.Close()
 	return nil
+}
+
+func (s *windowService) mainWindow() *application.WebviewWindow {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.main
+}
+
+func (a *AppBinding) MinimiseMainWindow() {
+	if w := a.service.mainWindow(); w != nil {
+		w.Minimise()
+	}
+}
+
+func (a *AppBinding) ToggleMaximiseMainWindow() {
+	if w := a.service.mainWindow(); w != nil {
+		w.ToggleMaximise()
+	}
+}
+
+func (a *AppBinding) CloseMainWindow() {
+	if w := a.service.mainWindow(); w != nil {
+		w.Close()
+	}
 }
 
 func (a *AppBinding) FlushDone() { a.service.lifecycle.done() }

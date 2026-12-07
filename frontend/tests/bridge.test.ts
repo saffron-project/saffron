@@ -54,6 +54,17 @@ describe('backend contract', () => {
     const data = new Uint8Array([0, 255, 8, 9]);
     expect(bytes(base64(data))).toEqual(data);
   });
+  it('records main window actions in the memory backend', async () => {
+    const b = createMemoryBackend();
+    await b.app.minimiseMainWindow();
+    await b.app.toggleMaximiseMainWindow();
+    await b.app.closeMainWindow();
+    expect(b.control.windowActions()).toEqual([
+      'minimise',
+      'toggle-maximise',
+      'close',
+    ]);
+  });
   it('uses Binding names and converts bytes, secrets and manifests', async () => {
     const calls: unknown[] = [];
     const b = createWailsBackend({
@@ -76,6 +87,14 @@ describe('backend contract', () => {
     expect(calls[0]).toEqual([
       'saffron/internal/workspace.Binding.ReadFile',
       'a',
+    ]);
+    await b.app.minimiseMainWindow();
+    await b.app.toggleMaximiseMainWindow();
+    await b.app.closeMainWindow();
+    expect(calls.slice(-3)).toEqual([
+      ['saffron/internal/app.AppBinding.MinimiseMainWindow'],
+      ['saffron/internal/app.AppBinding.ToggleMaximiseMainWindow'],
+      ['saffron/internal/app.AppBinding.CloseMainWindow'],
     ]);
   });
 });

@@ -356,6 +356,34 @@ test('custom SVG panel icons load from plugin resources', async ({ page }) => {
     page.locator('.activity img[src="/plugins/test.custom-icon/icon.svg"]'),
   ).toBeVisible();
 });
+test('Windows caption buttons invoke main window actions', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as any).__SAFFRON_SEED__.os = 'windows';
+  });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: '最小化' })).toBeVisible();
+  await page.getByRole('button', { name: '最小化' }).click();
+  await page.getByRole('button', { name: '最大化' }).click();
+  await page.getByRole('button', { name: '关闭窗口' }).click();
+  expect(
+    await evalApp(page, "return backend.control.windowActions().join(',')"),
+  ).toBe('minimise,toggle-maximise,close');
+  const regions = await page.evaluate(() => ({
+    caption: getComputedStyle(document.querySelector('.topbar')!)
+      .getPropertyValue('--wails-non-client-region')
+      .trim(),
+    buttons: [...document.querySelectorAll('.window-controls button')].map(
+      (button) =>
+        getComputedStyle(button)
+          .getPropertyValue('--wails-non-client-region')
+          .trim(),
+    ),
+  }));
+  expect(regions).toEqual({
+    caption: 'caption',
+    buttons: ['minimize', 'maximize', 'close'],
+  });
+});
 test('settings navigation preserves the article list layout position', async ({
   page,
 }) => {
