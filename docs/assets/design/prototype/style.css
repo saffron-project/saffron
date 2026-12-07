@@ -485,7 +485,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .writing, .spage { view-transition-name: main-surface; }
 
-.files { view-transition-name: files-pane; }
+.files, .snav { view-transition-name: files-pane; }
 
 .plugins { view-transition-name: plugins-pane; }
 

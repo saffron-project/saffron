@@ -1364,6 +1364,7 @@ test('settings navigation keeps the article list position stable', async ({
 }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.addInitScript(() => {
+    (window as any).__SAFFRON_SEED__.appState.layout.articleList.width = 320;
     const start = document.startViewTransition?.bind(document);
     if (start) {
       document.startViewTransition = (update) => {
@@ -1381,6 +1382,7 @@ test('settings navigation keeps the article list position stable', async ({
   const settings = page
     .locator('.activity')
     .getByRole('button', { name: '设置', exact: true });
+  await expect(page.locator('.files')).toHaveCSS('width', '320px');
   const filesBox = (await page.locator('.files').boundingBox())!;
   const checkPair = async () => {
     expect(await seekLayoutTransition(page, 140)).toBe(true);
