@@ -38,7 +38,7 @@ go build -tags production -trimpath -buildvcs=false -ldflags="-w -s" -o "$bin/sa
 
 wails3 generate appimage \
   -binary "$bin/saffron" \
-  -icon build/appicon.png \
+  -icon build/linux/saffron.png \
   -desktopfile build/linux/saffron.desktop \
   -outputdir "$bin" \
   -builddir "$bin/appimage-build"
