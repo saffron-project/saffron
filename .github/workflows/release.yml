@@ -235,6 +235,28 @@ jobs:
             find release-assets -maxdepth 1 -type f -print >&2
             exit 1
           fi
+      - name: Validate update payload layout
+        shell: bash
+        env:
+          PACKAGE_VERSION: ${{ needs.plan.outputs.package_version }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import zipfile
+
+          version = os.environ['PACKAGE_VERSION']
+          expected = {
+              f'release-assets/saffron_{version}_windows_x86_64-update.zip': {'saffron.exe'},
+              f'release-assets/saffron_{version}_macos_arm64-update.zip': {'Saffron.app'},
+          }
+          for filename, wanted in expected.items():
+              with zipfile.ZipFile(filename) as archive:
+                  names = [name for name in archive.namelist() if name not in {'/', './'}]
+                  top_level = {name.strip('./').split('/')[0] for name in names}
+              if top_level != wanted:
+                  raise SystemExit(f'{filename} top-level entries {sorted(top_level)} != {sorted(wanted)}')
+          print('update payload layout ok')
+          PY
       - name: Generate signed update manifest
         if: needs.plan.outputs.stable == 'true'
         shell: bash
