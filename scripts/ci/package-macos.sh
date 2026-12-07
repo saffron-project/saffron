@@ -23,7 +23,16 @@ export MACOSX_DEPLOYMENT_TARGET=12.0
 export CGO_CFLAGS="-mmacosx-version-min=12.0"
 export CGO_LDFLAGS="-mmacosx-version-min=12.0"
 
-go build -tags production -trimpath -buildvcs=false -ldflags="-w -s" -o "$bin/saffron" .
+if [ "${SAFFRON_REQUIRE_UPDATE_KEY:-false}" = "true" ] && [ -z "${UPDATE_SIGNING_PUBLIC_KEY:-}" ]; then
+  echo "UPDATE_SIGNING_PUBLIC_KEY is required for stable releases" >&2
+  exit 2
+fi
+ldflags="-w -s -X saffron/internal/app.version=${version}"
+if [ -n "${UPDATE_SIGNING_PUBLIC_KEY:-}" ]; then
+  ldflags="${ldflags} -X saffron/internal/app.updatePublicKey=${UPDATE_SIGNING_PUBLIC_KEY}"
+fi
+
+go build -tags production -trimpath -buildvcs=false -ldflags="$ldflags" -o "$bin/saffron" .
 
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin/saffron" "$app/Contents/MacOS/saffron"
@@ -35,6 +44,9 @@ cp build/darwin/Info.plist "$app/Contents/Info.plist"
 xattr -cr "$app"
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
+
+rm -f "$release_dir/saffron_${version}_macos_arm64-update.zip"
+/usr/bin/ditto -c -k --norsrc --noextattr --keepParent "$app" "$release_dir/saffron_${version}_macos_arm64-update.zip"
 
 wails3 tool package \
   --format dmg \

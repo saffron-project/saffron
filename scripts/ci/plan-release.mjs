@@ -84,7 +84,9 @@ if (stable) {
   const privateKeyBase64 = (env.UPDATE_SIGNING_PRIVATE_KEY ?? '').trim();
   const publicKeyBase64 = (env.UPDATE_SIGNING_PUBLIC_KEY ?? '').trim();
   if (!privateKeyBase64 || !publicKeyBase64) {
-    fail('stable releases require UPDATE_SIGNING_PRIVATE_KEY and UPDATE_SIGNING_PUBLIC_KEY secrets');
+    fail(
+      'stable releases require UPDATE_SIGNING_PRIVATE_KEY and UPDATE_SIGNING_PUBLIC_KEY secrets',
+    );
   }
   try {
     const privateKey = createPrivateKey({
