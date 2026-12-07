@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 
 const env = process.env;
@@ -21,7 +22,6 @@ const ref = env.GITHUB_REF ?? '';
 const refName = env.GITHUB_REF_NAME ?? '';
 const sha = env.GITHUB_SHA ?? '';
 const runNumber = env.GITHUB_RUN_NUMBER ?? '';
-const runAttempt = env.GITHUB_RUN_ATTEMPT ?? '1';
 const inputTag = (env.INPUT_TAG ?? '').trim();
 const inputTarget = (env.INPUT_TARGET ?? '').trim();
 
@@ -62,11 +62,11 @@ if (eventName === 'workflow_dispatch') {
   packageVersion = refName.slice(1);
   title = `Saffron ${packageVersion}`;
 } else if (eventName === 'push' && refName === 'main') {
-  if (!/^\d+$/.test(runNumber) || !/^\d+$/.test(runAttempt)) {
-    fail('GITHUB_RUN_NUMBER or GITHUB_RUN_ATTEMPT is missing');
+  if (!/^\d+$/.test(runNumber)) {
+    fail('GITHUB_RUN_NUMBER is missing');
   }
   const shortSha = sha.slice(0, 7);
-  releaseTag = `main-${runNumber}-${runAttempt}-${shortSha}`;
+  releaseTag = `main-${runNumber}-${shortSha}`;
   stable = false;
   target = sha;
   packageVersion = `0.0.${runNumber}`;
@@ -77,6 +77,19 @@ if (eventName === 'workflow_dispatch') {
 
 if (!target) {
   fail('release target is empty');
+}
+
+try {
+  target = execFileSync('git', ['rev-parse', `${target}^{commit}`], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
+} catch {
+  fail(`release target is not available as a commit: ${target}`);
+}
+
+if (!/^[0-9a-f]{40}$/.test(target)) {
+  fail('resolved release target is not a full commit SHA');
 }
 
 writeOutput('release_tag', releaseTag);

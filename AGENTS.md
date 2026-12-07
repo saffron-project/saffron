@@ -42,7 +42,7 @@
 | `package.json`、`pnpm-workspace.yaml`、`pnpm-lock.yaml` | 前端工作区与依赖锁定 | 安装、更新依赖或调整工作区时 |
 | `Taskfile.yml`、`scripts/` | 构建、开发与验证入口 | 修改构建流程或执行验证时 |
 | `biome.json` | TS / CSS 格式与检查规则 | 调整前端检查或排查格式错误时 |
-| `.github/workflows/` | 三平台构建与验证 | 修改 CI 或排查平台构建时 |
+| `.github/workflows/` | 三平台验证与 Release 发布 | 修改 CI、发布流程或排查平台构建时 |
 | `build/` | 桌面安装包配置、图标与打包资源 | 修改安装包、应用图标、版本元数据或发布打包时 |
 | `site/` | 用户指南、插件指南与更新日志 | 修改用户可见行为、插件 API 或使用文档时 |
 | `plugins/embed.go` | 内置插件构建资源嵌入 | 修改插件打包或应用资源装配时 |

@@ -31,7 +31,10 @@ async function api(path, method = 'GET') {
       'x-github-api-version': '2022-11-28',
     },
   });
-  if (response.status === 204) {
+  if (
+    response.status === 204 ||
+    (method === 'DELETE' && response.status === 404)
+  ) {
     return null;
   }
   if (!response.ok) {
@@ -54,21 +57,44 @@ async function listReleases() {
   return releases;
 }
 
+async function listTags() {
+  const tags = [];
+  for (let page = 1; page <= 5; page += 1) {
+    const batch = await api(`/tags?per_page=100&page=${page}`);
+    tags.push(...batch);
+    if (batch.length < 100) {
+      break;
+    }
+  }
+  return tags;
+}
+
+async function deleteTag(tag) {
+  await api(`/git/refs/tags/${encodeURIComponent(tag)}`, 'DELETE');
+}
+
+const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const rollingTagPattern = new RegExp(`^${escapedPrefix}\\d+-[0-9a-f]{7}$`);
 const rolling = (await listReleases())
   .filter(
     (release) =>
       !release.draft &&
       release.prerelease &&
-      release.tag_name.startsWith(prefix),
+      rollingTagPattern.test(release.tag_name),
   )
   .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+const retainedTags = new Set(
+  rolling.slice(0, keep).map((release) => release.tag_name),
+);
+if (process.env.CURRENT_RELEASE_TAG) {
+  retainedTags.add(process.env.CURRENT_RELEASE_TAG);
+}
 const stale = rolling.slice(keep);
 
 if (stale.length === 0) {
   console.log(
     `No stale ${prefix} releases found (${rolling.length}/${keep} retained).`,
   );
-  process.exit(0);
 }
 
 for (const release of stale) {
@@ -77,15 +103,18 @@ for (const release of stale) {
   );
   if (!dryRun) {
     await api(`/releases/${release.id}`, 'DELETE');
-    try {
-      await api(
-        `/git/refs/tags/${encodeURIComponent(release.tag_name)}`,
-        'DELETE',
-      );
-    } catch (error) {
-      console.warn(
-        `Release deleted, but tag cleanup failed for ${release.tag_name}: ${error.message}`,
-      );
-    }
+    await deleteTag(release.tag_name);
+  }
+}
+
+for (const tag of await listTags()) {
+  if (!rollingTagPattern.test(tag.name) || retainedTags.has(tag.name)) {
+    continue;
+  }
+  console.log(
+    `${dryRun ? 'Would delete' : 'Deleting'} orphaned rolling tag ${tag.name}`,
+  );
+  if (!dryRun) {
+    await deleteTag(tag.name);
   }
 }

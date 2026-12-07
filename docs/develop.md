@@ -67,7 +67,7 @@ Playwright 的 Chromium / WebKit 只是近似回归环境，不是真实的 WKWe
 
 - 触发：推送到 `main`；推送 `vX.Y.Z` 格式的 tag；或手动运行 workflow 并填写 `vX.Y.Z` tag（可选填完整 commit SHA 作为 target）。所有 Release 都绑定 tag 与 target commit。
 - 平台产物：Windows x86-64 NSIS 安装包；macOS arm64 DMG；Linux x86-64 与 arm64 的 AppImage、DEB、RPM。
-- 版本保留：`main` 推送创建 `main-<run>-<attempt>-<sha>` 滚动 prerelease，每次发布后只保留最新 10 个，超出的 Release 及其滚动 tag 会被删除；`vX.Y.Z` tag 创建正式 Release，不参与清理并永久保留。workflow artifact 只是作业间传递构建产物的临时载体，保留 7 天；长期产物以 GitHub Release assets 为准。
+- 版本保留：`main` 推送创建 `main-<run>-<sha>` 滚动 prerelease，每次发布后只保留最新 10 个，超出的 Release 及其滚动 tag 会被删除；`vX.Y.Z` tag 创建正式 Release，不参与清理并永久保留。workflow artifact 只是作业间传递构建产物的临时载体，保留 7 天；长期产物以 GitHub Release assets 为准。
 - What's Changed：由 `scripts/ci/release-notes.mjs` 根据 commits 生成。`main` 滚动 Release 对比上一个滚动 Release，正式 Release 对比上一个正式 Release；使用 first-parent 提交，最多列 100 条并附完整比较链接。
 - 缓存：Go module / build cache、pnpm store 与 wails3 CLI 都在 workflow 中复用。
 - 签名限制：macOS 只做 ad-hoc 签名，Windows 与 Linux 包未签名；首次运行可能出现系统安全提示。正式签名、macOS 公证与自动更新仍待定，需要用户另行决定证书与分发策略。

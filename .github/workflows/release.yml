@@ -18,11 +18,11 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   WAILS_VERSION: '3.1.0'
@@ -41,6 +41,9 @@ jobs:
       title: ${{ steps.plan.outputs.title }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target || github.sha }}
+          persist-credentials: false
       - name: Calculate release metadata
         id: plan
         env:
@@ -76,6 +79,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.plan.outputs.target }}
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -108,9 +112,11 @@ jobs:
         if: matrix.goos == 'windows'
         shell: bash
         run: |
-          if ! command -v makensis >/dev/null 2>&1; then
+          nsis_version=$(makensis -VERSION 2>/dev/null | head -n 1 | tr -d "\r" | sed "s/^v//" || true)
+          if [ "$nsis_version" != "3.12.0" ]; then
             choco install nsis --version=3.12.0 -y --no-progress
           fi
+          makensis -VERSION
           echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
           echo 'C:\Program Files (x86)\NSIS\Bin' >> "$GITHUB_PATH"
       - name: Install frontend dependencies
@@ -141,6 +147,8 @@ jobs:
     name: Publish GitHub Release
     needs: [plan, build]
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -215,4 +223,5 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CURRENT_RELEASE_TAG: ${{ needs.plan.outputs.release_tag }}
         run: node scripts/ci/cleanup-prereleases.mjs --keep 10 --prefix main-
