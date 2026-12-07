@@ -65,7 +65,7 @@ Playwright 的 Chromium / WebKit 只是近似回归环境，不是真实的 WKWe
 
 `.github/workflows/release.yml` 负责构建与发布桌面软件包；打包脚本在 `scripts/ci/`，安装包配置与图标在 `build/`。
 
-- 触发：推送到 `main`；推送 `vX.Y.Z` 格式的 tag；或手动运行 workflow 并填写 `vX.Y.Z` tag（可选填完整 commit SHA 作为 target）。所有 Release 都绑定 tag 与 target commit。
+- 触发：推送到 `main`；推送 `vX.Y.Z` 格式的 tag；或手动运行 workflow 并填写 `vX.Y.Z` tag（可选填完整 commit SHA 作为 target）。所有 Release 都绑定 tag 与 target commit；`main` 发布按触发顺序排队，不用新运行取消旧运行。
 - 平台产物：Windows x86-64 NSIS 安装包；macOS arm64 DMG；Linux x86-64 与 arm64 的 AppImage、DEB、RPM。
 - 版本保留：`main` 推送创建 `main-<run>-<sha>` 滚动 prerelease，每次发布后只保留最新 10 个，超出的 Release 及其滚动 tag 会被删除；`vX.Y.Z` tag 创建正式 Release，不参与清理并永久保留。workflow artifact 只是作业间传递构建产物的临时载体，保留 7 天；长期产物以 GitHub Release assets 为准。
 - What's Changed：由 `scripts/ci/release-notes.mjs` 根据 commits 生成。`main` 滚动 Release 对比上一个滚动 Release，正式 Release 对比上一个正式 Release；使用 first-parent 提交，最多列 100 条并附完整比较链接。
