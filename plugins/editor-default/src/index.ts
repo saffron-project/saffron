@@ -304,11 +304,17 @@ export function createEditor(host: EditorHost): EditorInstance {
     [/`([^`]+)`$/, schema.marks.code],
   ] as const)
     rules.push(
-      new InputRule(regex, (state, match, start, end) =>
-        state.tr
+      new InputRule(regex, (state, match, start, end) => {
+        if (
+          mark === schema.marks.em &&
+          start > 1 &&
+          state.doc.textBetween(start - 1, start) === '*'
+        )
+          return null;
+        return state.tr
           .insertText(match[1], start, end)
-          .addMark(start, start + match[1].length, mark.create()),
-      ),
+          .addMark(start, start + match[1].length, mark.create());
+      }),
     );
   rules.push(
     new InputRule(/!?\[[^\]]+\]\([^\n]+\)$/, (state, match, start, end) => {
