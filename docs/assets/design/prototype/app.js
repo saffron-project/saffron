@@ -857,7 +857,7 @@
     const start = e.clientX, w0 = target.offsetWidth, dir = sp.dataset.split === 'files' ? 1 : -1;
     sp.classList.add('drag');
     sp.setPointerCapture(e.pointerId);
-    const move = ev => { target.style.width = Math.max(220, Math.min(480, w0 + dir * (ev.clientX - start))) + 'px'; };
+    const move = ev => { const width = Math.max(220, Math.min(480, w0 + dir * (ev.clientX - start))) + 'px'; target.style.width = width; if (sp.dataset.split === 'files') $('#snav').style.width = width; };
     sp.addEventListener('pointermove', move);
     sp.addEventListener('pointerup', () => { sp.classList.remove('drag'); sp.removeEventListener('pointermove', move); }, { once: true });
   }));

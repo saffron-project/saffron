@@ -271,6 +271,30 @@ test('custom SVG panel icons load from plugin resources', async ({ page }) => {
     page.locator('.activity img[src="/plugins/test.custom-icon/icon.svg"]'),
   ).toBeVisible();
 });
+test('settings navigation preserves the article list layout position', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    (window as any).__SAFFRON_SEED__.appState.layout.articleList.width = 320;
+  });
+  await page.goto('/');
+  await expect(page.getByRole('textbox', { name: '文章标题' })).toHaveText(
+    '春天的第一篇',
+  );
+  await expect(page.locator('.files')).toHaveCSS('width', '320px');
+  const writingLeft = await page
+    .locator('.writing')
+    .evaluate((el) => el.getBoundingClientRect().left);
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: '通用', exact: true }),
+  ).toBeVisible();
+  await expect(page.locator('.snav')).toHaveCSS('width', '320px');
+  const settingsLeft = await page
+    .locator('.spage')
+    .evaluate((el) => el.getBoundingClientRect().left);
+  expect(Math.abs(settingsLeft - writingLeft)).toBeLessThanOrEqual(1);
+});
 test('commands, article creation, settings and focus mode', async ({
   page,
 }, info) => {

@@ -1155,6 +1155,7 @@ button {
 
 .snav {
   overflow: auto;
+  margin-right: 10px;
 }
 
 .search {
