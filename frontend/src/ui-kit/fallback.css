@@ -1569,7 +1569,8 @@ button {
   view-transition-name: main-surface;
 }
 
-.files {
+.files,
+.snav {
   view-transition-name: files-pane;
 }
 

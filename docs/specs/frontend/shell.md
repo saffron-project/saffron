@@ -98,7 +98,7 @@ interface LayoutState {                        // 存于 appstate.layout
 
 ## 设置页（UI-7）
 
-- 主窗口中的独立视图，进入与返回按 `docs/design.md` §设置页。
+- 主窗口中的独立视图，进入与返回按 `docs/design.md` §设置页。文章列表与设置导航共享 `files-pane` 视图过渡，两者位置与尺寸一致时左栏不得跳动。
 - 通用（E1）：当前文章库（`[更改…]` 执行 `core.openLibrary`）、主题、编辑器插件、显示底栏，分别读写 `settings` 的 `theme`、`editor`、`statusBar.visible`；主题与编辑器的选项不超过 3 个时用分段选择，超过时用下拉框（与插件设置项的规则一致）。
 - 插件管理（E2）：`plugin.list()` 的结果；开关调用 `plugin.setEnabled`，返回 `locked` 时开关复原；`[从文件夹安装…]` 用 `platform.pickFolder` 后 `plugin.installFromDir`；`[卸载]` 调用 `plugin.uninstall`。
 - 插件设置（E3）：先渲染清单声明的设置项，再渲染插件的 `settingsPage` 视图。清单声明式设置项由 `shell` 按 `SettingDecl` 校验类型、枚举与数值范围后才调用 `settings.set`；非法值不写入并显示原因。
@@ -132,6 +132,7 @@ interface LayoutState {                        // 存于 appstate.layout
 - 专注模式从常规布局与「无插件开启」布局进入并退出后恢复原布局（UI-4）。
 - 隐藏底栏后状态项不显示、插件功能正常（UI-5）。
 - 设置搜索只保留含匹配项的分类；核心与插件设置修改后无需重启即生效（UI-7）。
+- 进入与退出设置时，文章列表与设置导航形成同一个 `files-pane` 新旧视图过渡，且左栏位置与尺寸稳定（UI-7）。
 - 发布历史面板随文章切换与追加记录刷新，点击链接调用系统浏览器（PH-2、PB-5）。
 - 断网端到端：打开文章库、编辑、自动保存、字数统计、设置、主题与发布历史全部可用（NF-4）。
 - 截图基线：`docs/design.md` §界面清单 中的每个界面，浅色与深色。
