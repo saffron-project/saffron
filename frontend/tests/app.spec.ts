@@ -12,7 +12,6 @@ const names = [
   'quick-publish',
   'copy-rich-text',
   'image',
-  'wordpress',
 ];
 const plugins = names
   .filter((n) => existsSync(path.join(pluginRoot, n, 'saffron-plugin.json')))
@@ -212,9 +211,95 @@ const fixtureManifest = (id: string) => ({
   removable: true,
   locked: false,
 });
-function workerFixture(id: string) {
-  return `const id=${JSON.stringify(id)};let sequence=0;const pending=new Map();function request(method,args){const rid='w'+(++sequence);return new Promise((resolve,reject)=>{pending.set(rid,{resolve,reject});postMessage({type:'req',id:rid,method,args})})}onmessage=async({data:m})=>{if(m.type==='ping'){postMessage({type:'pong',n:m.n});return}if(m.type==='res'){const p=pending.get(m.id);pending.delete(m.id);m.ok?p?.resolve(m.value):p?.reject(m.error);return}if(m.type!=='req')return;try{if(m.method==='activate'){if(id==='test.crash')throw Error('activation failed');await request('commands.register',[id+'.echo',{run:{$cb:'echo'}}]);await request('ui.setView',['panel',{type:'text',text:'active'}]);postMessage({type:'res',id:m.id,ok:true});if(id==='test.hang')setTimeout(()=>{while(true){}},50);return}if(m.method==='deactivate'){await new Promise(r=>setTimeout(r,120));await request('storage.set',['deactivated',true]);}if(m.method==='cb.echo')await request('storage.set',['echo',true]);postMessage({type:'res',id:m.id,ok:true});}catch(error){postMessage({type:'res',id:m.id,ok:false,error:{code:'internal',message:error.message}})}};postMessage({type:'ready'});`;
+
+function apiPublishManifest() {
+  const plugin: any = fixtureManifest('test.publish-api');
+  plugin.manifest.name = '测试 API';
+  plugin.manifest.type = 'publish';
+  plugin.manifest.contributes = {
+    settingsPage: { view: 'settings', keywords: ['账号'] },
+    publishTargets: [
+      {
+        id: 'test-api',
+        name: '测试 API',
+        mode: 'api',
+        needsAccount: true,
+        options: [
+          {
+            key: 'status',
+            default: 'publish',
+            choices: [
+              { value: 'draft', label: '草稿' },
+              { value: 'publish', label: '公开' },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  return plugin;
 }
+function workerFixture(id: string) {
+  return `
+const id=${JSON.stringify(id)};let sequence=0;const pending=new Map();
+function request(method,args){const rid='w'+(++sequence);return new Promise((resolve,reject)=>{pending.set(rid,{resolve,reject});postMessage({type:'req',id:rid,method,args})})}
+function respond(m,value){postMessage({type:'res',id:m.id,ok:true,value})}
+onmessage=async({data:m})=>{
+  if(m.type==='ping'){postMessage({type:'pong',n:m.n});return}
+  if(m.type==='res'){const p=pending.get(m.id);pending.delete(m.id);m.ok?p?.resolve(m.value):p?.reject(m.error);return}
+  if(m.type!=='req')return;
+  try{
+    if(m.method==='activate'){
+      if(id==='test.crash')throw Error('activation failed');
+      if(id==='test.publish-api'){
+        await request('publish.registerTarget',['test-api',{listAccounts:{$cb:'listAccounts'},addAccount:{$cb:'addAccount'},publish:{$cb:'publish'}}]);
+        await request('ui.setView',['settings',{type:'stack',gap:15,children:[{type:'text',text:'测试 API 设置'}]}]);
+      }else{
+        await request('commands.register',[id+'.echo',{run:{$cb:'echo'}}]);
+        await request('ui.setView',['panel',{type:'text',text:'active'}]);
+      }
+      postMessage({type:'res',id:m.id,ok:true});
+      if(id==='test.hang')setTimeout(()=>{while(true){}},50);
+      return;
+    }
+    if(m.method==='deactivate'){
+      await new Promise(r=>setTimeout(r,120));
+      await request('storage.set',['deactivated',true]);
+      respond(m);
+      return;
+    }
+    if(m.method==='cb.echo'){
+      await request('storage.set',['echo',true]);
+      respond(m);
+      return;
+    }
+    if(m.method==='cb.listAccounts'){
+      respond(m,(await request('storage.get',['accounts']))||[]);
+      return;
+    }
+    if(m.method==='cb.addAccount'){
+      const account={id:'account',label:'测试账号'};
+      await request('storage.set',['accounts',[account]]);
+      await request('publish.notifyAccountsChanged',['test-api']);
+      respond(m,account);
+      return;
+    }
+    if(m.method==='cb.publish'){
+      const req=m.args[0];
+      const response=await request('net.fetch',['https://api.example.test/posts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:req.article.title,content:req.article.body,status:req.options.status}),responseType:'json'}]);
+      if(response.status<200||response.status>=300)throw Error('测试 API 返回 '+response.status);
+      const url=response.body.url||'https://api.example.test/posts/1';
+      const record={platform:'test-api',account:req.account.id,url,id:String(response.body.id||1),status:req.options.status==='draft'?'草稿':'公开',at:new Date().toISOString()};
+      await request('publishHistory.add',[req.article.path,record]);
+      respond(m,{kind:'published',url});
+      return;
+    }
+    respond(m);
+  }catch(error){postMessage({type:'res',id:m.id,ok:false,error:{code:'internal',message:error.message}})}
+};
+postMessage({type:'ready'});`;
+}
+
 test.beforeEach(async ({ page }, info) =>
   seed(
     page,
@@ -522,29 +607,32 @@ test('external view synchronization and bottom return restore the panel', async 
   ).toBeVisible();
   await external.close();
 });
-test('real WordPress worker publishes the saved article and records history through the host', async ({
+test('API publish target publishes the saved article and records history through the host', async ({
   page,
 }) => {
+  await page.addInitScript((plugin) => {
+    (window as any).__SAFFRON_SEED__.plugins.push(plugin);
+  }, apiPublishManifest());
   await page.goto('/');
   await evalApp(
     page,
-    `await backend.plugin.storageSet('saffron.wordpress','accounts',[{id:'account',site:'https://wp.example',username:'author',label:'author',prettyLinks:true}]);await backend.platform.secretSet('saffron.wordpress','password:account','test-password');window.posts=[];backend.control.setFetchHandler(req=>{if(req.url.includes('posts')){window.posts.push(JSON.parse(req.bodyText));return {status:201,headers:{},body:JSON.stringify({id:101,link:'https://wp.example/spring'})}}return {status:200,headers:{},body:'[]'}});`,
+    `await backend.plugin.storageSet('test.publish-api','accounts',[{id:'account',label:'测试账号'}]);window.posts=[];backend.control.setFetchHandler(req=>{if(req.url.includes('posts')){window.posts.push(JSON.parse(req.bodyText));return {status:201,headers:{},body:JSON.stringify({id:101,url:'https://api.example.test/spring'})}}return {status:200,headers:{},body:'[]'}});`,
   );
   await page.getByRole('button', { name: '添加平台账号', exact: true }).click();
   await page
     .getByRole('dialog')
-    .getByRole('button', { name: 'WordPress', exact: true })
+    .getByRole('button', { name: '测试 API', exact: true })
     .click();
   await page
     .getByRole('dialog')
-    .getByRole('button', { name: /author/ })
+    .getByRole('button', { name: '测试账号', exact: true })
     .click();
-  const card = page.locator('.card').filter({ hasText: 'WordPress' });
+  const card = page.locator('.card').filter({ hasText: '测试 API' });
   await expect(card).toBeVisible();
   await evalApp(page, "editorHost.insertMarkdown('fresh edit before publish')");
   await card.getByRole('button', { name: '发布', exact: true }).click();
   await expect(page.locator('.records')).toContainText(
-    'https://wp.example/spring',
+    'https://api.example.test/spring',
   );
   expect(await page.evaluate('window.posts[0].content')).toContain(
     'fresh edit before publish',
@@ -553,6 +641,7 @@ test('real WordPress worker publishes the saved article and records history thro
     await evalApp(page, "return (await backend.history.list('春天.md'))[0].id"),
   ).toBe('101');
 });
+
 test('inline tree rename, menu delays, focus targets and hidden save failures', async ({
   page,
 }) => {
@@ -972,6 +1061,9 @@ for (const theme of ['light', 'dark']) {
         animations: 'disabled',
       });
     };
+    await page.addInitScript((plugin) => {
+      (window as any).__SAFFRON_SEED__.plugins.push(plugin);
+    }, apiPublishManifest());
     await page.goto('/');
     await expect(page.getByRole('textbox', { name: '文章标题' })).toHaveText(
       '春天的第一篇',
@@ -1047,7 +1139,7 @@ for (const theme of ['light', 'dark']) {
     await capture('D4-platform-picker');
     await page
       .getByRole('dialog')
-      .getByRole('button', { name: 'WordPress', exact: true })
+      .getByRole('button', { name: '测试 API', exact: true })
       .click();
     await capture('D4-account-picker');
     await page
@@ -1055,29 +1147,11 @@ for (const theme of ['light', 'dark']) {
       .getByRole('button', { name: '添加新账号', exact: true })
       .click();
     await expect(
-      page.getByRole('dialog', { name: '添加 WordPress 账号' }),
-    ).toBeVisible();
-    await capture('D5-wordpress-account');
-    await evalApp(
-      page,
-      "backend.control.setFetchHandler(req=>({status:200,headers:{},body:JSON.stringify(req.url.includes('users/me')?{capabilities:{publish_posts:true,upload_files:true}}:{authentication:{'application-passwords':{}}})}))",
-    );
-    await page
-      .getByRole('textbox', { name: '站点地址', exact: true })
-      .fill('https://wp.example');
-    await page
-      .getByRole('textbox', { name: '用户名', exact: true })
-      .fill('author');
-    await page
-      .getByRole('textbox', { name: '应用密码', exact: true })
-      .fill('test-password');
-    await page.getByRole('button', { name: '校验并保存', exact: true }).click();
-    await expect(
       page.getByRole('button', { name: '选择新账号', exact: true }),
     ).toBeVisible();
     await capture('D4-account-picker-populated');
     await page.getByRole('button', { name: '选择新账号', exact: true }).click();
-    await expect(page.locator('.card')).toContainText('WordPress');
+    await expect(page.locator('.card')).toContainText('测试 API');
     await capture('C2-api-publish-card');
     await page.getByRole('button', { name: '一键发布 1', exact: true }).click();
     await expect(page.getByRole('dialog', { name: '确认发布' })).toBeVisible();
@@ -1093,7 +1167,7 @@ for (const theme of ['light', 'dark']) {
     await capture('E1-general-settings');
     await page.getByRole('button', { name: '插件管理', exact: true }).click();
     await capture('E2-plugin-management');
-    await page.getByRole('button', { name: 'WordPress', exact: true }).click();
+    await page.getByRole('button', { name: '测试 API', exact: true }).click();
     await capture('E3-plugin-settings');
     await page.getByRole('button', { name: '设置', exact: true }).click();
     await evalApp(

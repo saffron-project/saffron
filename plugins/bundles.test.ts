@@ -3,13 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { expect, it } from 'vitest';
 
-for (const name of [
-  'image',
-  'word-count',
-  'quick-publish',
-  'wordpress',
-  'copy-rich-text',
-]) {
+for (const name of ['image', 'word-count', 'quick-publish', 'copy-rich-text']) {
   it(`activates the actual ${name} bundle without a DOM`, async () => {
     const worker = new Worker(
       `

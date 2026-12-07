@@ -13,7 +13,6 @@
     "image/main.ts",
     "word-count/main.ts",
     "quick-publish/main.ts",
-    "wordpress/main.ts",
     "copy-rich-text/main.ts"
   ]
 }

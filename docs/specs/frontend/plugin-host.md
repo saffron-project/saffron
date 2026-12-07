@@ -142,7 +142,7 @@ Worker 与宿主之间以 `postMessage` 传递结构化克隆消息：
 
 ## 测试插件
 
-`testdata/plugins/` 中每项能力一个（PL-2）；`api` 方式发布能力的验收插件即 WordPress（`docs/prd.md` §发布）。
+`testdata/plugins/` 中每项能力一个（PL-2）；`api` 方式发布能力的验收插件是 `cap-publish-api`。WordPress 的真实平台验收由 `saffron-project/saffron-plugin-wordpress` 仓库负责。
 
 | 目录 | 验证 |
 | --- | --- |
@@ -153,6 +153,7 @@ Worker 与宿主之间以 `postMessage` 传递结构化克隆消息：
 | `cap-dialog` | 对话框按钮、表单值、`busyButton` 与 `onBusyClick` |
 | `cap-settings` | 声明式设置项与设置页视图、变更通知、非法值被拒绝 |
 | `cap-storage` | `storage` 与 `secrets` 的隔离 |
+| `cap-publish-api` | API 方式的发布目标：账号列表、添加账号、发布进度与写发布记录（PB-1） |
 | `cap-publish-copy` | 复制方式的发布目标：剪贴板内容与打开编辑页（PB-1） |
 | `cap-crash` | 抛出异常、`activate` 失败 |
 | `cap-hang` | 死循环：看门狗终止并通知，写作与自动保存不受影响（PL-4） |
