@@ -20,13 +20,14 @@
 | 测试 | Go `testing`、Vitest、Playwright；WordPress 契约测试用 Docker（compose 文件放在 `e2e/wordpress/`，镜像 tag 与初始化方式随该任务确定） |
 | 代码检查与格式化 | `gofmt`、`go vet`、golangci-lint；TS / CSS 用 Biome，Svelte 类型检查用 `svelte-check` |
 | 任务入口 | Taskfile（`task`） |
+| 桌面打包 | wails3 CLI v3.1.0（与 Wails 库同版本）；Windows NSIS 3.12.0、macOS DMG、Linux AppImage / DEB / RPM（nfpm）；签名与公证待定 |
 | 文档站点 | Hugo（extended）+ Hextra v0.13.0，以 Hugo Module 引入；见 §文档 |
 | 字体 | Geist Serif、Geist、Geist Mono（npm `geist`）、Noto Serif SC；用途与打包见 `docs/design.md` §字体 |
 | 图标 | Reicon（Outline）；规格见 `docs/design.md` §图标 |
 
 依赖版本：除 Wails 外，引入时选择发布超过 7 天的版本，由 `go.sum` 与 `pnpm-lock.yaml` 锁定；不使用 `latest` 等浮动版本。表中未列出的依赖需先经用户确认再加入本表。
 
-当前 `task build` 与 `task dev` 都是 Wails 非 production 开发构建；macOS 启用 `private_mac_apis` 的目的是程序化打开 WebView 开发者工具（`docs/specs/core/app.md` §调试）。该 tag 是 Wails 全局开关，也会选择 Wails 其他 macOS 私有实现路径，因此只允许非 production 开发构建使用；不影响 Windows 与 Linux。`--devtools` 是内部开发调试入口，不纳入终端用户指南。生产打包方式待定；采用 Wails `production` tag 时重新评估私有 API。
+当前 `task build` 与 `task dev` 都是 Wails 非 production 开发构建；macOS 启用 `private_mac_apis` 的目的是程序化打开 WebView 开发者工具（`docs/specs/core/app.md` §调试）。该 tag 是 Wails 全局开关，也会选择 Wails 其他 macOS 私有实现路径，因此只允许非 production 开发构建使用；不影响 Windows 与 Linux。`--devtools` 是内部开发调试入口，不纳入终端用户指南。生产构建不启用 `private_mac_apis`；发布打包见 §发布。
 
 ## 测试
 
@@ -58,6 +59,18 @@ Playwright 的 Chromium / WebKit 只是近似回归环境，不是真实的 WKWe
 - 站点布局：`site/hugo.yaml`、`site/go.mod`（Hugo Module，独立于应用的 `go.mod`）、`site/content/`（`docs/guide/` 使用指南、`docs/plugins/` 插件开发、`changelog/` 更新日志）。构建产物 `site/public/`、`site/resources/_gen/` 与 `.hugo_build.lock` 不提交，建站任务同步更新 `.gitignore` 与 `AGENTS.md` §文件索引。
 - 验证：建站任务完成后，`hugo --gc --minify` 构建无错误纳入 `task check`；页面视觉按 `docs/emphasis.md` §事项列表 第 6 条检查。
 - 部署：待定，需要用户决定托管位置；推送与发布只在用户要求时进行（§Git 规则）。
+
+
+## 发布
+
+`.github/workflows/release.yml` 负责构建与发布桌面软件包；打包脚本在 `scripts/ci/`，安装包配置与图标在 `build/`。
+
+- 触发：推送到 `main`；推送 `vX.Y.Z` 格式的 tag；或手动运行 workflow 并填写 `vX.Y.Z` tag（可选填完整 commit SHA 作为 target）。所有 Release 都绑定 tag 与 target commit。
+- 平台产物：Windows x86-64 NSIS 安装包；macOS arm64 DMG；Linux x86-64 与 arm64 的 AppImage、DEB、RPM。
+- 版本保留：`main` 推送创建 `main-<run>-<attempt>-<sha>` 滚动 prerelease，每次发布后只保留最新 10 个，超出的 Release 及其滚动 tag 会被删除；`vX.Y.Z` tag 创建正式 Release，不参与清理并永久保留。workflow artifact 只是作业间传递构建产物的临时载体，保留 7 天；长期产物以 GitHub Release assets 为准。
+- What's Changed：由 `scripts/ci/release-notes.mjs` 根据 commits 生成。`main` 滚动 Release 对比上一个滚动 Release，正式 Release 对比上一个正式 Release；使用 first-parent 提交，最多列 100 条并附完整比较链接。
+- 缓存：Go module / build cache、pnpm store 与 wails3 CLI 都在 workflow 中复用。
+- 签名限制：macOS 只做 ad-hoc 签名，Windows 与 Linux 包未签名；首次运行可能出现系统安全提示。正式签名、macOS 公证与自动更新仍待定，需要用户另行决定证书与分发策略。
 
 ## 开发流程
 
