@@ -192,6 +192,33 @@ async function seekLayoutTransition(page: Page, time: number) {
     return animations.length > 0;
   }, time);
 }
+async function accentPixelsInBox(
+  page: Page,
+  box: { x: number; y: number; width: number; height: number },
+) {
+  const shot = await page.screenshot({ clip: box, scale: 'css' });
+  return page.evaluate(
+    async (data) => {
+      const img = new Image();
+      img.src = data;
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Canvas 2D unavailable');
+      context.drawImage(img, 0, 0);
+      const pixels = context.getImageData(0, 0, img.width, img.height).data;
+      let count = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const [r, g, b] = [pixels[i], pixels[i + 1], pixels[i + 2]];
+        if (r > 150 && r > g + 60 && g < 150 && b < 130) count++;
+      }
+      return count;
+    },
+    `data:image/png;base64,${shot.toString('base64')}`,
+  );
+}
 const fixtureManifest = (id: string) => ({
   id,
   manifest: {
@@ -1456,4 +1483,73 @@ test('settings navigation keeps the article list position stable', async ({
   await settings.click();
   await checkPair();
   await expect(page.locator('.files')).toBeVisible();
+});
+
+test('toasts stay above layout transitions', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await page.emulateMedia({
+    colorScheme: 'dark',
+    reducedMotion: 'no-preference',
+  });
+  await page.addInitScript(() => {
+    const layout = window.__SAFFRON_SEED__?.appState?.layout as
+      | { panels: { id: string; open: boolean; height: number }[] }
+      | undefined;
+    if (layout)
+      layout.panels = [{ id: 'core.history', open: true, height: 300 }];
+    const start = document.startViewTransition?.bind(document);
+    if (start) {
+      document.startViewTransition = (update) => {
+        const transition = start(update);
+        (window as TransitionTestWindow).layoutTransition = transition;
+        return transition;
+      };
+    }
+  });
+  await page.goto('/');
+  await expect(page.getByRole('textbox', { name: '文章标题' })).toHaveText(
+    '春天的第一篇',
+  );
+  if (!(await page.evaluate(() => !!document.startViewTransition))) return;
+  await page.evaluate(
+    "import('/src/shell/index.ts').then(({registry})=>registry.notify({level:'error',title:'字数统计：插件无响应',detail:'Worker timeout',pluginId:'saffron.word-count'}))",
+  );
+  const toast = page.locator('.toast');
+  await expect(toast).toBeVisible();
+  await page.waitForFunction(
+    () => document.querySelector('.toast')?.getAnimations().length === 0,
+  );
+  const box = await toast.boundingBox();
+  if (!box) throw new Error('Toast is not visible');
+  const baseline = await accentPixelsInBox(page, box);
+  expect(baseline).toBeGreaterThan(0);
+
+  const history = page.getByRole('button', { name: '发布历史', exact: true });
+  const stopTransition = () =>
+    page.evaluate(async () => {
+      for (const animation of document.getAnimations()) animation.play();
+      const transition = (window as TransitionTestWindow).layoutTransition;
+      transition?.skipTransition();
+      await transition?.finished;
+    });
+  const checkTransition = async (button: Locator) => {
+    await button.click();
+    expect(await seekLayoutTransition(page, 140)).toBe(true);
+    try {
+      expect(await accentPixelsInBox(page, box)).toBeGreaterThanOrEqual(
+        baseline * 0.8,
+      );
+    } finally {
+      await stopTransition();
+    }
+  };
+  await checkTransition(history);
+  await expect(page.getByRole('toolbar', { name: '发布历史' })).toBeHidden();
+  await checkTransition(history);
+  await expect(page.getByRole('toolbar', { name: '发布历史' })).toBeVisible();
+  const settings = page.getByRole('button', { name: '设置', exact: true });
+  await checkTransition(settings);
+  await expect(page.locator('.settings')).toBeVisible();
+  await checkTransition(settings);
+  await expect(page.locator('.settings')).toBeHidden();
 });

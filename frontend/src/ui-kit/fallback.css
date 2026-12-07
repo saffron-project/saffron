@@ -1604,6 +1604,15 @@ button {
   overflow: clip;
 }
 
+::view-transition-group(toast-layer) {
+  z-index: 25;
+}
+
+::view-transition-old(toast-layer),
+::view-transition-new(toast-layer) {
+  animation: none;
+}
+
 html.theme-switching,
 html.theme-switching *,
 html.theme-switching *::before,
@@ -1745,6 +1754,7 @@ html.theme-switching *::after {
   right: 20px;
   bottom: 47px;
   z-index: 25;
+  view-transition-name: toast-layer;
   display: flex;
   flex-direction: column;
   gap: 12px;
