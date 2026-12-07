@@ -371,6 +371,13 @@ export function articleMenu(event: MouseEvent, path = '', kind = 'dir') {
     );
   openMenu(items, event.clientX, event.clientY);
 }
+function moveSelection(from: string, to: string) {
+  mutate((s) => {
+    if (s.selected === from) s.selected = to;
+    else if (s.selected.startsWith(from + '/'))
+      s.selected = to + s.selected.slice(from.length);
+  });
+}
 export async function commitRename(value: string) {
   const item = get(state).rename;
   if (!item) return;
@@ -379,7 +386,10 @@ export async function commitRename(value: string) {
   });
   try {
     if (item.create) await backend.workspace.createDir(item.path, value);
-    else await backend.workspace.rename(item.path, value, false);
+    else {
+      const moved = await backend.workspace.rename(item.path, value, false);
+      moveSelection(item.path, moved);
+    }
   } catch (e) {
     report(e);
   }
@@ -571,6 +581,9 @@ export async function initialize() {
   }
   backend.events.on('workspace:tree-changed', () => {
     void tree().catch(report);
+  });
+  backend.events.on('document:moved', ({ from, to }) => {
+    moveSelection(from, to);
   });
   backend.events.on('document:meta-changed', () => {
     void refreshHistory().catch(report);

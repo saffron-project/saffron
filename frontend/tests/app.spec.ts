@@ -697,6 +697,28 @@ test('API publish target publishes the saved article and records history through
   ).toBe('101');
 });
 
+test('selection follows a renamed directory when creating inside it', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await evalApp(page, "await backend.workspace.createDir('', 'folder')");
+  const row = page.getByRole('button', { name: 'folder', exact: true });
+  await expect(row).toBeVisible();
+  await row.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: '重命名', exact: true }).click();
+  const rename = page.getByRole('textbox', { name: '新名称' });
+  await rename.fill('renamed-folder');
+  await rename.press('Enter');
+  const renamed = page.getByRole('button', {
+    name: 'renamed-folder',
+    exact: true,
+  });
+  await expect(renamed).toBeVisible();
+  await expect(renamed).toHaveClass(/sel/);
+  await page.getByRole('button', { name: '新建文件夹', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: '文件夹名称' })).toBeVisible();
+});
+
 test('inline tree rename, menu delays, focus targets and hidden save failures', async ({
   page,
 }) => {
