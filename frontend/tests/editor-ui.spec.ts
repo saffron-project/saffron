@@ -51,6 +51,8 @@ test('splits paragraphs, converts links images tasks and list items, and selects
   for (const [input, selector] of [
     ['[link](https://example.com)', 'a'],
     ['![alt](image.png)', 'img:not(.ProseMirror-separator)'],
+    ['*italic*', 'em'],
+    ['**bold**', 'strong'],
     ['- [ ] task', 'li[data-checked=false]'],
   ] as const) {
     await call(
@@ -59,6 +61,8 @@ test('splits paragraphs, converts links images tasks and list items, and selects
     );
     await page.keyboard.type(input);
     await expect(pm.locator(selector)).toBeVisible();
+    if (input === '**bold**')
+      expect(await call(page, 'return editor.getBody()')).toBe('**bold**\n');
   }
   await page.keyboard.press('Enter');
   await page.keyboard.type('next');
