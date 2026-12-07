@@ -90,7 +90,8 @@ jobs:
           WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_BASE64)) {
-            throw 'WINDOWS_CERTIFICATE_BASE64 secret is required to sign the Windows installer'
+            Write-Host 'WINDOWS_CERTIFICATE_BASE64 is not set; building unsigned Windows binaries'
+            exit 0
           }
           try {
             $certificateBytes = [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64.Trim())

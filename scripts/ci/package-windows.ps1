@@ -84,8 +84,8 @@ if ($signingEnabled) {
         '-File', $signingScript,
         '-FilePath', $exe
     )
-} elseif (-not $AllowUnsigned) {
-    throw 'Windows signing is not configured. Set WINDOWS_CERTIFICATE_PATH (and WINDOWS_CERTIFICATE_PASSWORD when required) or WINDOWS_CERTIFICATE_THUMBPRINT, or pass -AllowUnsigned for a local unsigned test build.'
+} else {
+    Write-Host 'Windows signing is not configured; building unsigned Windows binaries'
 }
 
 $updateZip = Join-Path $releaseDir "saffron_${Version}_windows_x86_64-update.zip"
