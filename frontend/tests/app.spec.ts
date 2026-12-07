@@ -1297,6 +1297,7 @@ for (const theme of ['light', 'dark']) {
     await expect(
       page.getByRole('textbox', { name: '网页 URL', exact: true }),
     ).toHaveAttribute('placeholder', 'https://example.com/editor');
+    await capture('E3-url-settings');
     await page.getByRole('button', { name: '设置', exact: true }).click();
     await evalApp(
       page,
