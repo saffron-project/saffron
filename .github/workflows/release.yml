@@ -252,7 +252,7 @@ jobs:
           for filename, wanted in expected.items():
               with zipfile.ZipFile(filename) as archive:
                   names = [name for name in archive.namelist() if name not in {'/', './'}]
-                  top_level = {name.strip('./').split('/')[0] for name in names}
+                  top_level = {name.removeprefix('./').split('/')[0] for name in names}
               if top_level != wanted:
                   raise SystemExit(f'{filename} top-level entries {sorted(top_level)} != {sorted(wanted)}')
           print('update payload layout ok')
