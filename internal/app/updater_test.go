@@ -18,6 +18,7 @@ func TestUpdateSupportFor(t *testing.T) {
 		{"linux package", "linux", "1.2.3", "key", "", false, "linux-package"},
 		{"linux appimage", "linux", "1.2.3", "key", "/tmp/Saffron.AppImage", true, ""},
 		{"windows", "windows", "1.2.3", "key", "", true, ""},
+		{"key whitespace", "windows", "1.2.3", " key\n", "", true, ""},
 		{"macos", "darwin", "1.2.3", "key", "", true, ""},
 	}
 	for _, tt := range tests {

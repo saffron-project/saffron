@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"os"
 	"runtime"
+	"strings"
 	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -49,6 +50,7 @@ type updateController struct {
 }
 
 func updateSupportFor(goos, current, publicKey, appimage string) (bool, string) {
+	publicKey = strings.TrimSpace(publicKey)
 	if current == "" || current == "dev" {
 		return false, "development"
 	}
@@ -67,7 +69,7 @@ func newUpdateController(a *application.App) *updateController {
 	if !c.supported {
 		return c
 	}
-	key, err := base64.StdEncoding.DecodeString(updatePublicKey)
+	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(updatePublicKey))
 	if err != nil {
 		c.supported, c.reason = false, "unsigned-build"
 		return c
