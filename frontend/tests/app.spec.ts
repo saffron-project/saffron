@@ -368,6 +368,21 @@ test('Windows caption buttons invoke main window actions', async ({ page }) => {
   expect(
     await evalApp(page, "return backend.control.windowActions().join(',')"),
   ).toBe('minimise,toggle-maximise,close');
+  const regions = await page.evaluate(() => ({
+    caption: getComputedStyle(document.querySelector('.topbar')!)
+      .getPropertyValue('--wails-non-client-region')
+      .trim(),
+    buttons: [...document.querySelectorAll('.window-controls button')].map(
+      (button) =>
+        getComputedStyle(button)
+          .getPropertyValue('--wails-non-client-region')
+          .trim(),
+    ),
+  }));
+  expect(regions).toEqual({
+    caption: 'caption',
+    buttons: ['minimize', 'maximize', 'close'],
+  });
 });
 test('settings navigation preserves the article list layout position', async ({
   page,

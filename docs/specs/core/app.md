@@ -84,7 +84,7 @@ SP-4 必须分别验证两条路径：点主窗口关闭按钮、macOS `Mod+Q`�
 
 ## 顶栏（SP-5）
 
-顶栏按平台实现：macOS 使用 hidden-inset 透明标题栏并保留红绿灯；Windows 使用 frameless + WebView2 composition hosting，前端按 Windows 样式绘制三个按钮，并用 `--wails-non-client-region` 获得原生 hit testing / Snap Layout 行为。hit testing 只决定鼠标命中的区域，不自动执行窗口动作；按钮点击分别调用 `MinimiseMainWindow`、`ToggleMaximiseMainWindow`、`CloseMainWindow`，关闭仍进入 §退出 的保存状态机。Linux 使用系统标题栏，前端顶栏位于其下且不绘制窗口控制按钮。
+顶栏按平台实现：macOS 使用 hidden-inset 透明标题栏并保留红绿灯；Windows 使用 frameless + WebView2 composition hosting，前端按 Windows 样式绘制三个按钮，并用 `--wails-non-client-region` 获得原生 hit testing / Snap Layout 行为。按钮区域的 hit test 不会自动执行对应窗口动作；按钮点击分别调用 `MinimiseMainWindow`、`ToggleMaximiseMainWindow`、`CloseMainWindow`，关闭仍进入 §退出 的保存状态机。Linux 使用系统标题栏，前端顶栏位于其下且不绘制窗口控制按钮。
 
 ## 测试
 

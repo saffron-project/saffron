@@ -16,6 +16,10 @@
 4. 有 `library` 时 `workspace.open`；失败（文件夹已不存在）时进入 A4 并通知。有 `lastArticle` 且属于该文章库时 `editorHost.openArticle`（WS-1）；文章已不存在时进入「未打开文章」状态（A4-2）。
 5. 文章可输入后调用 `app.markReady()`，再由 `main.ts` 调用 `pluginHost.start()`；没有打开文章时（首次启动或未恢复文章）在外壳首轮渲染后直接调用 `pluginHost.start()`，插件不等文章（PL-2）。
 
+## 平台顶栏
+
+`shell` 按 `platform.os()` 决定是否渲染 Windows 窗控按钮；布局与按钮行为的权威规则见 `docs/specs/core/app.md` §顶栏。
+
 ## 注册表
 
 `plugin-host` 通过以下注册表把插件界面交给 `shell`，回调由 `shell` 在用户操作时调用；插件停用时 `plugin-host` 调用返回的注销函数。
