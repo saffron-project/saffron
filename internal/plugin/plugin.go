@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"io/fs"
+	"log/slog"
 	"mime"
 	"net/http"
 	"os"
@@ -76,7 +77,7 @@ func (s *Service) scan() error {
 	}
 	for _, d := range dirs {
 		p := filepath.Join(s.dir, d.Name())
-		if strings.HasSuffix(d.Name(), ".installing") {
+		if strings.HasSuffix(d.Name(), ".installing") || strings.HasSuffix(d.Name(), ".failed") {
 			if e = os.RemoveAll(p); e != nil {
 				return apperr.File(e)
 			}
@@ -170,7 +171,7 @@ func (s *Service) register(id, dir, source string, raw []byte, m manifest, ve er
 	} else {
 		r.Version = m.Version
 	}
-	if ve == nil && source != "builtin" && m.MinAppVersion != "" && CompareVersions(s.appVersion, m.MinAppVersion) < 0 {
+	if ve == nil && source != "builtin" && m.MinAppVersion != "" && compareAppVersion(s.appVersion, m.MinAppVersion) < 0 {
 		ve = apperr.New(apperr.Invalid, "requires Saffron "+m.MinAppVersion+" or newer")
 	}
 	i := Info{ID: id, Manifest: json.RawMessage("null"), Source: source, Version: r.Version, Origin: Origin{Kind: r.Origin, Ref: r.OriginRef}, Removable: source == "user"}
@@ -348,6 +349,27 @@ func (s *Service) InstallStaged(abs string, origin Origin, expect Expect) (Info,
 	return s.install(abs, origin, expect)
 }
 
+// rollbackInstall moves the just-installed directory aside before restoring
+// the backup. Rename-first rollback avoids deleting the only restorable copy if
+// removal or another file operation fails partway through.
+func rollbackInstall(dest, backup string, had bool) error {
+	failed := dest + ".failed"
+	os.RemoveAll(failed)
+	if _, e := os.Lstat(dest); e == nil {
+		if e = os.Rename(dest, failed); e != nil {
+			if rm := os.RemoveAll(dest); rm != nil {
+				return rm
+			}
+		}
+	}
+	if had {
+		if e := os.Rename(backup, dest); e != nil {
+			return e
+		}
+	}
+	return os.RemoveAll(failed)
+}
+
 func (s *Service) install(abs string, origin Origin, expect Expect) (Info, error) {
 	var zero Info
 	if !filepath.IsAbs(abs) {
@@ -361,7 +383,7 @@ func (s *Service) install(abs string, origin Origin, expect Expect) (Info, error
 	if e != nil {
 		return zero, apperr.Wrap(apperr.Invalid, "invalid manifest", e)
 	}
-	if m.MinAppVersion != "" && CompareVersions(s.appVersion, m.MinAppVersion) < 0 {
+	if m.MinAppVersion != "" && compareAppVersion(s.appVersion, m.MinAppVersion) < 0 {
 		return zero, apperr.New(apperr.Invalid, "requires Saffron "+m.MinAppVersion+" or newer")
 	}
 	if expect.ID != "" && m.ID != expect.ID {
@@ -413,6 +435,9 @@ func (s *Service) install(abs string, origin Origin, expect Expect) (Info, error
 	}
 	r, ok, e := s.db.PluginGet(context.Background(), m.ID)
 	if e != nil {
+		if rb := rollbackInstall(dest, backup, had); rb != nil {
+			return zero, apperr.Wrap(apperr.IO, "database update and install rollback failed", rb)
+		}
 		return zero, e
 	}
 	if !ok {
@@ -421,15 +446,17 @@ func (s *Service) install(abs string, origin Origin, expect Expect) (Info, error
 	r.Origin, r.OriginRef = origin.Kind, origin.Ref
 	r.Version = m.Version
 	if e = s.db.PluginUpsert(context.Background(), r); e != nil {
-		os.RemoveAll(dest)
-		if had {
-			os.Rename(backup, dest)
+		if rb := rollbackInstall(dest, backup, had); rb != nil {
+			return zero, apperr.Wrap(apperr.IO, "database update and install rollback failed", rb)
 		}
 		return zero, e
 	}
 	if had {
+		// Backup cleanup is deliberately not part of the success condition: the
+		// new files and database row are already committed, and startup scan will
+		// remove a leftover backup when the installation directory exists.
 		if e = os.RemoveAll(backup); e != nil {
-			return zero, apperr.File(e)
+			slog.Warn("plugin: could not remove install backup", "id", m.ID, "error", e)
 		}
 	}
 	i := Info{ID: m.ID, Manifest: raw, Source: "user", Version: m.Version, Origin: origin, Enabled: r.Enabled, Removable: true}

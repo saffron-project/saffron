@@ -9,12 +9,6 @@ import (
 // metadata. Invalid input orders before every valid version, and two invalid
 // inputs compare equal.
 func CompareVersions(a, b string) int {
-	if strings.Contains(a, "-dev") {
-		return 1
-	}
-	if strings.Contains(b, "-dev") {
-		return -1
-	}
 	va, oka := parseSemver(a)
 	vb, okb := parseSemver(b)
 	switch {
@@ -77,6 +71,17 @@ func CompareVersions(a, b string) int {
 type semverParts struct {
 	num [3]int
 	pre string
+}
+
+// compareAppVersion compares a required version with the application version.
+// Development builds count as the highest version; this exception belongs only
+// to the application version and never to plugin versions being compared.
+func compareAppVersion(appVersion, required string) int {
+	withoutBuild := strings.SplitN(appVersion, "+", 2)[0]
+	if strings.HasSuffix(withoutBuild, "-dev") {
+		return 1
+	}
+	return CompareVersions(appVersion, required)
 }
 
 func parseSemver(v string) (semverParts, bool) {

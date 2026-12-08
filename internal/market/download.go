@@ -21,7 +21,7 @@ func sha256Hex(b []byte) string {
 // expected values are given (empty sha256 or zero size skip the check). It
 // returns the zip path; the caller removes it.
 func (s *Service) download(rawURL, expectSHA string, expectSize, limit int64) (string, error) {
-	if !allowedURL(rawURL) {
+	if !secureURL(rawURL, s.testHTTP) {
 		return "", withParams(apperr.Invalid, "address must be https", map[string]any{"reason": "https"})
 	}
 	ctx, cancel := fetchCtx()
@@ -32,10 +32,7 @@ func (s *Service) download(rawURL, expectSHA string, expectSize, limit int64) (s
 	}
 	resp, e := s.client.Do(req)
 	if e != nil {
-		if os.IsTimeout(e) || ctx.Err() != nil {
-			return "", apperr.Wrap(apperr.Timeout, "download timed out", e)
-		}
-		return "", apperr.Wrap(apperr.Network, "download failed", e)
+		return "", transportError(rawURL, e, os.IsTimeout(e) || ctx.Err() != nil)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
@@ -77,10 +74,7 @@ func (s *Service) download(rawURL, expectSHA string, expectSize, limit int64) (s
 		if rerr != nil {
 			f.Close()
 			os.Remove(out)
-			if ctx.Err() != nil {
-				return "", apperr.Wrap(apperr.Timeout, "download timed out", rerr)
-			}
-			return "", apperr.Wrap(apperr.Network, "download failed", rerr)
+			return "", transportError(rawURL, rerr, os.IsTimeout(rerr) || ctx.Err() != nil)
 		}
 	}
 	if e = f.Close(); e != nil {
@@ -122,7 +116,7 @@ func (s *Service) unzipPackage(zipPath string) (string, error) {
 	hasManifest := false
 	for _, zf := range zr.File {
 		name := zf.Name
-		if strings.Contains(name, "\\") || strings.HasPrefix(name, "/") {
+		if strings.Contains(name, "\\") || strings.HasPrefix(name, "/") || len(name) >= 2 && ((name[0] >= 'a' && name[0] <= 'z') || (name[0] >= 'A' && name[0] <= 'Z')) && name[1] == ':' {
 			return fail(withParams(apperr.Invalid, "invalid package path", map[string]any{"reason": "layout"}))
 		}
 		clean := true
@@ -142,6 +136,10 @@ func (s *Service) unzipPackage(zipPath string) (string, error) {
 			return fail(withParams(apperr.Invalid, "symbolic links not allowed", map[string]any{"reason": "layout"}))
 		}
 		target := filepath.Join(dest, filepath.FromSlash(name))
+		rel, relErr := filepath.Rel(dest, target)
+		if relErr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return fail(withParams(apperr.Invalid, "package path escapes staging", map[string]any{"reason": "layout"}))
+		}
 		if zf.FileInfo().IsDir() {
 			if e = os.MkdirAll(target, 0755); e != nil {
 				return fail(apperr.File(e))
@@ -161,6 +159,9 @@ func (s *Service) unzipPackage(zipPath string) (string, error) {
 		out, e := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
 		if e != nil {
 			rc.Close()
+			if os.IsExist(e) {
+				return fail(withParams(apperr.Invalid, "duplicate package path", map[string]any{"reason": "layout"}))
+			}
 			return fail(apperr.File(e))
 		}
 		for {

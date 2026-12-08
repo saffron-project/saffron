@@ -2,15 +2,18 @@ package market
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"saffron/internal/apperr"
 	"saffron/internal/plugin"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 type indexVersion struct {
@@ -44,7 +47,7 @@ type indexDoc struct {
 }
 
 // parseIndex validates the document and drops invalid entries one at a time.
-func parseIndex(raw []byte) (*indexDoc, error) {
+func parseIndex(raw []byte, testHTTP bool) (*indexDoc, error) {
 	if len(raw) > 10*1024*1024 {
 		return nil, apperr.New(apperr.Invalid, "index larger than 10 MB")
 	}
@@ -55,6 +58,9 @@ func parseIndex(raw []byte) (*indexDoc, error) {
 	if doc.Schema != 1 {
 		return nil, apperr.New(apperr.Invalid, "index schema not supported")
 	}
+	if _, e := time.Parse(time.RFC3339, doc.GeneratedAt); e != nil {
+		return nil, apperr.New(apperr.Invalid, "index generation time is invalid")
+	}
 	kept := doc.Plugins[:0]
 	for _, p := range doc.Plugins {
 		if !validIndexPlugin(p) {
@@ -63,18 +69,24 @@ func parseIndex(raw []byte) (*indexDoc, error) {
 		}
 		vs := p.Versions[:0]
 		for _, v := range p.Versions {
-			if validIndexVersion(v) {
+			if validIndexVersion(v, testHTTP) {
 				vs = append(vs, v)
+			} else {
+				slog.Warn("market: dropping invalid index version", "id", p.ID, "version", v.Version)
 			}
 		}
 		p.Versions = vs
+		if len(p.Versions) == 0 {
+			slog.Warn("market: dropping index entry without valid versions", "id", p.ID)
+			continue
+		}
 		kept = append(kept, p)
 	}
 	doc.Plugins = kept
 	return &doc, nil
 }
 func validIndexPlugin(p indexPlugin) bool {
-	if !pluginIDRule.MatchString(p.ID) || p.Name == "" {
+	if !pluginIDRule.MatchString(p.ID) || p.Name == "" || p.Author == "" {
 		return false
 	}
 	switch p.Type {
@@ -82,16 +94,32 @@ func validIndexPlugin(p indexPlugin) bool {
 	default:
 		return false
 	}
-	if len(p.Description) > 600 { // 200 characters at up to 3 bytes each
+	if utf8.RuneCountInString(p.Description) > 200 {
 		return false
 	}
-	return true
+	return validRepositoryURL(p.Repository)
 }
-func validIndexVersion(v indexVersion) bool {
-	if !semverRule.MatchString(v.Version) || !allowedURL(v.URL) || !sha256Rule.MatchString(v.SHA256) || v.Size <= 0 || v.Size > 50*1024*1024 {
+
+func validRepositoryURL(raw string) bool {
+	u, e := url.Parse(raw)
+	if e != nil || u.Scheme != "https" || u.Host != "github.com" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return false
 	}
-	if v.Readme != nil && (!allowedURL(v.Readme.URL) || !sha256Rule.MatchString(v.Readme.SHA256) || v.Readme.Size <= 0 || v.Readme.Size > 512*1024) {
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	return len(parts) == 2 && parts[0] != "" && parts[1] != ""
+}
+
+func validIndexVersion(v indexVersion, testHTTP bool) bool {
+	if !semverRule.MatchString(v.Version) || v.APIVersion <= 0 || !semverRule.MatchString(v.MinAppVersion) {
+		return false
+	}
+	if !secureURL(v.URL, testHTTP) || !sha256Rule.MatchString(v.SHA256) || v.Size <= 0 || v.Size > 50*1024*1024 {
+		return false
+	}
+	if _, e := time.Parse(time.RFC3339, v.PublishedAt); e != nil {
+		return false
+	}
+	if v.Readme != nil && (!secureURL(v.Readme.URL, testHTTP) || !sha256Rule.MatchString(v.Readme.SHA256) || v.Readme.Size <= 0 || v.Readme.Size > 512*1024) {
 		return false
 	}
 	return true
@@ -103,8 +131,8 @@ func (s *Service) fetchIndex() (raw []byte, fetched bool, err error) {
 	if s.indexURL == "" {
 		return nil, false, errNotConfigured
 	}
-	if !allowedURL(s.indexURL) {
-		return nil, false, apperr.New(apperr.Invalid, "index address must be https")
+	if !secureURL(s.indexURL, s.testHTTP) {
+		return nil, false, withParams(apperr.Invalid, "index address must be https", map[string]any{"reason": "https"})
 	}
 	ctx, cancel := fetchCtx()
 	defer cancel()
@@ -117,7 +145,7 @@ func (s *Service) fetchIndex() (raw []byte, fetched bool, err error) {
 	}
 	resp, e := s.client.Do(req)
 	if e != nil {
-		return nil, false, apperr.Wrap(apperr.Network, "index fetch failed", e)
+		return nil, false, transportError(s.indexURL, e, os.IsTimeout(e) || ctx.Err() != nil)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusNotModified && len(s.cachedRaw()) > 0 {
@@ -128,16 +156,22 @@ func (s *Service) fetchIndex() (raw []byte, fetched bool, err error) {
 	}
 	raw, e = io.ReadAll(io.LimitReader(resp.Body, 10*1024*1024+1))
 	if e != nil {
-		return nil, false, apperr.Wrap(apperr.Network, "index read failed", e)
+		return nil, false, transportError(s.indexURL, e, ctx.Err() != nil)
 	}
 	if len(raw) > 10*1024*1024 {
 		return nil, false, apperr.New(apperr.Invalid, "index larger than 10 MB")
 	}
-	if _, e = parseIndex(raw); e != nil {
+	if _, e = parseIndex(raw, s.testHTTP); e != nil {
 		return nil, false, e
 	}
-	if et := resp.Header.Get("ETag"); et != "" {
+	if et := resp.Header.Get("ETag"); et != "" && !strings.ContainsAny(et, "\r\n") {
 		s.etag = et
+		if e = os.WriteFile(filepath.Join(s.dir, "index.etag"), []byte(et), 0600); e != nil {
+			return nil, false, apperr.File(e)
+		}
+	} else {
+		s.etag = ""
+		os.Remove(filepath.Join(s.dir, "index.etag"))
 	}
 	tmp := filepath.Join(s.dir, "index.json.tmp")
 	if e = os.WriteFile(tmp, raw, 0600); e != nil {
@@ -163,7 +197,7 @@ func (s *Service) loadIndexLocked() (*indexDoc, error) {
 	if len(raw) == 0 {
 		return nil, apperr.New(apperr.Network, "no cached index")
 	}
-	doc, e := parseIndex(raw)
+	doc, e := parseIndex(raw, s.testHTTP)
 	if e != nil {
 		return nil, e
 	}
@@ -176,21 +210,21 @@ func (s *Service) loadIndexLocked() (*indexDoc, error) {
 	return doc, nil
 }
 
-func (s *Service) catalogLocked(refresh bool) (Catalog, error) {
+func (s *Service) catalogLocked(refresh bool) (Catalog, bool, error) {
 	stale := false
 	fetched := false
 	if refresh || s.index == nil && len(s.cachedRaw()) == 0 {
 		raw, ok, e := s.fetchIndex()
 		if e != nil {
 			if _, cerr := s.loadIndexLocked(); cerr != nil {
-				return Catalog{}, e
+				return Catalog{}, false, e
 			}
 			stale = true
 		} else if ok {
-			doc, e := parseIndex(raw)
+			doc, e := parseIndex(raw, s.testHTTP)
 			if e != nil {
 				if _, cerr := s.loadIndexLocked(); cerr != nil {
-					return Catalog{}, e
+					return Catalog{}, false, e
 				}
 				stale = true
 			} else {
@@ -202,7 +236,7 @@ func (s *Service) catalogLocked(refresh bool) (Catalog, error) {
 	}
 	doc, e := s.loadIndexLocked()
 	if e != nil {
-		return Catalog{}, e
+		return Catalog{}, false, e
 	}
 	if !fetched && !refresh {
 		stale = true
@@ -212,7 +246,7 @@ func (s *Service) catalogLocked(refresh bool) (Catalog, error) {
 	}
 	installed, e := s.installedLocked()
 	if e != nil {
-		return Catalog{}, e
+		return Catalog{}, false, e
 	}
 	out := Catalog{Entries: []Entry{}, Stale: stale}
 	if !s.fetchedAt.IsZero() {
@@ -225,7 +259,7 @@ func (s *Service) catalogLocked(refresh bool) (Catalog, error) {
 		}
 		out.Entries = append(out.Entries, *entry)
 	}
-	return out, nil
+	return out, fetched, nil
 }
 
 func (s *Service) installedLocked() (map[string]plugin.Info, error) {
@@ -279,9 +313,10 @@ func (s *Service) entryFor(p indexPlugin, installed map[string]plugin.Info) *Ent
 
 func (b *Binding) Catalog(refresh bool) (Catalog, error) {
 	s := b.s
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.catalogLocked(refresh)
+	s.indexMu.Lock()
+	defer s.indexMu.Unlock()
+	cat, _, e := s.catalogLocked(refresh)
+	return cat, e
 }
 
 func (s *Service) findVersion(id, version string) (*indexPlugin, *indexVersion) {
@@ -323,25 +358,30 @@ func (s *Service) latestCompatible(p *indexPlugin) *indexVersion {
 
 func (b *Binding) Readme(id string) (string, error) {
 	s := b.s
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.indexMu.Lock()
 	p, _ := s.findVersion(id, "")
 	if p == nil {
+		s.indexMu.Unlock()
 		return "", apperr.New(apperr.NotFound, "plugin not in index")
 	}
 	v := s.latestCompatible(p)
+	s.indexMu.Unlock()
 	if v == nil || v.Readme == nil {
 		return "", nil
 	}
+	meta := *v.Readme
 	cache := filepath.Join(s.dir, "readme", id+"@"+v.Version+".md")
-	if raw, e := os.ReadFile(cache); e == nil {
-		sum := sha256Hex(raw)
-		if sum == v.Readme.SHA256 {
-			return string(raw), nil
-		}
+	if raw, e := os.ReadFile(cache); e == nil && sha256Hex(raw) == meta.SHA256 && utf8.Valid(raw) {
+		return string(raw), nil
 	}
-	raw, e := s.download(v.Readme.URL, v.Readme.SHA256, v.Readme.Size, 512*1024)
+	raw, e := s.download(meta.URL, meta.SHA256, meta.Size, 512*1024)
 	if e != nil {
+		var appErr *apperr.Error
+		if errors.As(e, &appErr) && appErr.Code == apperr.Invalid {
+			if _, ok := appErr.Params["limitMB"]; ok {
+				return "", withParams(apperr.Invalid, "readme is too large", map[string]any{"reason": "readme"})
+			}
+		}
 		return "", e
 	}
 	defer os.Remove(raw)
@@ -349,60 +389,39 @@ func (b *Binding) Readme(id string) (string, error) {
 	if e != nil {
 		return "", apperr.File(e)
 	}
-	if !validUTF8(content) {
+	if !utf8.Valid(content) {
 		return "", withParams(apperr.Invalid, "readme is not valid UTF-8", map[string]any{"reason": "readme"})
 	}
-	if e = os.WriteFile(cache, content, 0600); e != nil {
+	tmp := cache + ".tmp"
+	if e = os.WriteFile(tmp, content, 0600); e != nil {
+		return "", apperr.File(e)
+	}
+	if e = os.Rename(tmp, cache); e != nil {
+		os.Remove(tmp)
 		return "", apperr.File(e)
 	}
 	return string(content), nil
 }
 
-func validUTF8(b []byte) bool {
-	for i := 0; i < len(b); {
-		if b[i] < 0x80 {
-			i++
-			continue
-		}
-		n := 0
-		switch {
-		case b[i]&0xE0 == 0xC0:
-			n = 1
-			if b[i] < 0xC2 {
-				return false
-			}
-		case b[i]&0xF0 == 0xE0:
-			n = 2
-		case b[i]&0xF8 == 0xF0:
-			n = 3
-			if b[i] > 0xF4 {
-				return false
-			}
-		default:
-			return false
-		}
-		if i+n >= len(b) {
-			return false
-		}
-		for j := 1; j <= n; j++ {
-			if b[i+j]&0xC0 != 0x80 {
-				return false
-			}
-		}
-		if n == 2 && b[i] == 0xE0 && b[i+1] < 0xA0 {
-			return false
-		}
-		if n == 2 && b[i] == 0xED && b[i+1] >= 0xA0 {
-			return false
-		}
-		if n == 3 && b[i] == 0xF0 && b[i+1] < 0x90 {
-			return false
-		}
-		i += n + 1
+// pruneReadmeCache removes cached README files that no longer belong to the
+// latest compatible version of any index entry.
+func (s *Service) pruneReadmeCache(doc *indexDoc) {
+	if doc == nil {
+		return
 	}
-	return true
-}
-
-func isLoopbackOrEmpty(raw string) bool {
-	return raw == "" || strings.HasPrefix(raw, "http://127.0.0.1") || strings.HasPrefix(raw, "http://localhost")
+	keep := map[string]bool{}
+	for i := range doc.Plugins {
+		if v := s.latestCompatible(&doc.Plugins[i]); v != nil && v.Readme != nil {
+			keep[doc.Plugins[i].ID+"@"+v.Version+".md"] = true
+		}
+	}
+	entries, e := os.ReadDir(filepath.Join(s.dir, "readme"))
+	if e != nil {
+		return
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() && !keep[entry.Name()] {
+			os.Remove(filepath.Join(s.dir, "readme", entry.Name()))
+		}
+	}
 }

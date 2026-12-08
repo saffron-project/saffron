@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	"saffron/internal/plugin"
 	"saffron/internal/store"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -334,5 +336,438 @@ func TestBuiltinShadowed(t *testing.T) {
 	}
 	if len(cat.Entries) != 0 {
 		t.Fatal("builtin shadowed entry should be hidden")
+	}
+}
+
+func TestConcurrentSameIDInstallReturnsLocked(t *testing.T) {
+	pkg := pluginZip(t, "test.lock", "1.0.0")
+	var indexBody []byte
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/index.json":
+			w.Write(indexBody)
+		case "/pkg.zip":
+			once.Do(func() { close(entered) })
+			<-release
+			w.Write(pkg)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+	entry := indexPluginEntry("test.lock", "1.0.0", pkg, nil)
+	entry["versions"].([]any)[0].(map[string]any)["url"] = "__SERVER__/pkg.zip"
+	indexBody = withServer(indexJSON(t, []map[string]any{entry}), server.URL)
+	dir := t.TempDir()
+	db, e := store.Open(filepath.Join(dir, "db"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(func() { db.DB.Close() })
+	plugins, e := plugin.New(db.DB, nil, filepath.Join(dir, "config"), "1.0.0", nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	os.Setenv("SAFFRON_MARKET_INDEX", server.URL+"/index.json")
+	t.Cleanup(func() { os.Unsetenv("SAFFRON_MARKET_INDEX") })
+	s, e := New(plugins, "1.0.0", 1, filepath.Join(dir, "config"), server.Client(), nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	b := NewBinding(s)
+	if _, e = b.Catalog(true); e != nil {
+		t.Fatal(e)
+	}
+	first := make(chan error, 1)
+	go func() {
+		_, err := b.Install("test.lock")
+		first <- err
+	}()
+	<-entered
+	if _, e = b.Install("test.lock"); apperr.CodeOf(e) != apperr.Locked {
+		t.Fatalf("concurrent install should be locked, got %v", e)
+	}
+	close(release)
+	if e = <-first; e != nil {
+		t.Fatal(e)
+	}
+}
+
+func TestFailedUpdateCheckDoesNotRefreshLastSuccess(t *testing.T) {
+	pkg := pluginZip(t, "test.one", "1.0.0")
+	routes := map[string][]byte{}
+	env := setup(t, routes)
+	routes["/index.json"] = withServer(indexJSON(t, []map[string]any{indexPluginEntry("test.one", "1.0.0", pkg, nil)}), env.server.URL)
+	routes["/pkg/test.one-1.0.0.zip"] = pkg
+	b := NewBinding(env.s)
+	if _, e := b.Catalog(true); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := b.Install("test.one"); e != nil {
+		t.Fatal(e)
+	}
+	base := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	env.s.now = func() time.Time { return base }
+	res, e := b.CheckUpdates(false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	firstSuccess := res.CheckedAt
+	delete(routes, "/index.json")
+	env.s.now = func() time.Time { return base.Add(25 * time.Hour) }
+	if _, e = b.CheckUpdates(false); apperr.CodeOf(e) != apperr.Network {
+		t.Fatalf("failed check should return network, got %v", e)
+	}
+	env.s.mu.Lock()
+	got := env.s.state.LastSuccess
+	env.s.mu.Unlock()
+	if got != firstSuccess {
+		t.Fatalf("failed check refreshed last success: before %s after %s", firstSuccess, got)
+	}
+}
+
+func TestIndexValidationDropsOnlyInvalidEntriesAndVersions(t *testing.T) {
+	pkg := pluginZip(t, "test.ok", "1.0.0")
+	good := indexPluginEntry("test.ok", "1.0.0", pkg, nil)
+	badAuthor := indexPluginEntry("test.bad-author", "1.0.0", pkg, nil)
+	badAuthor["author"] = ""
+	badRepo := indexPluginEntry("test.bad-repo", "1.0.0", pkg, nil)
+	badRepo["repository"] = "http://github.com/o/r"
+	badVersion := indexPluginEntry("test.bad-version", "1.0.0-01", pkg, nil)
+	raw := withServer(indexJSON(t, []map[string]any{good, badAuthor, badRepo, badVersion}), "https://example.com")
+	doc, e := parseIndex(raw, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if len(doc.Plugins) != 1 || doc.Plugins[0].ID != "test.ok" {
+		t.Fatalf("invalid entries should be dropped: %+v", doc.Plugins)
+	}
+	badSemver := indexPluginEntry("test.ok", "1.0.0-01", pkg, nil)
+	goodSemver := indexPluginEntry("test.ok", "1.0.0", pkg, nil)
+	entry := indexPluginEntry("test.ok", "1.0.0", pkg, nil)
+	entry["versions"] = []any{badSemver["versions"].([]any)[0], goodSemver["versions"].([]any)[0]}
+	raw = withServer(indexJSON(t, []map[string]any{entry}), "https://example.com")
+	doc, e = parseIndex(raw, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if len(doc.Plugins) != 1 || len(doc.Plugins[0].Versions) != 1 || doc.Plugins[0].Versions[0].Version != "1.0.0" {
+		t.Fatalf("invalid versions should be dropped individually: %+v", doc.Plugins)
+	}
+}
+
+func TestDevelopmentAppVersionSatisfiesMinimum(t *testing.T) {
+	pkg := pluginZip(t, "test.dev", "1.0.0")
+	routes := map[string][]byte{}
+	env := setup(t, routes)
+	entry := indexPluginEntry("test.dev", "1.0.0", pkg, map[string]any{"minAppVersion": "99.0.0"})
+	routes["/index.json"] = withServer(indexJSON(t, []map[string]any{entry}), env.server.URL)
+	env.s.appVersion = "0.0.0-dev"
+	cat, e := NewBinding(env.s).Catalog(true)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if len(cat.Entries) != 1 || cat.Entries[0].Latest == nil {
+		t.Fatalf("development app should be compatible: %+v", cat.Entries)
+	}
+}
+
+func TestReadmeCachePrunedAfterUpdateCheck(t *testing.T) {
+	readme := []byte("# hello")
+	pkg := pluginZip(t, "test.rm", "1.0.0")
+	routes := map[string][]byte{}
+	env := setup(t, routes)
+	entry := indexPluginEntry("test.rm", "1.0.0", pkg, map[string]any{"readme": map[string]any{"url": "__SERVER__/readme.md", "sha256": sha256of(readme), "size": len(readme)}})
+	routes["/index.json"] = withServer(indexJSON(t, []map[string]any{entry}), env.server.URL)
+	routes["/readme.md"] = readme
+	b := NewBinding(env.s)
+	if _, e := b.Catalog(true); e != nil {
+		t.Fatal(e)
+	}
+	cacheDir := filepath.Join(env.dir, "market", "readme")
+	if e := os.MkdirAll(cacheDir, 0700); e != nil {
+		t.Fatal(e)
+	}
+	keep := filepath.Join(cacheDir, "test.rm@1.0.0.md")
+	remove := filepath.Join(cacheDir, "test.rm@0.9.0.md")
+	os.WriteFile(keep, readme, 0600)
+	os.WriteFile(remove, readme, 0600)
+	if _, e := b.CheckUpdates(false); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := os.Stat(keep); e != nil {
+		t.Fatal("current readme cache should be kept")
+	}
+	if _, e := os.Stat(remove); !os.IsNotExist(e) {
+		t.Fatal("obsolete readme cache should be removed")
+	}
+}
+
+func unzipTestService(t *testing.T) (*Service, string) {
+	t.Helper()
+	dir := t.TempDir()
+	db, e := store.Open(filepath.Join(dir, "db"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(func() { db.DB.Close() })
+	plugins, e := plugin.New(db.DB, nil, filepath.Join(dir, "config"), "1.0.0", nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	s, e := New(plugins, "1.0.0", 1, filepath.Join(dir, "config"), nil, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	return s, dir
+}
+
+func writeZipFile(t *testing.T, path string, write func(*zip.Writer)) {
+	t.Helper()
+	f, e := os.Create(path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	zw := zip.NewWriter(f)
+	write(zw)
+	if e = zw.Close(); e != nil {
+		t.Fatal(e)
+	}
+	if e = f.Close(); e != nil {
+		t.Fatal(e)
+	}
+}
+
+func TestZipRejectsSymlinkAndFileCount(t *testing.T) {
+	s, _ := unzipTestService(t)
+	dir := t.TempDir()
+	symlinkZip := filepath.Join(dir, "symlink.zip")
+	writeZipFile(t, symlinkZip, func(zw *zip.Writer) {
+		m, _ := zw.Create("saffron-plugin.json")
+		m.Write([]byte(`{}`))
+		h := &zip.FileHeader{Name: "link", Method: zip.Store}
+		h.SetMode(os.ModeSymlink | 0777)
+		w, e := zw.CreateHeader(h)
+		if e != nil {
+			t.Fatal(e)
+		}
+		w.Write([]byte("/tmp"))
+	})
+	if _, e := s.unzipPackage(symlinkZip); apperr.CodeOf(e) != apperr.Invalid {
+		t.Fatalf("symlink should be rejected: %v", e)
+	}
+
+	countZip := filepath.Join(dir, "count.zip")
+	writeZipFile(t, countZip, func(zw *zip.Writer) {
+		m, _ := zw.Create("saffron-plugin.json")
+		m.Write([]byte(`{}`))
+		for i := 0; i < 5000; i++ {
+			w, e := zw.Create(fmt.Sprintf("f%d", i))
+			if e != nil {
+				t.Fatal(e)
+			}
+			w.Write([]byte{})
+		}
+	})
+	_, e := s.unzipPackage(countZip)
+	var appErr *apperr.Error
+	if !errors.As(e, &appErr) || appErr.Params["limitFiles"] != 5000 {
+		t.Fatalf("file count should be rejected with limit param: %#v", e)
+	}
+}
+
+func TestZipAcceptsExplicitDirectoryEntries(t *testing.T) {
+	s, _ := unzipTestService(t)
+	dir := t.TempDir()
+	zp := filepath.Join(dir, "dirs.zip")
+	writeZipFile(t, zp, func(zw *zip.Writer) {
+		h := &zip.FileHeader{Name: "assets/", Method: zip.Store}
+		h.SetMode(os.ModeDir | 0755)
+		if _, e := zw.CreateHeader(h); e != nil {
+			t.Fatal(e)
+		}
+		m, _ := zw.Create("saffron-plugin.json")
+		m.Write([]byte(`{}`))
+		f, _ := zw.Create("assets/file.txt")
+		f.Write([]byte("x"))
+	})
+	out, e := s.unzipPackage(zp)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer os.RemoveAll(out)
+	if st, e := os.Stat(filepath.Join(out, "assets")); e != nil || !st.IsDir() {
+		t.Fatal("explicit directory entry missing")
+	}
+}
+
+func TestZipActualDecompressedSizeLimit(t *testing.T) {
+	if testing.Short() {
+		t.Skip("large zip test")
+	}
+	s, _ := unzipTestService(t)
+	dir := t.TempDir()
+	zp := filepath.Join(dir, "large.zip")
+	writeZipFile(t, zp, func(zw *zip.Writer) {
+		m, _ := zw.Create("saffron-plugin.json")
+		m.Write([]byte(`{}`))
+		w, e := zw.Create("big.bin")
+		if e != nil {
+			t.Fatal(e)
+		}
+		chunk := make([]byte, 1024*1024)
+		for i := 0; i < 201; i++ {
+			if _, e = w.Write(chunk); e != nil {
+				t.Fatal(e)
+			}
+		}
+	})
+	_, e := s.unzipPackage(zp)
+	var appErr *apperr.Error
+	if !errors.As(e, &appErr) || appErr.Params["limitMB"] != int64(200) && appErr.Params["limitMB"] != 200 {
+		t.Fatalf("decompressed size should be rejected with 200 MB limit: %#v", e)
+	}
+}
+
+func TestGitHubURLUpdateRoundTrip(t *testing.T) {
+	pkg1 := pluginZip(t, "test.ghupdate", "1.0.0")
+	pkg2 := pluginZip(t, "test.ghupdate", "1.1.0")
+	release := `{"tag_name":"v1.0.0","assets":[{"name":"p.zip","browser_download_url":"__SERVER__/asset1.zip","content_type":"application/zip"}]}`
+	s, _ := ghSetupDynamic(t, func() string { return release }, map[string][]byte{"/asset1.zip": pkg1, "/asset2.zip": pkg2})
+	b := NewBinding(s)
+	pv, e := b.Resolve("https://github.com/o/r")
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = b.InstallPreview(pv.Token); e != nil {
+		t.Fatal(e)
+	}
+	release = `{"tag_name":"v1.1.0","assets":[{"name":"p.zip","browser_download_url":"__SERVER__/asset2.zip","content_type":"application/zip"}]}`
+	res, e := b.CheckUpdates(false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if len(res.Updates) != 1 || res.Updates[0].To != "1.1.0" {
+		t.Fatalf("updates %+v", res.Updates)
+	}
+	info, e := b.Update("test.ghupdate")
+	if e != nil {
+		t.Fatal(e)
+	}
+	if info.Version != "1.1.0" {
+		t.Fatalf("version %s", info.Version)
+	}
+	ups, e := b.Updates()
+	if e != nil || len(ups) != 0 {
+		t.Fatalf("updates should be cleared: %+v %v", ups, e)
+	}
+}
+
+func TestDirectLinkAndFolderDoNotUpdate(t *testing.T) {
+	pkg := pluginZip(t, "test.direct-no-update", "1.0.0")
+	s, server := ghSetup(t, "", pkg)
+	b := NewBinding(s)
+	pv, e := b.Resolve(server + "/asset.zip")
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = b.InstallPreview(pv.Token); e != nil {
+		t.Fatal(e)
+	}
+	res, e := b.CheckUpdates(false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if len(res.Updates) != 0 {
+		t.Fatalf("direct link should not be checked: %+v", res.Updates)
+	}
+	if _, e = b.Update("test.direct-no-update"); apperr.CodeOf(e) != apperr.Unsupported {
+		t.Fatalf("direct link update should be unsupported: %v", e)
+	}
+
+	// A folder-origin plugin is ignored by update checks too.
+	src := t.TempDir()
+	if e = os.Mkdir(filepath.Join(src, "dist"), 0755); e != nil {
+		t.Fatal(e)
+	}
+	manifest := `{"id":"test.folder","name":"Folder","version":"1.0.0","apiVersion":1,"type":"feature","main":"dist/main.js"}`
+	os.WriteFile(filepath.Join(src, "saffron-plugin.json"), []byte(manifest), 0644)
+	os.WriteFile(filepath.Join(src, "dist", "main.js"), []byte("export default {}"), 0644)
+	if _, e = plugin.NewBinding(s.plugins).InstallFromDir(src); e != nil {
+		t.Fatal(e)
+	}
+	res, e = b.CheckUpdates(false)
+	if e != nil || len(res.Updates) != 0 {
+		t.Fatalf("folder plugin should not be checked: %+v %v", res.Updates, e)
+	}
+}
+
+func TestOriginReclassificationAndIndexRemoval(t *testing.T) {
+	pkg := pluginZip(t, "test.origin", "1.0.0")
+	routes := map[string][]byte{}
+	env := setup(t, routes)
+	entry := indexPluginEntry("test.origin", "1.0.0", pkg, nil)
+	routes["/index.json"] = withServer(indexJSON(t, []map[string]any{entry}), env.server.URL)
+	routes["/pkg/test.origin-1.0.0.zip"] = pkg
+	b := NewBinding(env.s)
+	if _, e := b.Catalog(true); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := b.Install("test.origin"); e != nil {
+		t.Fatal(e)
+	}
+	entry["official"] = true
+	routes["/index.json"] = withServer(indexJSON(t, []map[string]any{entry}), env.server.URL)
+	if _, e := b.CheckUpdates(false); e != nil {
+		t.Fatal(e)
+	}
+	list, e := plugin.NewBinding(env.s.plugins).List()
+	if e != nil {
+		t.Fatal(e)
+	}
+	for _, info := range list {
+		if info.ID == "test.origin" && info.Origin.Kind != "official" {
+			t.Fatalf("origin was not reclassified: %+v", info.Origin)
+		}
+	}
+	routes["/index.json"] = indexJSON(t, []map[string]any{})
+	res, e := b.CheckUpdates(false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if len(res.Updates) != 0 {
+		t.Fatalf("removed plugin should not update: %+v", res.Updates)
+	}
+}
+
+func TestStartupCleansStaging(t *testing.T) {
+	dir := t.TempDir()
+	db, e := store.Open(filepath.Join(dir, "db"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer db.DB.Close()
+	plugins, e := plugin.New(db.DB, nil, filepath.Join(dir, "config"), "1.0.0", nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	config := filepath.Join(dir, "config")
+	staging := filepath.Join(config, "market", "staging")
+	if e = os.MkdirAll(filepath.Join(staging, "leftover"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	os.WriteFile(filepath.Join(staging, "old.zip"), []byte("x"), 0600)
+	if _, e = New(plugins, "1.0.0", 1, config, nil, nil); e != nil {
+		t.Fatal(e)
+	}
+	entries, e := os.ReadDir(staging)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("staging leftovers remained: %+v", entries)
 	}
 }

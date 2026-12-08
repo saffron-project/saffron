@@ -13,7 +13,7 @@ tasks:
     cmds:
       - pnpm build
       - mkdir -p build/bin
-      - go build -tags private_mac_apis -o build/bin/saffron{{.EXE}} .
+      - VERSION=$(node -p "require('./package.json').version") && go build -tags private_mac_apis -ldflags "-X main.version=$VERSION" -o build/bin/saffron{{.EXE}} .
   dev:
     desc: 构建并启动桌面应用
     cmds:
@@ -23,7 +23,7 @@ tasks:
     desc: 启动用于端到端测试的 Wails server 构建
     cmds:
       - pnpm build
-      - go run -tags server .
+      - VERSION=$(node -p "require('./package.json').version") && go run -tags server -ldflags "-X main.version=$VERSION" .
   check:
     desc: 代码检查、类型检查、单元测试和文档构建
     cmds:
@@ -46,7 +46,7 @@ tasks:
     cmds:
       - pnpm build
       - mkdir -p build/bin
-      - go build -tags server -o build/bin/saffron-server{{.EXE}} .
+      - VERSION=$(node -p "require('./package.json').version") && go build -tags server -ldflags "-X main.version=$VERSION" -o build/bin/saffron-server{{.EXE}} .
       - pnpm test:server
   docs:
     desc: 构建用户文档

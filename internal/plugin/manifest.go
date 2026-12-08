@@ -9,7 +9,7 @@ import (
 
 var pluginID = regexp.MustCompile(`^[a-z0-9]+(\.[a-z0-9-]+)+$`)
 var localID = regexp.MustCompile(`^[a-z0-9-]+$`)
-var semver = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$`)
+var semver = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-((0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(\.(0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*))?(\+([0-9a-zA-Z-]+(\.[0-9a-zA-Z-]+)*))?$`)
 
 type manifest struct {
 	ID            string                     `json:"id"`
@@ -23,6 +23,14 @@ type manifest struct {
 	Description   string                     `json:"description"`
 	Repository    string                     `json:"repository"`
 	Contributes   map[string]json.RawMessage `json:"contributes"`
+}
+
+// ValidateManifest validates raw as a complete plugin manifest. It is a pure
+// contract check shared with the market's download boundary; installation
+// still repeats it inside the plugin module before any file is trusted.
+func ValidateManifest(raw []byte) error {
+	_, e := validate(raw)
+	return e
 }
 
 func resourcePath(p string) bool {

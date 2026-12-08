@@ -13,15 +13,22 @@ import (
 	"time"
 )
 
-// lockInstall serializes installs per plugin id.
+// lockInstall serializes installs per plugin id without being held across the
+// installation itself, so a concurrent caller returns locked immediately.
 func (s *Service) lockInstall(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.installing[id] {
 		return false
 	}
 	s.installing[id] = true
 	return true
 }
-func (s *Service) unlockInstall(id string) { delete(s.installing, id) }
+func (s *Service) unlockInstall(id string) {
+	s.mu.Lock()
+	delete(s.installing, id)
+	s.mu.Unlock()
+}
 
 // installFromVersion downloads, verifies, unpacks and stages one index version.
 func (s *Service) installFromVersion(p *indexPlugin, v *indexVersion) (plugin.Info, error) {
@@ -44,17 +51,20 @@ func (s *Service) installFromVersion(p *indexPlugin, v *indexVersion) (plugin.In
 
 func (b *Binding) Install(id string) (plugin.Info, error) {
 	s := b.s
-	s.mu.Lock()
 	if !s.lockInstall(id) {
-		s.mu.Unlock()
 		return plugin.Info{}, apperr.New(apperr.Locked, "install already running")
 	}
-	defer func() { s.unlockInstall(id); s.mu.Unlock() }()
+	defer s.unlockInstall(id)
+	s.indexMu.Lock()
 	p, _ := s.findVersion(id, "")
+	var v *indexVersion
+	if p != nil {
+		v = s.latestCompatible(p)
+	}
+	s.indexMu.Unlock()
 	if p == nil {
 		return plugin.Info{}, apperr.New(apperr.NotFound, "plugin not in index")
 	}
-	v := s.latestCompatible(p)
 	if v == nil {
 		return plugin.Info{}, apperr.New(apperr.Unsupported, "no compatible version")
 	}
@@ -62,8 +72,7 @@ func (b *Binding) Install(id string) (plugin.Info, error) {
 	if e != nil {
 		return plugin.Info{}, e
 	}
-	s.clearUpdateLocked(id)
-	go s.refreshUpdatesEvent()
+	s.finishInstall(id)
 	return info, nil
 }
 
@@ -77,6 +86,9 @@ func readManifestPreview(dir string) (manifestPreview, []byte, error) {
 		return m, raw, withParams(apperr.Invalid, "invalid manifest", map[string]any{"reason": "manifest"})
 	}
 	if !pluginIDRule.MatchString(m.ID) || m.Name == "" || !semverRule.MatchString(m.Version) {
+		return m, raw, withParams(apperr.Invalid, "invalid manifest", map[string]any{"reason": "manifest"})
+	}
+	if e = plugin.ValidateManifest(raw); e != nil {
 		return m, raw, withParams(apperr.Invalid, "invalid manifest", map[string]any{"reason": "manifest"})
 	}
 	return m, raw, nil
@@ -110,7 +122,7 @@ func (s *Service) resolveGitHubRelease(owner, repo string) (assetURL, tag string
 	}
 	resp, e := s.client.Do(req)
 	if e != nil {
-		return "", "", apperr.Wrap(apperr.Network, "release lookup failed", e)
+		return "", "", transportError(api, e, os.IsTimeout(e) || ctx.Err() != nil)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == 403 || resp.StatusCode == 429 {
@@ -143,9 +155,7 @@ func (s *Service) resolveGitHubRelease(owner, repo string) (assetURL, tag string
 
 func (b *Binding) Resolve(rawURL string) (Preview, error) {
 	s := b.s
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !allowedURL(rawURL) {
+	if !strictHTTPSURL(rawURL) {
 		return Preview{}, withParams(apperr.Invalid, "address must be https", map[string]any{"reason": "https"})
 	}
 	source := normalizeURLSource(rawURL)
@@ -192,7 +202,17 @@ func (b *Binding) Resolve(rawURL string) (Preview, error) {
 	sum := sha256Hex(zf)
 	token := randomName()
 	pv := &preview{dir: dir, zip: zipPath, sha256: sum, id: m.ID, name: m.Name, version: m.Version, author: m.Author, source: source, expires: s.now().Add(10 * time.Minute)}
+	pv.timer = time.AfterFunc(10*time.Minute, func() {
+		s.mu.Lock()
+		if s.previews[token] == pv {
+			s.dropPreview(token)
+		}
+		s.mu.Unlock()
+	})
+	s.mu.Lock()
+	s.dropExpiredPreviewsLocked()
 	s.previews[token] = pv
+	s.mu.Unlock()
 	out := Preview{Token: token, ID: m.ID, Name: m.Name, Version: m.Version, Author: m.Author, Source: source}
 	if info, ok := installed[m.ID]; ok {
 		out.Installed = info.Version
@@ -200,11 +220,24 @@ func (b *Binding) Resolve(rawURL string) (Preview, error) {
 	return out, nil
 }
 
+// dropPreview removes a preview while s.mu is held.
 func (s *Service) dropPreview(token string) {
 	if pv, ok := s.previews[token]; ok {
+		if pv.timer != nil {
+			pv.timer.Stop()
+		}
 		os.Remove(pv.zip)
 		os.RemoveAll(pv.dir)
 		delete(s.previews, token)
+	}
+}
+
+// dropExpiredPreviewsLocked removes all expired previews while s.mu is held.
+func (s *Service) dropExpiredPreviewsLocked() {
+	for token, pv := range s.previews {
+		if s.now().After(pv.expires) {
+			s.dropPreview(token)
+		}
 	}
 }
 
@@ -225,19 +258,27 @@ func (b *Binding) InstallPreview(token string) (plugin.Info, error) {
 		s.mu.Unlock()
 		return plugin.Info{}, apperr.New(apperr.NotFound, "preview expired")
 	}
-	if !s.lockInstall(pv.id) {
+	if s.installing[pv.id] {
 		s.mu.Unlock()
 		return plugin.Info{}, apperr.New(apperr.Locked, "install already running")
 	}
-	defer func() { s.unlockInstall(pv.id); s.mu.Unlock() }()
+	// Claim the token atomically with the install lock. Once claimed, expiry or
+	// cancellation cannot delete the zip from underneath this installation.
+	s.installing[pv.id] = true
+	delete(s.previews, token)
+	if pv.timer != nil {
+		pv.timer.Stop()
+	}
+	s.mu.Unlock()
+	defer s.unlockInstall(pv.id)
+	defer os.Remove(pv.zip)
+	defer os.RemoveAll(pv.dir)
 	zf, e := os.ReadFile(pv.zip)
 	if e != nil || sha256Hex(zf) != pv.sha256 {
-		s.dropPreview(token)
 		return plugin.Info{}, withParams(apperr.Invalid, "staged package changed", map[string]any{"reason": "checksum"})
 	}
 	dir, e := s.unzipPackage(pv.zip)
 	if e != nil {
-		s.dropPreview(token)
 		return plugin.Info{}, e
 	}
 	defer os.RemoveAll(dir)
@@ -245,8 +286,6 @@ func (b *Binding) InstallPreview(token string) (plugin.Info, error) {
 	if e != nil {
 		return plugin.Info{}, e
 	}
-	s.dropPreview(token)
-	s.clearUpdateLocked(pv.id)
-	go s.refreshUpdatesEvent()
+	s.finishInstall(pv.id)
 	return info, nil
 }

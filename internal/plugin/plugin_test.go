@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"saffron/internal/apperr"
 	"saffron/internal/store"
+	"strings"
 	"testing"
 	"testing/fstest"
 )
@@ -163,6 +164,41 @@ func TestManifestRejectsMismatch(t *testing.T) {
 	for _, s := range []string{`{"id":"test.x","name":"x","version":"1.0.0","apiVersion":1,"type":"feature","main":"../escape"}`, `{"id":"test.x","name":"x","version":"1.0.0","apiVersion":1,"type":"editor","main":"x.js"}`, `{"id":"test.x","name":"x","version":"1.0.0","apiVersion":1,"type":"feature","main":"x.js","contributes":{"panels":[{"id":"dialog","title":"x","icon":"reicon:x"}]}}`} {
 		if _, e := validate([]byte(s)); e == nil {
 			t.Fatal(s)
+		}
+	}
+}
+
+func TestInstallDatabaseFailureRestoresPreviousFiles(t *testing.T) {
+	b, dir := setup(t)
+	src := source(t, "test.rollback")
+	if _, e := b.InstallFromDir(src); e != nil {
+		t.Fatal(e)
+	}
+	manifestPath := filepath.Join(src, "saffron-plugin.json")
+	raw, e := os.ReadFile(manifestPath)
+	if e != nil {
+		t.Fatal(e)
+	}
+	upgraded := []byte(strings.Replace(string(raw), `"version":"1.0.0"`, `"version":"1.1.0"`, 1))
+	if e = os.WriteFile(manifestPath, upgraded, 0644); e != nil {
+		t.Fatal(e)
+	}
+	if e = b.s.db.Close(); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = b.InstallFromDir(src); e == nil {
+		t.Fatal("closed database should make install fail")
+	}
+	installed, e := os.ReadFile(filepath.Join(dir, "plugins", "test.rollback", "saffron-plugin.json"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	if !strings.Contains(string(installed), `"version":"1.0.0"`) || strings.Contains(string(installed), "1.1.0") {
+		t.Fatalf("previous manifest was not restored: %s", installed)
+	}
+	for _, suffix := range []string{".backup", ".failed", ".installing"} {
+		if _, e = os.Stat(filepath.Join(dir, "plugins", "test.rollback"+suffix)); !os.IsNotExist(e) {
+			t.Fatalf("rollback leftover %s: %v", suffix, e)
 		}
 	}
 }

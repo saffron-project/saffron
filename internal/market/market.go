@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"os"
@@ -67,17 +68,24 @@ type CheckResult struct {
 }
 
 type Service struct {
-	mu         sync.Mutex
-	plugins    *plugin.Service
-	appVersion string
-	apiVersion int
-	dir        string
-	staging    string
-	client     *http.Client
-	emit       func(string, any)
-	indexURL   string
-	now        func() time.Time
-
+	// mu protects state.json, previews and the per-plugin install locks. It is
+	// never held across network requests, so a concurrent install can observe
+	// an existing lock and return locked instead of queuing behind it.
+	mu sync.Mutex
+	// indexMu protects the index cache and serializes index refreshes.
+	indexMu sync.Mutex
+	// checkMu serializes update checks without blocking installs or previews.
+	checkMu     sync.Mutex
+	plugins     *plugin.Service
+	appVersion  string
+	apiVersion  int
+	dir         string
+	staging     string
+	client      *http.Client
+	emit        func(string, any)
+	indexURL    string
+	testHTTP    bool
+	now         func() time.Time
 	index       *indexDoc // parsed index currently in memory
 	fetchedAt   time.Time // when index was fetched successfully
 	etag        string
@@ -92,40 +100,55 @@ type preview struct {
 	id, name, version, author string
 	source                    string
 	expires                   time.Time
+	timer                     *time.Timer
 }
 
 func New(plugins *plugin.Service, appVersion string, apiVersion int, configDir string, client *http.Client, emit func(string, any)) (*Service, error) {
-	if client == nil {
-		client = &http.Client{
-			Timeout: 120 * time.Second,
-			CheckRedirect: func(req *http.Request, via []*http.Request) error {
-				if len(via) >= 10 {
-					return apperr.New(apperr.Invalid, "too many redirects")
-				}
-				if !allowedURL(req.URL.String()) {
-					return apperr.New(apperr.Invalid, "redirect target must be https")
-				}
-				return nil
-			},
-		}
-	}
 	if emit == nil {
 		emit = func(string, any) {}
 	}
 	dir := filepath.Join(configDir, "market")
 	s := &Service{
 		plugins: plugins, appVersion: appVersion, apiVersion: apiVersion,
-		dir: dir, staging: filepath.Join(dir, "staging"), client: client, emit: emit,
+		dir: dir, staging: filepath.Join(dir, "staging"), emit: emit,
 		indexURL: IndexURL, now: time.Now,
 		previews: map[string]*preview{}, installing: map[string]bool{},
 	}
 	if v := os.Getenv("SAFFRON_MARKET_INDEX"); v != "" {
 		s.indexURL = v
 	}
+	// Plain HTTP is never accepted for user-entered package URLs. A loopback
+	// HTTP index is accepted only in the explicit test configuration, and only
+	// then may index-provided test assets also use loopback HTTP.
+	s.testHTTP = isLoopbackHTTP(s.indexURL)
+	if client == nil {
+		client = &http.Client{}
+	}
+	wrapped := *client
+	if wrapped.Timeout == 0 || wrapped.Timeout > 120*time.Second {
+		wrapped.Timeout = 120 * time.Second
+	}
+	baseRedirect := wrapped.CheckRedirect
+	wrapped.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return apperr.New(apperr.Network, "too many redirects")
+		}
+		if !secureURL(req.URL.String(), s.testHTTP) {
+			return withParams(apperr.Invalid, "redirect target must be https", map[string]any{"reason": "https"})
+		}
+		if baseRedirect != nil {
+			return baseRedirect(req, via)
+		}
+		return nil
+	}
+	s.client = &wrapped
 	for _, d := range []string{dir, s.staging, filepath.Join(dir, "readme")} {
 		if e := os.MkdirAll(d, 0700); e != nil {
 			return nil, apperr.File(e)
 		}
+	}
+	if raw, e := os.ReadFile(filepath.Join(dir, "index.etag")); e == nil {
+		s.etag = strings.TrimSpace(string(raw))
 	}
 	// Clean up staging leftovers from previous runs.
 	entries, e := os.ReadDir(s.staging)
@@ -144,24 +167,34 @@ func NewBinding(s *Service) *Binding { return &Binding{s} }
 type Binding struct{ s *Service }
 
 var pluginIDRule = regexp.MustCompile(`^[a-z0-9]+(\.[a-z0-9-]+)+$`)
-var semverRule = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$`)
+var semverRule = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-((0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(\.(0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*))?(\+([0-9a-zA-Z-]+(\.[0-9a-zA-Z-]+)*))?$`)
 var sha256Rule = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// allowedURL permits https everywhere and http only on loopback, so tests and
-// end-to-end runs can use a local server.
-func allowedURL(raw string) bool {
+// secureURL accepts HTTPS. Loopback HTTP is accepted only when the service was
+// explicitly configured with a loopback HTTP index for tests or end-to-end runs.
+func secureURL(raw string, testHTTP bool) bool {
 	u, e := url.Parse(raw)
-	if e != nil {
+	if e != nil || u.User != nil || u.Host == "" {
 		return false
 	}
 	if u.Scheme == "https" {
-		return u.Host != ""
+		return true
 	}
-	if u.Scheme == "http" {
-		h := u.Hostname()
-		return h == "127.0.0.1" || h == "localhost" || h == "::1"
-	}
-	return false
+	return testHTTP && u.Scheme == "http" && loopbackHost(u.Hostname())
+}
+
+func strictHTTPSURL(raw string) bool {
+	u, e := url.Parse(raw)
+	return e == nil && u.Scheme == "https" && u.Host != "" && u.User == nil
+}
+
+func loopbackHost(host string) bool {
+	return host == "127.0.0.1" || host == "localhost" || host == "::1"
+}
+
+func isLoopbackHTTP(raw string) bool {
+	u, e := url.Parse(raw)
+	return e == nil && u.Scheme == "http" && loopbackHost(u.Hostname())
 }
 
 func randomName() string {
@@ -170,6 +203,16 @@ func randomName() string {
 		panic(e)
 	}
 	return hex.EncodeToString(b)
+}
+
+// compareAppVersion treats development application builds as the highest
+// version. Plugin versions themselves always use strict semver precedence.
+func compareAppVersion(appVersion, required string) int {
+	withoutBuild := strings.SplitN(appVersion, "+", 2)[0]
+	if strings.HasSuffix(withoutBuild, "-dev") {
+		return 1
+	}
+	return plugin.CompareVersions(appVersion, required)
 }
 
 // compatible reports whether a package version can run on this build.
@@ -181,7 +224,7 @@ func (s *Service) compatible(apiVersion int, minAppVersion, version string) bool
 		if !semverRule.MatchString(minAppVersion) {
 			return false
 		}
-		if plugin.CompareVersions(s.appVersion, minAppVersion) < 0 {
+		if compareAppVersion(s.appVersion, minAppVersion) < 0 {
 			return false
 		}
 	}
@@ -199,12 +242,29 @@ func fetchCtx() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), 120*time.Second)
 }
 
-func sanitizeURL(raw string) string {
-	u, e := url.Parse(raw)
-	if e != nil {
-		return "<invalid url>"
+// requestFailure deliberately discards the transport error text: net/http can
+// embed the complete URL, including userinfo or query credentials, in several
+// nested error forms. Keep only the safe endpoint and a fixed diagnostic.
+func requestFailure(code apperr.Code, message, rawURL string) *apperr.Error {
+	out := apperr.New(code, message)
+	if u, e := url.Parse(rawURL); e == nil {
+		safe := &url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path}
+		out.Detail = safe.String() + ": request could not be completed"
+	} else {
+		out.Detail = "request could not be completed"
 	}
-	return u.Host
+	return out
+}
+
+func transportError(rawURL string, err error, timeout bool) error {
+	var appErr *apperr.Error
+	if errors.As(err, &appErr) {
+		return appErr
+	}
+	if timeout {
+		return requestFailure(apperr.Timeout, "request timed out", rawURL)
+	}
+	return requestFailure(apperr.Network, "network request failed", rawURL)
 }
 
 var errNotConfigured = apperr.New(apperr.Network, "plugin index is not configured")
@@ -217,7 +277,7 @@ func withParams(c apperr.Code, m string, params map[string]any) *apperr.Error {
 
 func isGitHubRepo(raw string) (owner, repo string, ok bool) {
 	u, e := url.Parse(raw)
-	if e != nil || u.Host != "github.com" {
+	if e != nil || strings.ToLower(u.Hostname()) != "github.com" || u.Port() != "" {
 		return "", "", false
 	}
 	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
