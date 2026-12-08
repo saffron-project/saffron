@@ -164,14 +164,17 @@ export function createMemoryBackend(
   };
   const compareVersions = (a: string, b: string) => {
     const parse = (v: string) => {
-      const m = v.match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/);
+      const m = v.match(
+        /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/,
+      );
       if (!m) return null;
       return { core: m.slice(1, 4).map(Number), pre: m[4]?.split('.') || [] };
     };
     const pa = parse(a);
     const pb = parse(b);
     if (!pa || !pb) return 0;
-    for (let i = 0; i < 3; i++) if (pa.core[i] !== pb.core[i]) return pa.core[i] - pb.core[i];
+    for (let i = 0; i < 3; i++)
+      if (pa.core[i] !== pb.core[i]) return pa.core[i] - pb.core[i];
     if (!pa.pre.length && pb.pre.length) return 1;
     if (pa.pre.length && !pb.pre.length) return -1;
     for (let i = 0; i < Math.max(pa.pre.length, pb.pre.length); i++) {
@@ -182,7 +185,8 @@ export function createMemoryBackend(
       const nx = /^\d+$/.test(x) ? Number(x) : NaN;
       const ny = /^\d+$/.test(y) ? Number(y) : NaN;
       if (!Number.isNaN(nx) && !Number.isNaN(ny) && nx !== ny) return nx - ny;
-      if (Number.isNaN(nx) !== Number.isNaN(ny)) return Number.isNaN(nx) ? 1 : -1;
+      if (Number.isNaN(nx) !== Number.isNaN(ny))
+        return Number.isNaN(nx) ? 1 : -1;
       if (x !== y) return x < y ? -1 : 1;
     }
     return 0;
@@ -490,7 +494,8 @@ export function createMemoryBackend(
           } else {
             out.installed = installed.version;
             out.state =
-              e.latest && compareVersions(e.latest.version, installed.version) > 0
+              e.latest &&
+              compareVersions(e.latest.version, installed.version) > 0
                 ? 'update'
                 : 'installed';
           }
@@ -547,7 +552,10 @@ export function createMemoryBackend(
           if (!p) fail('not_found');
           if (p.origin.kind === 'folder') fail('unsupported');
           if (p.origin.kind === 'url') {
-            if (!/^https:\/\/github\.com\/[^/]+\/[^/]+$/.test(p.origin.ref || '')) fail('unsupported');
+            if (
+              !/^https:\/\/github\.com\/[^/]+\/[^/]+$/.test(p.origin.ref || '')
+            )
+              fail('unsupported');
             p.version = bump(p.version);
             if (p.manifest) p.manifest.version = p.version;
             updates = updates.filter((u) => u.id !== id);

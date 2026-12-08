@@ -1676,7 +1676,13 @@ function addMarketSeed(page: Page, updates: unknown[] = []) {
   return page.addInitScript(
     ({ catalog, updates }) => {
       const seed = (window as any).__SAFFRON_SEED__;
-      seed.market = { catalog, updates, readmes: { 'saffron.wordpress': '## 安装\n\n[文档](https://example.com/docs)' } };
+      seed.market = {
+        catalog,
+        updates,
+        readmes: {
+          'saffron.wordpress': '## 安装\n\n[文档](https://example.com/docs)',
+        },
+      };
       if (updates.length)
         seed.plugins.push({
           id: 'saffron.wordpress',
@@ -1700,11 +1706,18 @@ function addMarketSeed(page: Page, updates: unknown[] = []) {
   );
 }
 
-test('installed plugins show origin, version and apply updates', async ({ page }) => {
-  await addMarketSeed(page, [{ id: 'saffron.wordpress', from: '1.2.0', to: '1.3.0', notify: false }]);
+test('installed plugins show origin, version and apply updates', async ({
+  page,
+}) => {
+  await addMarketSeed(page, [
+    { id: 'saffron.wordpress', from: '1.2.0', to: '1.3.0', notify: false },
+  ]);
   await page.goto('/');
   await page.getByRole('button', { name: '设置', exact: true }).click();
-  await page.locator('.snav').getByRole('button', { name: /已安装插件/ }).click();
+  await page
+    .locator('.snav')
+    .getByRole('button', { name: /已安装插件/ })
+    .click();
   const row = page.locator('.plugin-row').filter({ hasText: 'WordPress' });
   await expect(row).toContainText('官方 · 1.2.0');
   await expect(page.locator('.snav')).toContainText('1');
@@ -1713,7 +1726,9 @@ test('installed plugins show origin, version and apply updates', async ({ page }
   await expect(row.getByRole('button', { name: /更新到/ })).toHaveCount(0);
 });
 
-test('plugin market filters, confirms community installs and renders README', async ({ page }) => {
+test('plugin market filters, confirms community installs and renders README', async ({
+  page,
+}) => {
   await addMarketSeed(page);
   await page.goto('/');
   await page.getByRole('button', { name: '设置', exact: true }).click();
@@ -1734,10 +1749,15 @@ test('plugin market filters, confirms community installs and renders README', as
   await page.getByRole('button', { name: '官方', exact: true }).click();
   await page.locator('.mrow').filter({ hasText: 'WordPress' }).click();
   await expect(page.locator('.readme')).toContainText('安装');
-  await expect(page.locator('.readme a')).toHaveAttribute('href', 'https://example.com/docs');
+  await expect(page.locator('.readme a')).toHaveAttribute(
+    'href',
+    'https://example.com/docs',
+  );
 });
 
-test('URL install validates input, previews risk and installs after confirmation', async ({ page }) => {
+test('URL install validates input, previews risk and installs after confirmation', async ({
+  page,
+}) => {
   await addMarketSeed(page);
   await page.goto('/');
   await page.getByRole('button', { name: '设置', exact: true }).click();
@@ -1747,12 +1767,19 @@ test('URL install validates input, previews risk and installs after confirmation
   await dialog.getByRole('textbox').fill('http://example.com/plugin.zip');
   await dialog.getByRole('textbox').press('Enter');
   await expect(dialog).toContainText('不是 https 地址');
-  await expect(dialog.getByRole('textbox')).toHaveValue('http://example.com/plugin.zip');
+  await expect(dialog.getByRole('textbox')).toHaveValue(
+    'http://example.com/plugin.zip',
+  );
   await dialog.getByRole('textbox').fill('https://example.com/plugin.zip');
   await dialog.getByRole('button', { name: '获取' }).click();
   await expect(dialog).toContainText('该插件未经 Saffron 审核');
   await dialog.getByRole('button', { name: '安装', exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await page.locator('.snav').getByRole('button', { name: /已安装插件/ }).click();
-  await expect(page.locator('.plugin-row').filter({ hasText: 'URL 插件' })).toContainText('URL · 1.0.0');
+  await page
+    .locator('.snav')
+    .getByRole('button', { name: /已安装插件/ })
+    .click();
+  await expect(
+    page.locator('.plugin-row').filter({ hasText: 'URL 插件' }),
+  ).toContainText('URL · 1.0.0');
 });

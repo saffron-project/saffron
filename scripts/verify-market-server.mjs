@@ -85,8 +85,14 @@ function sha256(data) {
 const root = await mkdtemp(join(tmpdir(), 'saffron-market-e2e-'));
 const library = join(root, 'library');
 await mkdir(library);
-await writeFile(join(library, 'hello.md'), '---\ntitle: 市场验收\n---\nHello market.\n');
-const fixture = await readFile('testdata/plugins/cap-status/dist/main.js', 'utf8');
+await writeFile(
+  join(library, 'hello.md'),
+  '---\ntitle: 市场验收\n---\nHello market.\n',
+);
+const fixture = await readFile(
+  'testdata/plugins/cap-status/dist/main.js',
+  'utf8',
+);
 function packageVersion(version, statusText) {
   const main = fixture
     .replaceAll('test.cap-status.run', 'test.market-status.run')
@@ -100,7 +106,8 @@ function packageVersion(version, statusText) {
     main: 'dist/main.js',
     author: 'saffron-project',
     description: '端到端验收插件',
-    repository: 'https://github.com/saffron-project/saffron-plugin-market-status',
+    repository:
+      'https://github.com/saffron-project/saffron-plugin-market-status',
     contributes: {
       commands: [{ id: 'test.market-status.run', title: '市场状态命令' }],
       statusItems: [{ id: 'status', align: 'right' }],
@@ -122,28 +129,35 @@ const marketServer = createHttpServer((req, res) => {
   if (url.pathname === '/index.json') {
     const pkg = packages[indexedVersion];
     res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({
-      schema: 1,
-      generatedAt: '2026-01-01T00:00:00Z',
-      plugins: [{
-        id: 'test.market-status',
-        name: '市场状态插件',
-        author: 'saffron-project',
-        description: '端到端验收插件',
-        type: 'feature',
-        repository: 'https://github.com/saffron-project/saffron-plugin-market-status',
-        official: true,
-        versions: [{
-          version: indexedVersion,
-          apiVersion: 1,
-          minAppVersion: '0.0.0',
-          url: `http://127.0.0.1:${marketPort}/plugin-${indexedVersion}.zip`,
-          sha256: sha256(pkg),
-          size: pkg.length,
-          publishedAt: '2026-01-01T00:00:00Z',
-        }],
-      }],
-    }));
+    res.end(
+      JSON.stringify({
+        schema: 1,
+        generatedAt: '2026-01-01T00:00:00Z',
+        plugins: [
+          {
+            id: 'test.market-status',
+            name: '市场状态插件',
+            author: 'saffron-project',
+            description: '端到端验收插件',
+            type: 'feature',
+            repository:
+              'https://github.com/saffron-project/saffron-plugin-market-status',
+            official: true,
+            versions: [
+              {
+                version: indexedVersion,
+                apiVersion: 1,
+                minAppVersion: '0.0.0',
+                url: `http://127.0.0.1:${marketPort}/plugin-${indexedVersion}.zip`,
+                sha256: sha256(pkg),
+                size: pkg.length,
+                publishedAt: '2026-01-01T00:00:00Z',
+              },
+            ],
+          },
+        ],
+      }),
+    );
     return;
   }
   const match = url.pathname.match(/^\/plugin-(1\.0\.0|1\.1\.0)\.zip$/);
@@ -171,15 +185,22 @@ const server = spawn(resolve(`build/bin/saffron-server${exe}`), [], {
 });
 let browser;
 try {
-  await expect.poll(async () => {
-    try {
-      return (await fetch(`http://127.0.0.1:${appPort}/`)).status;
-    } catch {
-      return 0;
-    }
-  }, { timeout: 30000 }).toBe(200);
+  await expect
+    .poll(
+      async () => {
+        try {
+          return (await fetch(`http://127.0.0.1:${appPort}/`)).status;
+        } catch {
+          return 0;
+        }
+      },
+      { timeout: 30000 },
+    )
+    .toBe(200);
   browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 960 },
+  });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(`http://127.0.0.1:${appPort}`);
@@ -191,7 +212,9 @@ try {
     await call('appstate', 'Set', 'library', { path: info.path });
   }, library);
   await page.reload();
-  await expect(page.getByRole('button', { name: '设置', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: '设置', exact: true }),
+  ).toBeVisible();
 
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await page.locator('.snav').getByRole('button', { name: '插件市场' }).click();
@@ -199,22 +222,35 @@ try {
   await expect(marketRow).toContainText('端到端验收插件');
   await marketRow.getByRole('button', { name: '安装', exact: true }).click();
   await expect(marketRow).toContainText('已安装');
-  await expect(page.locator('.statusbar')).toContainText('市场状态 1.0.0', { timeout: 15000 });
+  await expect(page.locator('.statusbar')).toContainText('市场状态 1.0.0', {
+    timeout: 15000,
+  });
 
-  await page.locator('.snav').getByRole('button', { name: /已安装插件/ }).click();
-  const installedRow = page.locator('.plugin-row').filter({ hasText: '市场状态插件' });
+  await page
+    .locator('.snav')
+    .getByRole('button', { name: /已安装插件/ })
+    .click();
+  const installedRow = page
+    .locator('.plugin-row')
+    .filter({ hasText: '市场状态插件' });
   await expect(installedRow).toContainText('官方 · 1.0.0');
   await expect(installedRow.getByRole('switch')).toBeChecked();
 
   indexedVersion = '1.1.0';
   await page.getByRole('button', { name: '检查更新', exact: true }).click();
-  await expect(installedRow.getByRole('button', { name: '更新到 1.1.0' })).toBeVisible();
+  await expect(
+    installedRow.getByRole('button', { name: '更新到 1.1.0' }),
+  ).toBeVisible();
   await installedRow.getByRole('button', { name: '更新到 1.1.0' }).click();
   await expect(installedRow).toContainText('官方 · 1.1.0');
-  await expect(page.locator('.statusbar')).toContainText('市场状态 1.1.0', { timeout: 15000 });
+  await expect(page.locator('.statusbar')).toContainText('市场状态 1.1.0', {
+    timeout: 15000,
+  });
   await expect(page.locator('.statusbar')).not.toContainText('市场状态 1.0.0');
   expect(errors).toEqual([]);
-  console.log('Wails server market: install enables immediately and update reloads worker.');
+  console.log(
+    'Wails server market: install enables immediately and update reloads worker.',
+  );
 } finally {
   await browser?.close();
   server.kill();

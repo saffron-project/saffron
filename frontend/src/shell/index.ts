@@ -207,9 +207,7 @@ export function openInstalledPlugin(id: string) {
   openSettingsPage('plugins');
   const started = Date.now();
   const locate = () => {
-    const row = document.querySelector(
-      `[data-plugin-id="${CSS.escape(id)}"]`,
-    );
+    const row = document.querySelector(`[data-plugin-id="${CSS.escape(id)}"]`);
     if (row) row.scrollIntoView({ block: 'center' });
     else if (Date.now() - started < 3000) setTimeout(locate, 50);
   };
@@ -336,7 +334,10 @@ export const registry = {
     if (get(dialog)) queue.push(item);
     else dialog.set(item);
     return {
-      update(view: ViewNode, spec?: Partial<Omit<DialogSpec, 'view' | 'title'>>) {
+      update(
+        view: ViewNode,
+        spec?: Partial<Omit<DialogSpec, 'view' | 'title'>>,
+      ) {
         item.spec = { ...item.spec, ...spec, view };
         if (get(dialog) === item) dialog.set(item);
       },
@@ -662,8 +663,13 @@ export function openUrlInstall() {
         pending = true;
         if (!resolved) {
           entered = String(values.url || '');
-          void resolve(entered).finally(() => (pending = false));
-        } else void install().finally(() => (pending = false));
+          void resolve(entered).finally(() => {
+            pending = false;
+          });
+        } else
+          void install().finally(() => {
+            pending = false;
+          });
       },
     },
     {},
