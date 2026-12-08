@@ -23,7 +23,7 @@ export MACOSX_DEPLOYMENT_TARGET=12.0
 export CGO_CFLAGS="-mmacosx-version-min=12.0"
 export CGO_LDFLAGS="-mmacosx-version-min=12.0"
 
-go build -tags production -trimpath -buildvcs=false -ldflags="-w -s" -o "$bin/saffron" .
+go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -X main.version=$version" -o "$bin/saffron" .
 
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin/saffron" "$app/Contents/MacOS/saffron"

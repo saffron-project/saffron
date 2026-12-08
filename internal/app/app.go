@@ -26,7 +26,7 @@ import (
 	"saffron/internal/workspace"
 )
 
-func Run(frontend, builtin fs.FS) error {
+func Run(frontend, builtin fs.FS, version string) error {
 	config, err := configDir()
 	if err != nil {
 		return err
@@ -100,7 +100,7 @@ func Run(frontend, builtin fs.FS) error {
 	})
 	ws := workspace.New(docs, native, emit)
 	cleanup = func() { ws.Close() }
-	plugins, err := plugin.New(result.DB, builtin, config, emit)
+	plugins, err := plugin.New(result.DB, builtin, config, version, emit)
 	if err != nil {
 		return err
 	}

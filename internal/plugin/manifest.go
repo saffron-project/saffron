@@ -12,13 +12,17 @@ var localID = regexp.MustCompile(`^[a-z0-9-]+$`)
 var semver = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$`)
 
 type manifest struct {
-	ID          string                     `json:"id"`
-	Name        string                     `json:"name"`
-	Version     string                     `json:"version"`
-	API         int                        `json:"apiVersion"`
-	Type        string                     `json:"type"`
-	Main        string                     `json:"main"`
-	Contributes map[string]json.RawMessage `json:"contributes"`
+	ID            string                     `json:"id"`
+	Name          string                     `json:"name"`
+	Version       string                     `json:"version"`
+	API           int                        `json:"apiVersion"`
+	Type          string                     `json:"type"`
+	Main          string                     `json:"main"`
+	MinAppVersion string                     `json:"minAppVersion"`
+	Author        string                     `json:"author"`
+	Description   string                     `json:"description"`
+	Repository    string                     `json:"repository"`
+	Contributes   map[string]json.RawMessage `json:"contributes"`
 }
 
 func resourcePath(p string) bool {
@@ -41,6 +45,9 @@ func validate(raw []byte) (manifest, error) {
 	bad := func(s string) (manifest, error) { return m, fmt.Errorf("invalid manifest: %s", s) }
 	if !pluginID.MatchString(m.ID) || m.Name == "" || !semver.MatchString(m.Version) || m.API != 1 {
 		return bad("identity, version or API")
+	}
+	if m.MinAppVersion != "" && !semver.MatchString(m.MinAppVersion) {
+		return bad("minAppVersion")
 	}
 	switch m.Type {
 	case "editor", "publish", "feature":

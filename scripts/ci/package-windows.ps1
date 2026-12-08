@@ -59,7 +59,7 @@ try {
         '-tags', 'production',
         '-trimpath',
         '-buildvcs=false',
-        '-ldflags', '-w -s -H windowsgui',
+        '-ldflags', "-w -s -H windowsgui -X main.version=$Version",
         '-o', $exe,
         '.'
     )

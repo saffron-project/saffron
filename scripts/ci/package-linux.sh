@@ -34,7 +34,7 @@ export VERSION="$version"
 export GIT_COMMITTER_NAME="Saffron contributors"
 export GIT_COMMITTER_EMAIL="saffron-project@users.noreply.github.com"
 
-go build -tags production -trimpath -buildvcs=false -ldflags="-w -s" -o "$bin/saffron" .
+go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -X main.version=$version" -o "$bin/saffron" .
 
 wails3 generate appimage \
   -binary "$bin/saffron" \

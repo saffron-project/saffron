@@ -79,7 +79,7 @@ func TestPluginOrdering(t *testing.T) {
 	defer r.DB.Close()
 	ctx := context.Background()
 	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	for _, p := range []PluginRow{{ID: "later", Source: "user", Version: "1", InstalledAt: base.Add(time.Millisecond)}, {ID: "first", Source: "user", Version: "1", InstalledAt: base}} {
+	for _, p := range []PluginRow{{ID: "later", Source: "user", Origin: "folder", Version: "1", InstalledAt: base.Add(time.Millisecond)}, {ID: "first", Source: "user", Origin: "folder", Version: "1", InstalledAt: base}} {
 		if e = r.DB.PluginUpsert(ctx, p); e != nil {
 			t.Fatal(e)
 		}

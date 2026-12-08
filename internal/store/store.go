@@ -5,10 +5,14 @@ import (
 	"database/sql"
 	"embed"
 	"encoding/json"
+	"io/fs"
 	_ "modernc.org/sqlite"
 	"os"
 	"path/filepath"
 	"saffron/internal/apperr"
+	"sort"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -31,7 +35,7 @@ func Open(path string) (OpenResult, error) {
 	if e != nil {
 		return out, e
 	}
-	if future > 1 {
+	if future > latestMigration {
 		return out, newerVersion()
 	}
 	corrupt, e := probeExisting(path)
@@ -58,7 +62,7 @@ func Open(path string) (OpenResult, error) {
 	d.SetMaxOpenConns(1)
 	var version int
 	e = d.QueryRow("PRAGMA user_version").Scan(&version)
-	if e == nil && version > 1 {
+	if e == nil && version > latestMigration {
 		d.Close()
 		return out, newerVersion()
 	}
@@ -74,13 +78,16 @@ func Open(path string) (OpenResult, error) {
 		}
 	}
 	db := &DB{d}
-	if version == 0 {
-		b, _ := migrations.ReadFile("migrations/0001_init.sql")
+	for _, m := range migrationFiles() {
+		if m.number <= version {
+			continue
+		}
+		b, _ := migrations.ReadFile("migrations/" + m.name)
 		e = db.Tx(context.Background(), func(tx *sql.Tx) error {
 			if _, e := tx.Exec(string(b)); e != nil {
 				return e
 			}
-			_, e := tx.Exec("PRAGMA user_version=1")
+			_, e := tx.Exec("PRAGMA user_version=" + strconv.Itoa(m.number))
 			return e
 		})
 		if e != nil {
@@ -91,6 +98,27 @@ func Open(path string) (OpenResult, error) {
 	out.DB = db
 	return out, nil
 }
+
+type migrationFile struct {
+	number int
+	name   string
+}
+
+func migrationFiles() []migrationFile {
+	entries, _ := fs.ReadDir(migrations, "migrations")
+	out := []migrationFile{}
+	for _, e := range entries {
+		n, err := strconv.Atoi(strings.SplitN(e.Name(), "_", 2)[0])
+		if err == nil {
+			out = append(out, migrationFile{n, e.Name()})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].number < out[j].number })
+	return out
+}
+
+var latestMigration = migrationFiles()[len(migrationFiles())-1].number
+
 func (d *DB) Close() error { return d.db.Close() }
 func (d *DB) Tx(ctx context.Context, fn func(*sql.Tx) error) error {
 	tx, e := d.db.BeginTx(ctx, nil)
@@ -179,13 +207,13 @@ func (k *KV) Delete(ctx context.Context, scope, key string) error {
 }
 
 type PluginRow struct {
-	ID, Version, Source string
-	Enabled             bool
-	InstalledAt         time.Time
+	ID, Version, Source, Origin, OriginRef string
+	Enabled                                bool
+	InstalledAt                            time.Time
 }
 
 func (d *DB) PluginList(ctx context.Context) ([]PluginRow, error) {
-	r, e := d.db.QueryContext(ctx, "SELECT id,version,source,enabled,installed_at FROM plugins ORDER BY installed_at,id")
+	r, e := d.db.QueryContext(ctx, "SELECT id,version,source,origin,origin_ref,enabled,installed_at FROM plugins ORDER BY installed_at,id")
 	if e != nil {
 		return nil, apperr.File(e)
 	}
@@ -194,7 +222,7 @@ func (d *DB) PluginList(ctx context.Context) ([]PluginRow, error) {
 	for r.Next() {
 		var p PluginRow
 		var t string
-		if e := r.Scan(&p.ID, &p.Version, &p.Source, &p.Enabled, &t); e != nil {
+		if e := r.Scan(&p.ID, &p.Version, &p.Source, &p.Origin, &p.OriginRef, &p.Enabled, &t); e != nil {
 			return nil, apperr.File(e)
 		}
 		p.InstalledAt, e = time.Parse(time.RFC3339Nano, t)
@@ -215,7 +243,7 @@ func (d *DB) PluginGet(ctx context.Context, id string) (PluginRow, bool, error) 
 	return PluginRow{}, false, e
 }
 func (d *DB) PluginUpsert(ctx context.Context, p PluginRow) error {
-	_, e := d.db.ExecContext(ctx, "INSERT INTO plugins VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET version=excluded.version,source=excluded.source,enabled=excluded.enabled,installed_at=excluded.installed_at", p.ID, p.Version, p.Source, p.Enabled, p.InstalledAt.UTC().Format("2006-01-02T15:04:05.000000000Z07:00"))
+	_, e := d.db.ExecContext(ctx, "INSERT INTO plugins(id,version,source,origin,origin_ref,enabled,installed_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET version=excluded.version,source=excluded.source,origin=excluded.origin,origin_ref=excluded.origin_ref,enabled=excluded.enabled,installed_at=excluded.installed_at", p.ID, p.Version, p.Source, p.Origin, p.OriginRef, p.Enabled, p.InstalledAt.UTC().Format("2006-01-02T15:04:05.000000000Z07:00"))
 	return apperr.File(e)
 }
 func (d *DB) PluginDelete(ctx context.Context, id string) error {

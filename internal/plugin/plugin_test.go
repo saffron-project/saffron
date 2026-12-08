@@ -33,7 +33,7 @@ func setup(t *testing.T) (*Binding, string) {
 	}
 	t.Cleanup(func() { db.DB.Close() })
 	built := fstest.MapFS{"editor/saffron-plugin.json": {Data: manifestJSON("saffron.editor", "editor")}, "editor/dist/main.js": {Data: []byte("export default {}")}, "broken/saffron-plugin.json": {Data: []byte("invalid")}}
-	s, e := New(db.DB, built, dir, nil)
+	s, e := New(db.DB, built, dir, "1.0.0", nil)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -122,7 +122,7 @@ func TestRecovery(t *testing.T) {
 	p := filepath.Join(dir, "plugins", "test.recover")
 	os.Rename(p, p+".backup")
 	os.Mkdir(p+".installing", 0755)
-	s, e := New(b.s.db, b.s.builtin, dir, nil)
+	s, e := New(b.s.db, b.s.builtin, dir, "1.0.0", nil)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -145,7 +145,7 @@ func TestScanIgnoresDuplicatePluginID(t *testing.T) {
 	if e := os.WriteFile(filepath.Join(copyDir, "saffron-plugin.json"), manifestJSON("saffron.editor", "editor"), 0644); e != nil {
 		t.Fatal(e)
 	}
-	s, e := New(b.s.db, b.s.builtin, dir, nil)
+	s, e := New(b.s.db, b.s.builtin, dir, "1.0.0", nil)
 	if e != nil {
 		t.Fatal(e)
 	}

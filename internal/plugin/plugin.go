@@ -18,14 +18,24 @@ import (
 	"time"
 )
 
+type Origin struct {
+	Kind string `json:"kind"`
+	Ref  string `json:"ref,omitempty"`
+}
 type Info struct {
 	ID        string          `json:"id"`
 	Manifest  json.RawMessage `json:"manifest"`
 	Source    string          `json:"source"`
+	Version   string          `json:"version"`
+	Origin    Origin          `json:"origin"`
 	Enabled   bool            `json:"enabled"`
 	Removable bool            `json:"removable"`
 	Locked    bool            `json:"locked"`
 	Error     string          `json:"error,omitempty"`
+}
+type Expect struct {
+	Version string
+	SHA256  string
 }
 type entry struct {
 	info Info
@@ -33,20 +43,21 @@ type entry struct {
 	dir  string
 }
 type Service struct {
-	mu      sync.Mutex
-	db      *store.DB
-	builtin fs.FS
-	dir     string
-	entries map[string]*entry
-	emit    func(string, any)
+	mu         sync.Mutex
+	db         *store.DB
+	builtin    fs.FS
+	dir        string
+	appVersion string
+	entries    map[string]*entry
+	emit       func(string, any)
 }
 type Binding struct{ s *Service }
 
-func New(db *store.DB, builtin fs.FS, configDir string, emit func(string, any)) (*Service, error) {
+func New(db *store.DB, builtin fs.FS, configDir, appVersion string, emit func(string, any)) (*Service, error) {
 	if emit == nil {
 		emit = func(string, any) {}
 	}
-	s := &Service{db: db, builtin: builtin, dir: filepath.Join(configDir, "plugins"), entries: map[string]*entry{}, emit: emit}
+	s := &Service{db: db, builtin: builtin, dir: filepath.Join(configDir, "plugins"), appVersion: appVersion, entries: map[string]*entry{}, emit: emit}
 	if e := os.MkdirAll(s.dir, 0700); e != nil {
 		return nil, apperr.File(e)
 	}
@@ -147,9 +158,21 @@ func (s *Service) register(id, dir, source string, raw []byte, m manifest, ve er
 	if !ok {
 		r = store.PluginRow{ID: id, Source: source, Enabled: source == "builtin", InstalledAt: time.Now()}
 	}
+	if source == "builtin" {
+		r.Origin, r.OriginRef = "builtin", ""
+	} else if r.Origin == "" {
+		r.Origin = "folder"
+	}
 	r.Source = source
-	r.Version = m.Version
-	i := Info{ID: id, Manifest: json.RawMessage("null"), Source: source, Removable: source == "user"}
+	if source == "builtin" {
+		r.Version = s.appVersion
+	} else {
+		r.Version = m.Version
+	}
+	if ve == nil && source != "builtin" && m.MinAppVersion != "" && CompareVersions(s.appVersion, m.MinAppVersion) < 0 {
+		ve = apperr.New(apperr.Invalid, "requires Saffron "+m.MinAppVersion+" or newer")
+	}
+	i := Info{ID: id, Manifest: json.RawMessage("null"), Source: source, Version: r.Version, Origin: Origin{Kind: r.Origin, Ref: r.OriginRef}, Removable: source == "user"}
 	if ve != nil {
 		r.Enabled = false
 		i.Error = ve.Error()
@@ -175,10 +198,7 @@ func (s *Service) locked(id string) bool {
 	}
 	return true
 }
-func (b *Binding) List() ([]Info, error) {
-	s := b.s
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (s *Service) list() ([]Info, error) {
 	rows, e := s.db.PluginList(context.Background())
 	out := []Info{}
 	for _, r := range rows {
@@ -190,6 +210,52 @@ func (b *Binding) List() ([]Info, error) {
 		}
 	}
 	return out, e
+}
+func (s *Service) List() ([]Info, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.list()
+}
+func (b *Binding) List() ([]Info, error) {
+	s := b.s
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.list()
+}
+func (s *Service) APIVersion() int { return 1 }
+
+// SetOrigin rewrites the stored origin of an installed plugin. It exists only
+// for index reclassification between "official" and "community".
+func (s *Service) SetOrigin(id string, origin Origin) error {
+	if origin.Kind != "official" && origin.Kind != "community" {
+		return apperr.New(apperr.Invalid, "only official and community origins can be rewritten")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v := s.entries[id]
+	if v == nil {
+		return apperr.New(apperr.NotFound, "plugin not installed")
+	}
+	if v.info.Source == "builtin" {
+		return apperr.New(apperr.Locked, "builtin plugin origin cannot change")
+	}
+	r, ok, e := s.db.PluginGet(context.Background(), id)
+	if e != nil {
+		return e
+	}
+	if !ok {
+		return apperr.New(apperr.NotFound, "plugin not installed")
+	}
+	if r.Origin != "official" && r.Origin != "community" {
+		return apperr.New(apperr.Invalid, "only official and community origins can be rewritten")
+	}
+	r.Origin, r.OriginRef = origin.Kind, origin.Ref
+	if e = s.db.PluginUpsert(context.Background(), r); e != nil {
+		return e
+	}
+	v.info.Origin = origin
+	s.emit("plugin:changed", map[string]any{"id": id})
+	return nil
 }
 func (s *Service) enable(id string, on bool) error {
 	v := s.entries[id]
@@ -266,6 +332,22 @@ func (b *Binding) InstallFromDir(abs string) (Info, error) {
 	s := b.s
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.install(abs, Origin{Kind: "folder"}, Expect{})
+}
+
+// InstallStaged installs a directory prepared by the market module. The market
+// module owns download, checksum and compatibility validation; this method
+// repeats the manifest validation because the plugin module owns installation.
+func (s *Service) InstallStaged(abs string, origin Origin, expect Expect) (Info, error) {
+	if origin.Kind != "official" && origin.Kind != "community" && origin.Kind != "url" {
+		return Info{}, apperr.New(apperr.Invalid, "invalid install origin")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.install(abs, origin, expect)
+}
+
+func (s *Service) install(abs string, origin Origin, expect Expect) (Info, error) {
 	var zero Info
 	if !filepath.IsAbs(abs) {
 		return zero, apperr.New(apperr.Invalid, "absolute plugin directory required")
@@ -277,6 +359,12 @@ func (b *Binding) InstallFromDir(abs string) (Info, error) {
 	m, e := validate(raw)
 	if e != nil {
 		return zero, apperr.Wrap(apperr.Invalid, "invalid manifest", e)
+	}
+	if m.MinAppVersion != "" && CompareVersions(s.appVersion, m.MinAppVersion) < 0 {
+		return zero, apperr.New(apperr.Invalid, "requires Saffron "+m.MinAppVersion+" or newer")
+	}
+	if expect.Version != "" && m.Version != expect.Version {
+		return zero, apperr.New(apperr.Invalid, "staged version differs from the confirmed preview")
 	}
 	old := s.entries[m.ID]
 	if old != nil && old.info.Source == "builtin" {
@@ -326,6 +414,7 @@ func (b *Binding) InstallFromDir(abs string) (Info, error) {
 	if !ok {
 		r = store.PluginRow{ID: m.ID, Source: "user", Enabled: true, InstalledAt: time.Now()}
 	}
+	r.Origin, r.OriginRef = origin.Kind, origin.Ref
 	r.Version = m.Version
 	if e = s.db.PluginUpsert(context.Background(), r); e != nil {
 		os.RemoveAll(dest)
@@ -339,7 +428,7 @@ func (b *Binding) InstallFromDir(abs string) (Info, error) {
 			return zero, apperr.File(e)
 		}
 	}
-	i := Info{ID: m.ID, Manifest: raw, Source: "user", Enabled: r.Enabled, Removable: true}
+	i := Info{ID: m.ID, Manifest: raw, Source: "user", Version: m.Version, Origin: origin, Enabled: r.Enabled, Removable: true}
 	s.entries[m.ID] = &entry{i, m, m.ID}
 	s.emit("plugin:changed", map[string]any{"id": m.ID})
 	return i, nil
