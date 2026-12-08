@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -16,11 +17,29 @@ const listener = createServer();
 await new Promise((done) => listener.listen(0, '127.0.0.1', done));
 const port = listener.address().port;
 await new Promise((done) => listener.close(done));
+const market = createHttpServer((request, response) => {
+  if (new URL(request.url, 'http://127.0.0.1').pathname === '/index.json') {
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end(
+      JSON.stringify({
+        schema: 1,
+        generatedAt: new Date().toISOString(),
+        plugins: [],
+      }),
+    );
+    return;
+  }
+  response.writeHead(404);
+  response.end();
+});
+await new Promise((done) => market.listen(0, '127.0.0.1', done));
+const marketPort = market.address().port;
 const exe = process.platform === 'win32' ? '.exe' : '';
 const server = spawn(resolve(`build/bin/saffron-server${exe}`), [], {
   env: {
     ...process.env,
     SAFFRON_CONFIG_DIR: join(root, 'config'),
+    SAFFRON_MARKET_INDEX: `http://127.0.0.1:${marketPort}/index.json`,
     WAILS_SERVER_HOST: '127.0.0.1',
     WAILS_SERVER_PORT: String(port),
   },
@@ -99,5 +118,6 @@ try {
       done();
     });
   });
+  await new Promise((done) => market.close(done));
   await rm(root, { recursive: true, force: true });
 }

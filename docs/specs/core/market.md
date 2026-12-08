@@ -10,7 +10,7 @@
 
 插件索引由插件索引仓库 `saffron-project/saffron-plugins`（用户确认）的 CI 生成，客户端只读取。
 
-- 地址：编译期常量 `IndexURL`；环境变量 `SAFFRON_MARKET_INDEX` 可覆盖，供测试与端到端测试使用。只接受 https；测试中允许 `http://127.0.0.1` / `http://localhost`。
+- 地址：编译期常量 `IndexURL`，当前值为 `https://saffron-project.github.io/saffron-plugins/index.json`；环境变量 `SAFFRON_MARKET_INDEX` 可覆盖，供测试与端到端测试使用。只接受 https；测试中允许 `http://127.0.0.1` / `http://localhost`。
 - 格式（`schema` 不认识时返回 `invalid`，不使用其内容）：
 
 ```ts
