@@ -71,6 +71,25 @@ func TestCorruptionAndNewerVersion(t *testing.T) {
 	}
 }
 
+func TestReopenMigratedDatabase(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "db")
+	r, e := Open(p)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = r.DB.Close(); e != nil {
+		t.Fatal(e)
+	}
+	r, e = Open(p)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer r.DB.Close()
+	if r.Reset {
+		t.Fatal("migrated database was reset")
+	}
+}
+
 func TestPluginOrdering(t *testing.T) {
 	r, e := Open(filepath.Join(t.TempDir(), "db"))
 	if e != nil {

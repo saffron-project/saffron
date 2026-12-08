@@ -60,7 +60,7 @@ func probeExisting(path string) (bool, error) {
 	d.SetMaxOpenConns(1)
 	var version int
 	err = d.QueryRow("PRAGMA user_version").Scan(&version)
-	if err == nil && version > 1 {
+	if err == nil && version > latestMigration {
 		return false, newerVersion()
 	}
 	var check string
