@@ -45,7 +45,10 @@ export function setScope(scope: 'articleList', active: boolean): void;
 | `core.togglePanel.<插件 id>.<面板 id>` | 开关<面板名称>（每个插件面板一条，随插件启停增删） |
 | `core.toggleFocus` | 进入 / 退出专注模式 |
 | `core.openSettings` | 打开设置 |
-| `core.openPluginManager` | 打开插件管理 |
+| `core.openPluginManager` | 打开已安装插件 |
+| `core.openPluginMarket` | 打开插件市场（MK-11） |
+| `core.checkPluginUpdates` | 检查插件更新（MK-11；打开 E2 并执行手动检查） |
+| `core.installPluginFromUrl` | 从 URL 安装插件（MK-11；打开 D8） |
 | `core.switchTheme` | 切换主题（打开主题选择列表） |
 
 各命令的快捷键分配以 `docs/design.md` §全局交互 的快捷键表为唯一权威（含 `core.rename` 在文章列表焦点下的 `F2`），本节不复述；`core.toggleFocus` 在专注模式中另可由 Esc 触发。

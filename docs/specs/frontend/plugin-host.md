@@ -1,6 +1,6 @@
 # plugin-host Spec
 
-模块：`frontend/src/plugin-host/` · 需求：PL-1 ~ PL-5、PB-1 ~ PB-3、UI-6 · 界面：`docs/design.md` §D7、§E2 · 架构：`docs/architecture.md` §故障隔离、`docs/assets/architecture/modules.html` 图 3、图 6、图 7（修改模块边界、插件机制或数据流时必读）
+模块：`frontend/src/plugin-host/` · 需求：PL-1 ~ PL-5、PB-1 ~ PB-3、UI-6、MK-7 · 界面：`docs/design.md` §D7、§E2 · 架构：`docs/architecture.md` §故障隔离、`docs/assets/architecture/modules.html` 图 3、图 6、图 7（修改模块边界、插件机制或数据流时必读）
 
 ## 职责
 

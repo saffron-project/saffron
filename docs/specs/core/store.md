@@ -34,6 +34,8 @@ type PluginRow struct {
     ID          string
     Version     string
     Source      string // "builtin" | "user"
+    Origin      string // "builtin" | "folder" | "official" | "community" | "url"（docs/specs/core/plugin.md §来源）
+    OriginRef   string
     Enabled     bool
     InstalledAt time.Time
 }
@@ -47,7 +49,7 @@ func (db *DB) PluginDelete(ctx context.Context, id string) error
 
 ## 表结构
 
-迁移文件为 `internal/store/migrations/0001_init.sql`：
+迁移文件为 `internal/store/migrations/0001_init.sql` 与 `0002_plugin_origin.sql`（插件市场，MK-1）：
 
 ```sql
 CREATE TABLE settings (
@@ -73,6 +75,12 @@ CREATE TABLE plugin_storage (
   value     TEXT NOT NULL,        -- JSON
   PRIMARY KEY (plugin_id, key)
 );
+
+-- 0002_plugin_origin.sql
+ALTER TABLE plugins ADD COLUMN origin TEXT NOT NULL DEFAULT 'folder'
+  CHECK (origin IN ('builtin', 'folder', 'official', 'community', 'url'));
+ALTER TABLE plugins ADD COLUMN origin_ref TEXT NOT NULL DEFAULT '';
+UPDATE plugins SET origin = 'builtin' WHERE source = 'builtin';
 ```
 
 ## 行为

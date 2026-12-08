@@ -32,6 +32,7 @@
     files: true, history: true, publish: true, sample: false, detached: false, focus: false, settings: null,
     library: true, article: true, newDoc: null, save: 'saved', words: 1024, conflict: false,
     tableFocus: false, theme: 'system', statusbar: true,
+    autoCheck: true, upd: 'avail', updErr: false, mTab: 'official', mType: '全部', mQuery: '', readme: 'ok', mState: 'ok', mDetail: null,
   };
 
   const tree = [
@@ -57,18 +58,42 @@
   const accounts = ['baba.blog', 'work.site'];
   const themeQ = params.get('theme') ? '&theme=' + params.get('theme') : '';
 
+  // Built-in plugins follow the app version (MK-1); market and URL installs carry their own.
+  const APP_VERSION = '0.1.0';
   const pluginList = [
     { name: '内置编辑器', type: '编辑器', on: true, locked: true },
     { name: '浅色主题', type: '主题', on: true },
     { name: '深色主题', type: '主题', on: true },
     { name: '图片', type: '功能', on: true },
     { name: '字数统计', type: '功能', on: true },
-    { name: '示例插件', type: '功能', on: true },
     { name: '便捷发布', type: '发布', on: true },
-    { name: 'WordPress', type: '发布', on: true, settings: 'wordpress', local: true },
     { name: 'url 发布', type: '发布', on: true, settings: 'urlpublish' },
-    { name: '掘金', type: '发布', on: false, local: true },
-  ];
+    { id: 'saffron.wordpress', name: 'WordPress', type: '发布', on: true, settings: 'wordpress', local: true, origin: '官方', ver: '1.2.0', update: '1.3.0' },
+    { id: 'saffron.zhihu', name: '知乎', type: '发布', on: true, local: true, origin: '官方', ver: '0.3.1' },
+    { id: 'community.juejin', name: '掘金', type: '发布', on: false, local: true, origin: 'URL', ver: '0.4.1', update: '0.5.0' },
+    { id: 'example.sample', name: '示例插件', type: '功能', on: true, local: true, origin: '本地', ver: '0.0.3' },
+  ].map(p => ({ origin: '内置', ver: APP_VERSION, ...p }));
+  const market = [
+    { id: 'saffron.wordpress', name: 'WordPress', author: 'saffron-project', ver: '1.3.0', type: '发布', official: true, updated: '2026-11-30', min: '0.2.0', repo: 'github.com/saffron-project/saffron-plugin-wordpress', desc: '发布到自托管 WordPress 站点，支持草稿与公开、分类与标签、图片上传。' },
+    { id: 'saffron.ghost', name: 'Ghost', author: 'saffron-project', ver: '0.2.0', type: '发布', official: true, updated: '2026-11-12', min: '0.1.0', repo: 'github.com/saffron-project/saffron-plugin-ghost', desc: '通过 Admin API 发布到 Ghost 站点，本地图片自动上传。' },
+    { id: 'saffron.zhihu', name: '知乎', author: 'saffron-project', ver: '0.3.1', type: '发布', official: true, updated: '2026-10-28', min: '0.1.0', repo: 'github.com/saffron-project/saffron-plugin-zhihu', desc: '把文章转换为知乎编辑器格式并复制，打开知乎写文章页。' },
+    { id: 'saffron.theme-typora', name: 'Typora 主题', author: 'saffron-project', ver: '1.0.0', type: '主题', official: true, updated: '2026-09-02', min: '0.1.0', repo: 'github.com/saffron-project/saffron-theme-typora', desc: '' },
+    { id: 'saffron.medium', name: 'Medium', author: 'saffron-project', ver: '0.1.0', type: '发布', official: true, updated: '2026-12-01', min: '0.3.0', repo: 'github.com/saffron-project/saffron-plugin-medium', desc: '发布到 Medium。', incompatible: true },
+    { id: 'community.juejin', name: '掘金', author: 'someone', ver: '0.5.0', type: '发布', official: false, updated: '2026-12-02', min: '0.1.0', repo: 'github.com/someone/saffron-juejin', desc: '复制为掘金 Markdown 并打开掘金编辑器。' },
+    { id: 'community.yuque', name: '语雀', author: 'lin', ver: '0.2.2', type: '发布', official: false, updated: '2026-11-20', min: '0.1.0', repo: 'github.com/lin/saffron-yuque', desc: '通过语雀开放 API 发布到知识库。' },
+    { id: 'community.pomodoro', name: '番茄钟', author: 'tomato', ver: '1.1.0', type: '功能', official: false, updated: '2026-08-15', min: '0.1.0', repo: 'github.com/tomato/saffron-pomodoro', desc: '在底栏显示番茄钟。' },
+    { id: 'community.solarized', name: 'Solarized 主题', author: 'ethan', ver: '0.9.0', type: '主题', official: false, updated: '2026-07-30', min: '0.1.0', repo: 'github.com/ethan/saffron-solarized', desc: '' },
+  ].sort((a, b) => a.name.localeCompare(b.name, 'zh'));
+  const README = {
+    'saffron.wordpress': `<h2>安装</h2><p>在 WordPress 后台「用户 → 个人资料」中创建应用密码，然后在 Saffron 的 WordPress 设置里添加站点地址、用户名与应用密码。</p>
+      <h2>功能</h2><ul><li>草稿与公开两种发布状态，再次发布时更新原文章</li><li>front matter 中的 <code>categories</code>、<code>tags</code> 自动同步</li><li>本地图片上传到媒体库，同一图片只上传一次</li></ul>
+      <h3>要求</h3><p>自托管 WordPress 5.6 及以上版本。详见 <a href="#" onclick="return false">项目主页</a>。</p>`,
+    'saffron.ghost': `<h2>使用</h2><p>在 Ghost 后台「Integrations」中新建自定义集成，复制 Admin API Key 填入插件设置。</p><pre><code>https://your-site.ghost.io</code></pre>
+      <p>本地图片会先上传到 Ghost，再替换文中地址。</p>`,
+    'community.yuque': `<h2>语雀发布</h2><p>需要语雀个人访问令牌（Token），只申请「知识库」的读写权限即可。</p><blockquote><p>团队知识库需要管理员授权。</p></blockquote>`,
+  };
+  const installedOf = id => pluginList.find(p => p.id === id);
+  const updatesCount = () => pluginList.filter(p => p.update).length;
   const enabled = name => { const p = pluginList.find(x => x.name === name); return !p || p.on; };
   const PANEL_PLUGIN = { publish: '便捷发布', sample: '示例插件' };
   const panelOn = id => id === 'history' ? S.history : !!S[id] && enabled(PANEL_PLUGIN[id]);
@@ -133,7 +158,9 @@
 
   function renderCrumb() {
     const c = $('#crumb');
-    if (S.settings) c.innerHTML = `设置 / <b>${{ general: '通用', plugins: '插件管理', wordpress: 'WordPress', urlpublish: 'url 发布' }[S.settings]}</b>`;
+    const detail = S.settings === 'market' && market.find(m => m.id === S.mDetail);
+    if (detail) c.innerHTML = `设置 / 插件市场 / <b>${esc(detail.name)}</b>`;
+    else if (S.settings) c.innerHTML = `设置 / <b>${{ general: '通用', plugins: '已安装插件', market: '插件市场', wordpress: 'WordPress', urlpublish: 'url 发布' }[S.settings]}</b>`;
     else if (!S.library) c.innerHTML = '<b>Saffron</b>';
     else if (!S.article) c.innerHTML = '<b>我的文章库</b>';
     else c.innerHTML = `我的文章库 / 随笔 / <b>${esc(S.newDoc || '春天的第一篇')}.md</b>`;
@@ -487,18 +514,19 @@
     if (!win.isConnected) {
       const main = params.get('from') === 'main' && window.opener;
       if (main) main.postMessage({ saffron: 'settings', page }, '*');
-      else location.href = '?s=' + { general: 'E1', plugins: 'E2', wordpress: 'E3', urlpublish: 'E3-URL' }[page] + themeQ;
+      else location.href = '?s=' + { general: 'E1', plugins: 'E2', market: 'E4', wordpress: 'E3', urlpublish: 'E3-URL' }[page] + themeQ;
       return;
     }
-    continuous(() => { S.settings = page; renderSettings(); apply(); });
+    continuous(() => { if (page !== 'market') S.mDetail = null; S.settings = page; renderSettings(); apply(); });
   }
   function closeSettings() { continuous(() => { S.settings = null; apply(); }); }
 
   function renderSettings(filter = '') {
     if ((S.settings === 'wordpress' && !enabled('WordPress')) || (S.settings === 'urlpublish' && !enabled('url 发布'))) S.settings = 'plugins';
-    const nav = [['general', '通用', ['文章库', '主题', '编辑器插件', '显示底栏']], ['plugins', '插件管理', pluginList.map(p => p.name)], null, ...(enabled('WordPress') ? [['wordpress', 'WordPress', ['账号', '添加账号']]] : []), ...(enabled('url 发布') ? [['urlpublish', 'url 发布', ['网页 URL']]] : [])];
+    const nav = [['general', '通用', ['文章库', '主题', '编辑器插件', '显示底栏', '自动检查更新']], ['plugins', '已安装插件', pluginList.map(p => p.name)], ['market', '插件市场', []], null, ...(enabled('WordPress') ? [['wordpress', 'WordPress', ['账号', '添加账号']]] : []), ...(enabled('url 发布') ? [['urlpublish', 'url 发布', ['网页 URL']]] : [])];
     const match = item => !filter || item[1].includes(filter) || item[2].some(k => k.includes(filter));
-    const grp = items => items.filter(match).map(([id, label]) => `<div class="row${S.settings === id ? ' sel' : ''}" data-page="${id}">${label}</div>`).join('');
+    const count = id => id === 'plugins' && updatesCount() ? `<span class="n">${updatesCount()}</span>` : '';
+    const grp = items => items.filter(match).map(([id, label]) => `<div class="row${S.settings === id ? ' sel' : ''}" data-page="${id}">${label}${count(id)}</div>`).join('');
     const cut = nav.indexOf(null);
     $('#snav').innerHTML = `<label class="search">${icon('search')}<input id="sfind" placeholder="搜索设置" value="${esc(filter)}"></label>
       <div class="grp">${grp(nav.slice(0, cut))}</div><div class="grp">${grp(nav.slice(cut + 1))}</div>`;
@@ -509,11 +537,15 @@
         <div class="sgroup"><h2>外观</h2><div class="srow"><span class="lbl">主题</span><div class="seg" data-theme-seg>
           ${[['system', '跟随系统'], ['light', '浅色', '浅色主题'], ['dark', '深色', '深色主题']].filter(o => !o[2] || enabled(o[2])).map(([k, l]) => `<button class="${theme === k ? 'on' : ''}" data-set-theme="${k}">${l}</button>`).join('')}</div></div></div>
         <div class="sgroup"><h2>编辑器</h2><div class="srow"><span class="lbl">编辑器插件</span><button class="select">内置编辑器${icon('angle-down')}</button></div></div>
-        <div class="sgroup"><h2>界面</h2><div class="srow"><span class="lbl">显示底栏</span><button class="switch${S.statusbar ? ' on' : ''}" data-statusbar role="switch" aria-checked="${S.statusbar}"></button></div></div>`,
-      plugins: `<div class="top"><h1>插件管理</h1><button class="btn">从文件夹安装…</button></div>
-        ${pluginList.map(p => `<div class="srow plugin-row zone"><span class="lbl">${p.name}</span>
+        <div class="sgroup"><h2>界面</h2><div class="srow"><span class="lbl">显示底栏</span><button class="switch${S.statusbar ? ' on' : ''}" data-statusbar role="switch" aria-checked="${S.statusbar}"></button></div></div>
+        <div class="sgroup"><h2>插件</h2><div class="srow"><span class="lbl">自动检查更新</span><button class="switch${S.autoCheck ? ' on' : ''}" data-autocheck role="switch" aria-checked="${S.autoCheck}"></button></div></div>`,
+      plugins: `<div class="top"><h1>已安装插件</h1><button class="btn sm text" data-check>检查更新</button><button class="btn sm" data-install-menu>安装${icon('angle-down')}</button></div>
+        ${updateLine()}
+        ${pluginList.map(p => `<div class="srow plugin-row zone${p.pin ? ' pin' : ''}" data-row="${esc(p.name)}"><span class="lbl"><span class="nm">${p.name}</span><span class="meta">${p.origin} · ${p.ver}</span></span>
+          ${p.update ? `<button class="btn sm text" data-update="${esc(p.name)}"${p.updating ? ' disabled' : ''}>${p.updating ? '更新中…' : '更新到 ' + p.update}</button>` : ''}
           ${p.settings ? `<button class="btn sm text" data-page="${p.settings}">设置</button>` : ''}${p.local ? '<button class="btn sm text">卸载</button>' : ''}
           <span class="type">${p.type}</span><span class="slot">${p.locked ? icon('lock') : ''}</span><button class="switch${p.on ? ' on' : ''}" role="switch" aria-checked="${p.on}"${p.locked ? ' disabled' : ''} data-plugin="${p.name}"></button></div>`).join('')}`,
+      market: S.mDetail ? marketDetail() : marketList(),
       wordpress: `<div class="top"><h1>WordPress</h1></div>
         <div class="sgroup"><h2>账号</h2>
           ${accounts.map(s => `<div class="srow zone"><span class="lbl">baba · ${s}</span><button class="btn sm text">删除</button></div>`).join('')}
@@ -526,6 +558,12 @@
   }
 
   $('#settings').addEventListener('input', e => {
+    if (e.target.id === 'mq') {
+      S.mQuery = e.target.value;
+      renderSettings();
+      const f = $('#mq'); f.focus(); f.setSelectionRange(S.mQuery.length, S.mQuery.length);
+      return;
+    }
     if (e.target.id !== 'sfind') return;
     const v = e.target.value;
     renderSettings(v);
@@ -539,10 +577,130 @@
     const th = t.closest('[data-set-theme]');
     if (th) { S.theme = th.dataset.setTheme; setTheme(); return renderSettings(); }
     if (t.closest('[data-statusbar]')) { S.statusbar = !S.statusbar; apply(); return renderSettings(); }
+    if (t.closest('[data-autocheck]')) { S.autoCheck = !S.autoCheck; return renderSettings(); }
+    if (t.closest('[data-check]')) return checkUpdates();
+    if (t.closest('[data-update-all]')) return pluginList.filter(p => p.update && !p.updating).forEach(updatePlugin);
+    const up = t.closest('[data-update]');
+    if (up && !up.disabled) return updatePlugin(pluginList.find(p => p.name === up.dataset.update));
+    const im = t.closest('[data-install-menu]');
+    if (im) { const r = im.getBoundingClientRect(); return openMenu([{ label: '从 URL 安装…', act: () => dialogUrl() }, { label: '从文件夹安装…' }], r.left, r.bottom + 6); }
+    const tab = t.closest('[data-mtab]');
+    if (tab) { S.mTab = tab.dataset.mtab; return renderSettings(); }
+    const ty = t.closest('[data-mtype]');
+    if (ty) { S.mType = ty.dataset.mtype; return renderSettings(); }
+    if (t.closest('[data-murl]')) return dialogUrl();
+    if (t.closest('[data-rretry]')) { S.readme = 'loading'; renderSettings(); return setTimeout(() => { S.readme = 'ok'; renderSettings(); }, 700); }
+    if (t.closest('[data-mretry]')) { S.mState = 'loading'; renderSettings(); return setTimeout(() => { S.mState = 'ok'; renderSettings(); }, 700); }
+    const mi = t.closest('[data-minstall]');
+    if (mi) {
+      const m = market.find(x => x.id === mi.dataset.minstall);
+      return !m.official && !installedOf(m.id) ? dialogRisk(m) : marketInstall(m.id);
+    }
+    if (t.closest('[data-mback]')) return continuous(() => { S.mDetail = null; renderSettings(); apply(); });
+    const det = t.closest('[data-detail]');
+    if (det) return continuous(() => { S.mDetail = det.dataset.detail; renderSettings(); apply(); $('#settings .spage').scrollTop = 0; });
     const pl = t.closest('[data-plugin]');
     if (pl && !pl.disabled) { const p = pluginList.find(x => x.name === pl.dataset.plugin); p.on = !p.on; return pluginsChanged(); }
     if (t.closest('[data-new-account]')) return dialogAccount({ from: 'settings' });
   });
+
+  function updateLine() {
+    const fail = msg => `<div class="supd"><span class="fail">${icon('x-circle')}${msg}</span><button class="btn sm text" data-check>重试</button></div>`;
+    if (S.upd === 'checking') return '<div class="supd">检查更新中…</div>';
+    if (S.upd === 'error') return fail('检查失败 · 网络不可用');
+    const n = updatesCount();
+    if (n) return `<div class="supd"><span class="grow">${n} 个可更新</span><button class="btn sm" data-update-all>全部更新</button></div>`;
+    if (S.upd === 'latest') return '<div class="supd">已是最新</div>';
+    return '';
+  }
+
+  function checkUpdates() {
+    S.upd = 'checking';
+    renderSettings();
+    setTimeout(() => { S.upd = updatesCount() ? 'avail' : 'latest'; renderSettings(); }, 800);
+  }
+
+  function updatePlugin(p) {
+    p.updating = true;
+    renderSettings();
+    setTimeout(() => {
+      Object.assign(p, { ver: p.update, update: null, updating: false });
+      if (S.settings) renderSettings();
+    }, 900);
+  }
+
+  function marketState(m) {
+    const p = installedOf(m.id);
+    if (m.incompatible) return 'incompatible';
+    if (!p) return 'none';
+    return p.update ? 'update' : 'installed';
+  }
+
+  function marketAction(m, big = false) {
+    const st = marketState(m), p = installedOf(m.id);
+    if (m.busy) return `<button class="btn ${big ? '' : 'sm'}" disabled>${st === 'update' ? '更新中…' : '安装中…'}</button>`;
+    if (st === 'none') return `<button class="btn ${big ? 'primary' : 'sm'}" data-minstall="${m.id}">安装</button>`;
+    if (st === 'update') return `<button class="btn ${big ? '' : 'sm'}" data-minstall="${m.id}">${big ? '更新到 ' + p.update : '更新'}</button>`;
+    if (big) return '';
+    return `<span class="state">${st === 'installed' ? '已安装' : '不兼容'}</span>`;
+  }
+
+  function marketList() {
+    const q = S.mQuery.trim().toLowerCase();
+    const rows = market.filter(m => m.official === (S.mTab === 'official'))
+      .filter(m => S.mType === '全部' || m.type === S.mType)
+      .filter(m => !q || [m.name, m.author, m.id, m.desc].some(v => v.toLowerCase().includes(q)));
+    const head = `<div class="top"><h1>插件市场</h1><button class="btn sm" data-murl>从 URL 安装…</button></div>
+      <div class="mbar"><label class="search">${icon('search')}<input id="mq" placeholder="搜索插件" value="${esc(S.mQuery)}" autocomplete="off" spellcheck="false"></label><span class="grow"></span>
+      <div class="seg">${[['official', '官方'], ['community', '社区']].map(([k, l]) => `<button class="${S.mTab === k ? 'on' : ''}" data-mtab="${k}">${l}</button>`).join('')}</div></div>
+      <div class="mtypes"><div class="seg">${['全部', '功能', '发布', '主题', '编辑器'].map(k => `<button class="${S.mType === k ? 'on' : ''}" data-mtype="${k}">${k}</button>`).join('')}</div></div>`;
+    if (S.mState === 'loading') return head + '<div class="supd">加载中…</div>';
+    if (S.mState === 'error') return head + `<div class="supd"><span class="fail">${icon('x-circle')}加载失败 · 网络不可用</span><button class="btn sm text" data-mretry>重试</button></div>`;
+    if (!rows.length) return head + '<div class="supd">无匹配插件</div>';
+    return head + `<div class="mlist">${rows.map(m => `<div class="mrow zone" data-detail="${m.id}"><div class="srow plugin-row l1"><span class="lbl"><span class="nm">${esc(m.name)}</span><span class="meta">${esc(m.author)}${m.incompatible ? '' : ' · ' + m.ver}</span></span>
+      <span class="type">${m.type}</span><span class="mact">${marketAction(m)}</span></div>${m.desc ? `<div class="mdesc">${esc(m.desc)}</div>` : ''}</div>`).join('')}</div>`;
+  }
+
+  function marketDetail() {
+    const m = market.find(x => x.id === S.mDetail), p = installedOf(m.id), st = marketState(m);
+    const kv = (k, v) => `<div class="srow"><span class="lbl">${k}</span><span class="val">${v}</span></div>`;
+    return `<button class="btn sm text back" data-mback>${icon('angle-right', 'flip')}插件市场</button>
+      <div class="top dtop"><h1>${esc(m.name)}</h1>${marketAction(m, true)}</div>
+      <div class="dmeta"><span class="grow">${esc(m.author)} · ${m.official ? '官方' : '社区'} · ${m.type}</span>${p && p.local ? '<button class="btn sm text">卸载</button>' : ''}</div>
+      ${m.desc ? `<p class="desc">${esc(m.desc)}</p>` : ''}
+      <div class="sgroup"><h2>版本</h2>${kv('最新版本', st === 'incompatible' ? '不兼容' : m.ver)}${p ? kv('已安装', p.ver) : ''}${kv('更新时间', m.updated)}${kv('最低 Saffron 版本', m.min)}</div>
+      <div class="sgroup"><h2>信息</h2>${kv('插件 id', m.id)}${kv('仓库', `<a class="link" href="#" onclick="return false">${m.repo}</a>`)}</div>
+      ${README[m.id] ? `<div class="sgroup"><h2>README</h2>${S.readme === 'error'
+        ? `<div class="supd rfail"><span class="fail">${icon('x-circle')}加载失败 · 网络不可用</span><button class="btn sm text" data-rretry>重试</button></div>`
+        : S.readme === 'loading' ? '<div class="supd rfail">加载中…</div>' : `<div class="readme">${README[m.id]}</div>`}</div>` : ''}`;
+  }
+
+  function riskLine() {
+    return `<div class="risk">${icon('alert-circle')}该插件未经 Saffron 审核，安装后可读取文章并访问网络</div>`;
+  }
+
+  function dialogRisk(m) {
+    showLayer(`<div class="dialog" role="dialog"><h2>安装社区插件</h2>${riskLine()}
+      <div class="dname">${esc(m.name)}</div>
+      <div class="field"><label>作者</label><span class="v">${esc(m.author)}</span></div>
+      <div class="field"><label>仓库</label><span class="v">${esc(m.repo)}</span></div>
+      <div class="foot"><button class="btn" data-x>取消</button><button class="btn primary" data-ok>安装</button></div></div>`);
+    const d = $('.dialog', layer);
+    $('[data-x]', d).onclick = hideLayer;
+    $('[data-ok]', d).onclick = () => { hideLayer(); marketInstall(m.id); };
+  }
+
+  function marketInstall(id) {
+    const m = market.find(x => x.id === id), p = installedOf(id);
+    m.busy = true;
+    renderSettings();
+    setTimeout(() => {
+      m.busy = false;
+      if (p) Object.assign(p, { ver: p.update, update: null });
+      else pluginList.push({ id, name: m.name, type: m.type, on: true, local: true, origin: m.official ? '官方' : '社区', ver: m.ver });
+      pluginsChanged();
+    }, 900);
+  }
 
   // Disabling a plugin removes all of its UI at once (PL-3).
   function pluginsChanged() {
@@ -605,7 +763,10 @@
     ['开关便捷发布面板', '便捷发布', ''],
     ['进入 / 退出专注模式', '核心', '⌘⇧F'],
     ['打开设置', '核心', '⌘,'],
-    ['打开插件管理', '核心', ''],
+    ['打开已安装插件', '核心', ''],
+    ['打开插件市场', '核心', ''],
+    ['检查插件更新', '核心', ''],
+    ['从 URL 安装插件', '核心', ''],
     ['切换主题', '核心', ''],
     ['插入图片', '图片', ''],
     ['打开 WordPress 设置', 'WordPress', ''],
@@ -734,6 +895,49 @@
     };
   }
 
+  function dialogUrl({ step = 1, error = false, url = 'https://github.com/someone/saffron-juejin' } = {}) {
+    if (step === 1) {
+      showLayer(`<div class="dialog" role="dialog"><h2>从 URL 安装插件</h2>
+        <input class="input" id="u1" value="${esc(url)}" aria-label="插件地址" spellcheck="false">
+        ${error ? `<div class="error flush">${icon('x-circle')}无法获取 · 不是 https 地址</div>` : ''}
+        <div class="foot"><button class="btn" data-x>取消</button><button class="btn primary" data-ok>获取</button></div></div>`);
+      const d = $('.dialog', layer), input = $('#u1', d);
+      input.focus();
+      const go = () => {
+        const v = input.value.trim();
+        const btn = $('[data-ok]', d);
+        btn.textContent = '获取中…';
+        btn.disabled = true;
+        setTimeout(() => dialogUrl(v.startsWith('https://') ? { step: 2, url: v } : { error: true, url: v }), 700);
+      };
+      input.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+      $('[data-ok]', d).onclick = go;
+      $('[data-x]', d).onclick = hideLayer;
+      return;
+    }
+    const p = installedOf('community.juejin');
+    const host = url.replace(/^https:\/\//, '');
+    showLayer(`<div class="dialog" role="dialog"><h2>从 URL 安装插件</h2>${riskLine()}
+      <div class="dname">掘金</div>
+      <div class="field"><label>插件 id</label><span class="v">community.juejin</span></div>
+      <div class="field"><label>版本</label><span class="v">${p ? p.ver + ' → ' : ''}0.5.0</span></div>
+      <div class="field"><label>作者</label><span class="v">someone</span></div>
+      <div class="field"><label>地址</label><span class="v">${esc(host)}</span></div>
+      <div class="foot"><button class="btn" data-x>取消</button><button class="btn primary" data-ok>安装</button></div></div>`);
+    const d = $('.dialog', layer);
+    $('[data-x]', d).onclick = hideLayer;
+    $('[data-ok]', d).onclick = e => {
+      e.currentTarget.textContent = '安装中…';
+      e.currentTarget.disabled = true;
+      setTimeout(() => {
+        Object.assign(p, { ver: '0.5.0', update: null, origin: 'URL', pin: true });
+        hideLayer();
+        openSettings('plugins');
+        pluginsChanged();
+      }, 800);
+    };
+  }
+
   function toast() {
     const t = document.createElement('div');
     t.className = 'toast zone';
@@ -782,7 +986,10 @@
       '开关便捷发布面板': () => toggle('publish'),
       '进入 / 退出专注模式': () => setFocus(!S.focus),
       '打开设置': () => openSettings('general'),
-      '打开插件管理': () => openSettings('plugins'),
+      '打开已安装插件': () => openSettings('plugins'),
+      '打开插件市场': () => openSettings('market'),
+      '检查插件更新': () => { openSettings('plugins'); checkUpdates(); },
+      '从 URL 安装插件': () => dialogUrl(),
       '打开 WordPress 设置': () => openSettings('wordpress'),
       '切换主题': () => { S.theme = root.dataset.theme === 'dark' ? 'light' : 'dark'; setTheme(); if (S.settings) renderSettings(); },
     };
@@ -1109,6 +1316,16 @@
     D7() { return toast; },
     E1() { S.settings = 'general'; },
     E2() { S.settings = 'plugins'; return () => $$('.plugin-row').find(r => r.textContent.includes('掘金')).classList.add('pin'); },
+    'E2-ERR'() { S.settings = 'plugins'; S.upd = 'error'; },
+    E4() { S.settings = 'market'; },
+    'E4-2'() { S.settings = 'market'; S.mTab = 'community'; },
+    'E4-ERR'() { S.settings = 'market'; S.mState = 'error'; },
+    E5() { S.settings = 'market'; S.mDetail = 'saffron.ghost'; },
+    'E5-2'() { S.settings = 'market'; S.mDetail = 'saffron.wordpress'; },
+    'E5-ERR'() { S.settings = 'market'; S.mDetail = 'saffron.ghost'; S.readme = 'error'; },
+    D9() { S.settings = 'market'; S.mTab = 'community'; return () => dialogRisk(market.find(m => m.id === 'community.yuque')); },
+    D8() { S.settings = 'plugins'; return () => dialogUrl({ error: true, url: 'http://example.com/juejin.zip' }); },
+    'D8-2'() { S.settings = 'plugins'; return () => dialogUrl({ step: 2 }); },
     E3() { S.settings = 'wordpress'; },
     'E3-URL'() { S.settings = 'urlpublish'; },
   };

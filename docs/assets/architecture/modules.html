@@ -43,7 +43,7 @@
 
 <section class="fig">
   <h3>图 1 前端模块依赖</h3>
-  <p>箭头 A → B 表示 A 依赖或调用 B，双向箭头表示互相调用；实线框为核心模块，虚线框为插件。主题插件不运行代码：shell 加载其 CSS，ui-kit 的组件经 CSS 变量被主题覆盖，因此二者之间没有调用边。指向 bridge 的线最终经 Wails 绑定到达图 2 中的 Go 服务。依赖只沿箭头方向，反方向的调用通过注册时附带的回调完成；启动顺序由 <code>frontend/src/main.ts</code> 编排，图中省略。</p>
+  <p>箭头 A → B 表示 A 依赖或调用 B，双向箭头表示互相调用；实线框为核心模块，虚线框为插件。主题插件不运行代码：shell 加载其 CSS，ui-kit 的组件经 CSS 变量被主题覆盖，因此二者之间没有调用边。指向 bridge 的线最终经 Wails 绑定到达图 2 中的 Go 服务。依赖只沿箭头方向，反方向的调用通过注册时附带的回调完成；启动顺序由 <code>frontend/src/main.ts</code> 编排，图中省略。共享包 <code>@saffron/markdown</code> 未画出：插件在编译期打入，<code>shell</code> 用它的不可信模式渲染插件 README。</p>
   <svg id="front"></svg>
 </section>
 
@@ -58,7 +58,8 @@
     <li><b>app → plugin</b>：启动时扫描插件，为外置窗口提供插件资源</li>
     <li><b>app → platform</b>：仅在 <code>--devtools</code> 启动时打开 WebView 开发者工具</li>
     <li><b>plugin / settings / appstate → store</b>：读写各自的表（<code>plugins</code> 与 <code>plugin_storage</code> / <code>settings</code> / <code>app_state</code>）</li>
-    <li><b>双向箭头</b>：workspace 推送文件列表变化，document 推送外部修改与元数据变更，settings 推送设置变更，plugin 推送插件启停与安装卸载，app 推送退出前保存与窗口事件</li>
+    <li><b>market → plugin</b>：列出已安装插件，把已校验、已解压的插件包交给 plugin 安装并记录来源；market 只经 HTTPS 访问插件索引、GitHub 与插件包地址，不直接写插件目录或数据库</li>
+    <li><b>双向箭头</b>：workspace 推送文件列表变化，document 推送外部修改与元数据变更，settings 推送设置变更，plugin 推送插件启停与安装卸载，market 推送更新检查结果，app 推送退出前保存与窗口事件</li>
   </ul>
 </section>
 
@@ -179,10 +180,11 @@ const A = 0, B = 147, C = 294, D = 441, E = 588, NW = 124, NH = 46;
     .forEach(([t, sub], i) => box(svg, R2[i], 210, w, NH, t, sub));
   box(svg, R2[0], 320, w, NH, '外置窗口', '图 1 中的外置窗口', 'box', false);
   box(svg, R2[2], 320, w, NH, 'store', 'SQLite 连接 · 迁移');
+  box(svg, R2[3], 320, w, NH, 'market', '插件索引 · 下载校验');
   box(svg, 0, 430, 140, NH, '钥匙串 · 系统能力', '回收站 · 剪贴板 · 浏览器', 'res', false);
   box(svg, 160, 430, 240, NH, '文章库', '.md 文件', 'res', false);
   box(svg, 412, 430, 116, NH, 'SQLite', '用户配置目录', 'res', false);
-  box(svg, 596, 430, 116, NH, '平台 API', 'WordPress 等', 'res', false);
+  box(svg, 548, 430, 164, NH, '网络', '平台 API · 插件索引 · 插件包', 'res', false);
 
   const events = new Set([207, 356, 132.5, 430.5, 281.5]);
   [58, 207, 356, 505, 654].forEach(x => edge(svg, [[x, 40], [x, 90]], { both: events.has(x) }));
@@ -196,13 +198,16 @@ const A = 0, B = 147, C = 294, D = 441, E = 588, NW = 124, NH = 46;
   edge(svg, [[132.5, 256], [132.5, 320]], { label: '创建窗口', at: [138, 292] });
   edge(svg, [[300, 256], [300, 343], [372.5, 343]]);
   edge(svg, [[430.5, 256], [430.5, 320]]);
-  edge(svg, [[560, 256], [560, 343], [488.5, 343]]);
+  edge(svg, [[540, 256], [540, 300], [470, 300], [470, 320]]);
+  edge(svg, [[600, 320], [600, 280], [320, 280], [320, 256]], { label: '安装插件包', at: [446, 274] });
+  edge(svg, [[712, 20], [722, 20], [722, 343], [637.5, 343]], { both: true });
+  edge(svg, [[580, 366], [580, 430]], { label: 'HTTPS', at: [586, 402] });
   edge(svg, [[430.5, 366], [430.5, 430]], { label: 'SQL', at: [436, 402] });
   edge(svg, [[58, 136], [58, 430]], { label: '系统 API', at: [64, 300] });
   edge(svg, [[207, 136], [207, 430]], { label: '读取 · 监听', at: [213, 300] });
   edge(svg, [[356, 136], [356, 430]], { label: '原子写入', at: [362, 300] });
   edge(svg, [[654, 136], [654, 430]], { label: 'HTTP', at: [648, 300], end: true });
-  svg.setAttribute('viewBox', `-10 0 ${W + 20} 478`);
+  svg.setAttribute('viewBox', `-10 0 ${W + 26} 478`);
 })();
 
 // 图 3 起：关键流程（时序）
@@ -285,6 +290,21 @@ const flows = [
       ['editor-host', 'app', '可以退出'],
       ['app', 'app', '超过数秒未完成也直接退出（原子写入保证文件完整）'],
       ['app', '外置窗口', '关闭全部外置窗口'],
+    ],
+  },
+  {
+    title: '图 9 插件市场：安装与更新',
+    note: '从 URL 安装时，第 2 ~ 4 步在「预览」时完成并暂存，用户确认后以 token 进入第 5 步；更新与安装走同一条链路。',
+    parts: ['shell', 'market', '网络', 'plugin', 'plugin-host'],
+    msgs: [
+      ['shell', 'market', 'install(id) / update(id)'],
+      ['market', '网络', '按缓存的插件索引下载插件包（≤ 50 MB）'],
+      ['market', 'market', '核对大小与 SHA-256，解压到 staging（拒绝越界路径与符号链接）'],
+      ['market', 'plugin', 'InstallStaged(目录, 来源, 期望的 id 与版本)'],
+      ['plugin', 'plugin', '校验清单 → .installing → 原子切换 → 写版本与来源'],
+      ['plugin', 'plugin-host', 'plugin:changed', true],
+      ['plugin-host', 'plugin-host', '版本变化：撤销贡献点 → 终止旧 Worker → 以新版本启动'],
+      ['market', 'shell', 'market:updates，界面刷新版本与状态', true],
     ],
   },
 ];

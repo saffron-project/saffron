@@ -30,6 +30,9 @@ interface Backend {
             storageGet<T>(pluginId: string, key: string): Promise<T | null>; storageAll(pluginId: string): Promise<Record<string, unknown>>;
             storageSet(pluginId: string, key: string, value: unknown): Promise<void>; storageDelete(pluginId: string, key: string): Promise<void> };
   netproxy: { fetch(req: NetproxyRequest): Promise<NetproxyResponse> };
+  market: { catalog(refresh: boolean): Promise<MarketCatalog>; install(id: string): Promise<PluginInfo>; update(id: string): Promise<PluginInfo>;
+            resolve(url: string): Promise<MarketPreview>; installPreview(token: string): Promise<PluginInfo>; discardPreview(token: string): Promise<void>;
+            readme(id: string): Promise<string>; checkUpdates(auto: boolean): Promise<MarketCheckResult>; updates(): Promise<MarketUpdate[]> };
   platform: { os(): Promise<'darwin' | 'windows' | 'linux'>; secretGet(pluginId: string, key: string): Promise<string | null>; // 由 Go 的 SecretValue{value,found} 转换，found 为 false 时返回 null
               secretSet(pluginId: string, key: string, value: string): Promise<void>; secretDelete(pluginId: string, key: string): Promise<void>;
               writeClipboard(c: { text: string; html?: string }): Promise<void>; openExternal(url: string): Promise<void>;
@@ -63,6 +66,7 @@ export const backend: Backend;   // 运行时选用的实现
 | `PublishRecord` | `docs/specs/packages/plugin-api.md` 的 `PublishRecord` | TypeScript 侧共用同一类型；字段对应 `docs/specs/core/history.md` 的 `Record` |
 | `PluginInfo` | `docs/specs/core/plugin.md` 的 `Info` | `PluginInfo` 是别名；合法 JSON 的 `manifest` 在前端解析为对象，非法时为 `null` |
 | `NetproxyRequest` | `docs/specs/core/netproxy.md` 的 `Request` | 与插件 API 的 `FetchInit` 区分 |
+| `MarketCatalog` / `MarketEntry` / `MarketPreview` / `MarketUpdate` / `MarketCheckResult` | `docs/specs/core/market.md` 的 `Catalog` / `Entry` / `Preview` / `Update` / `CheckResult` | 同字段；`Entry.latest` 为 `Package \| null` |
 | `NetproxyResponse` | `docs/specs/core/netproxy.md` 的 `Response` | 与插件 API 的 `FetchResponse` 区分 |
 | `PickFilesOptions` / `PickFilesResult` | `docs/specs/core/platform.md` 的同名类型 | 同字段 |
 
@@ -73,6 +77,8 @@ interface PluginInfo {
   id: string;                       // 清单无效时也有稳定 id，见 core plugin Spec
   manifest: Manifest | null;        // 合法 JSON 解析为对象；Manifest 定义见 @saffron/plugin-api
   source: 'builtin' | 'user';
+  version: string;                  // 内置插件为应用版本号（MK-1）
+  origin: { kind: 'builtin' | 'folder' | 'official' | 'community' | 'url'; ref?: string };
   enabled: boolean;
   removable: boolean;
   locked: boolean;
@@ -95,6 +101,7 @@ interface EventMap {
   'document:removed': { path: string };
   'settings:changed': { scope: string; key: string; value: unknown };
   'plugin:changed': { id: string };
+  'market:updates': { count: number; notify: string[] };
 }
 ```
 
@@ -127,6 +134,7 @@ interface MemorySeed {
   settings?: Record<string, Record<string, unknown>>;                     // scope → key → value
   appState?: Record<string, unknown>;
   plugins?: PluginInfo[];                                                 // 缺省为空列表，由测试显式提供所需插件
+  market?: { catalog?: MarketCatalog; updates?: MarketUpdate[]; readmes?: Record<string, string> }; // readmes：插件 id → README 原文         // 缺省为空索引；install / update 把对应条目加入 plugins 并发出 plugin:changed
   os?: 'darwin' | 'windows' | 'linux';                                    // 缺省为 darwin
 }
 
@@ -134,6 +142,7 @@ interface MemoryControl {
   writeExternal(path: string, content: string): void;                     // 模拟外部修改并发出事件
   windowActions(): string[];                                              // 按调用顺序返回主窗口操作：minimise / toggle-maximise / close
   failNextSave(code: ErrorCode, params?: ErrorParams): void;               // 下一次 save 以该错误失败，只生效一次
+  failNextMarket(code: ErrorCode, params?: ErrorParams): void;             // 下一次 market 调用以该错误失败，只生效一次（E2-ERR、E4-ERR、D8）
   setFetchHandler(handler: ((req: NetproxyRequest) => NetproxyResponse | Promise<NetproxyResponse>) | null): void;
 }
 ```
