@@ -1,6 +1,6 @@
 # shell Spec
 
-模块：`frontend/src/shell/` · 需求：WS-1 ~ WS-3、UI-1 ~ UI-7、PH-2、PL-3、PL-5、MK-1 ~ MK-7、MK-11 · 界面：`docs/design.md` §A1 ~ §A4、§B1、§B2、§B4、§C1、§C3、§D6 ~ §D8、§设置页、§E1 ~ §E5
+模块：`frontend/src/shell/` · 需求：WS-1 ~ WS-3、UI-1 ~ UI-7、PH-2、PL-3、PL-5、MK-1 ~ MK-7、MK-11、MK-12 · 界面：`docs/design.md` §A1 ~ §A4、§B1、§B2、§B4、§C1、§C3、§D6 ~ §D9、§设置页、§E1 ~ §E5
 
 ## 职责
 
@@ -107,9 +107,9 @@ interface LayoutState {                        // 存于 appstate.layout
 - 通用（E1）：当前文章库（`[更改…]` 执行 `core.openLibrary`）、主题、编辑器插件、显示底栏、自动检查更新，分别读写 `settings` 的 `theme`、`editor`、`statusBar.visible`、`plugins.autoCheckUpdates`；主题与编辑器的选项不超过 3 个时用分段选择，超过时用下拉框（与插件设置项的规则一致）。
 - 已安装插件（E2）：`plugin.list()` 的结果，「来源 · 版本」取 `origin.kind` 与 `version`（MK-1）；开关调用 `plugin.setEnabled`，返回 `locked` 时开关复原；`[卸载]` 调用 `plugin.uninstall`。`[安装 v]` 菜单中「从文件夹安装…」用 `platform.pickFolder` 后 `plugin.installFromDir`，「从 URL 安装…」执行 `core.installPluginFromUrl`。
 - 插件更新（E2，MK-6 ~ MK-8）：进入 E2 时用 `market.updates()` 渲染更新按钮，订阅 `market:updates` 刷新；`[检查更新]` 调用 `market.checkUpdates(false)`；`[更新到 x.y.z]` 调用 `market.update(id)`，`[全部更新]` 对每个可更新插件依次调用，单个失败只在该行显示原因（`i18n.errorText`，`params.context = "market"`）。导航中「已安装插件」的计数为当前可更新数量。
-- 插件市场（E4）：进入时先 `market.catalog(false)` 渲染，再 `market.catalog(true)` 刷新；结果 `stale` 且无条目时显示加载失败（E4-ERR）。分组、搜索与状态按 `Entry.official`、`Entry.state` 在前端计算，不再请求。`[安装]` / `[更新]` 调用 `market.install(id)`；完成后重新 `market.catalog(false)`。
-- 插件详情（E5）：数据取自同一份 `Catalog`，不单独请求；`[卸载]` 调用 `plugin.uninstall`；「仓库」调用 `platform.openExternal`。返回 E4 时恢复分组、搜索词与滚动位置（只在本次运行内保存，不写 `appstate`）。
-- 从 URL 安装（D8）：`[获取]` 调用 `market.resolve(url)`；第二步 `[安装]` 调用 `market.installPreview(token)`；对话框以取消、Esc 或背景点击关闭时调用 `market.discardPreview(token)`。
+- 插件市场（E4）：进入时先 `market.catalog(false)` 渲染，再 `market.catalog(true)` 刷新；结果 `stale` 且无条目时显示加载失败（E4-ERR）。分组（`Entry.official`）、类型（`Entry.type`）、搜索（名称、作者、id、简介）与状态（`Entry.state`）在前端计算，不再请求。`[从 URL 安装…]` 执行 `core.installPluginFromUrl`。`[安装]` / `[更新]` 调用 `market.install(id)`；社区插件且 `state` 为 `none` 时先显示 D9，确认后才调用（MK-12）；完成后重新 `market.catalog(false)`。
+- 插件详情（E5）：数据取自同一份 `Catalog`；`[安装]` 的风险提示同 E4；`[卸载]` 调用 `plugin.uninstall`；「仓库」调用 `platform.openExternal`。README：进入详情后调用 `market.readme(id)`，空字符串时不显示该分组；非空时以 `@saffron/markdown` 的 `parse` 与 `toHtml(tree, { untrusted: true })` 渲染（MK-3），渲染容器拦截链接点击改为 `platform.openExternal`，不在 WebView 内导航；失败显示 E5-ERR 并可重试。返回 E4 时恢复分组、搜索词与滚动位置（只在本次运行内保存，不写 `appstate`）。
+- 从 URL 安装（D8）：`[获取]` 调用 `market.resolve(url)`；第二步显示风险提示句（MK-12），`[安装]` 调用 `market.installPreview(token)`；对话框以取消、Esc 或背景点击关闭时调用 `market.discardPreview(token)`。
 - 插件设置（E3）：先渲染清单声明的设置项，再渲染插件的 `settingsPage` 视图。清单声明式设置项由 `shell` 按 `SettingDecl` 校验类型、枚举与数值范围后才调用 `settings.set`；非法值不写入并显示原因。
 - 搜索：匹配核心设置项名称、插件清单中 `settings[].title` 与 `settingsPage.keywords`；只保留含匹配项的分类（UI-7）。
 - 修改即写入 `settings`，各窗口收到 `settings:changed` 后生效，无需重启。
@@ -149,7 +149,10 @@ interface LayoutState {                        // 存于 appstate.layout
 - 已安装插件显示来源与版本；内置插件版本等于应用版本且没有更新按钮（MK-1）。
 - 内存后端提供可更新插件：E2 显示计数与 `[更新到 x.y.z]`，更新后版本变化、计数减少；`failNextMarket` 下检查失败显示 E2-ERR，单个更新失败只影响该行（MK-6、MK-7）。
 - E4：官方 / 社区分组、搜索、四种状态；安装后状态变为「已安装」且插件出现在 E2 中并启用；索引不可用时 E4-ERR，有缓存时仍显示列表（MK-2、MK-4）。
-- E5 返回 E4 后分组、搜索词与滚动位置不变（MK-3）。
+- E4：类型筛选与官方 / 社区分组、搜索同时生效；简介单行截断；`[从 URL 安装…]` 打开 D8（MK-2）。
+- 社区插件首次安装先出现 D9，取消后不调用 `market.install`；官方插件与更新不出现（MK-12）。
+- E5：有 README 时渲染，原始 HTML 与 `javascript:` 链接不生效，点击链接调用 `platform.openExternal`；无 README 时不显示该分组；`readme` 失败显示 E5-ERR（MK-3）。
+- E5 返回 E4 后分组、类型、搜索词与滚动位置不变（MK-3）。
 - D8：非 https 显示错误并保留输入；预览显示「当前版本 → 新版本」；取消时调用 `discardPreview`（MK-5）。
 - `market:updates` 的 `notify` 非空时出现一次更新通知，「查看」打开 E2（MK-6）。
 - 截图基线：`docs/design.md` §界面清单 中的每个界面，浅色与深色。

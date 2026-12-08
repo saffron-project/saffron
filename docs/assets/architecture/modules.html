@@ -43,7 +43,7 @@
 
 <section class="fig">
   <h3>图 1 前端模块依赖</h3>
-  <p>箭头 A → B 表示 A 依赖或调用 B，双向箭头表示互相调用；实线框为核心模块，虚线框为插件。主题插件不运行代码：shell 加载其 CSS，ui-kit 的组件经 CSS 变量被主题覆盖，因此二者之间没有调用边。指向 bridge 的线最终经 Wails 绑定到达图 2 中的 Go 服务。依赖只沿箭头方向，反方向的调用通过注册时附带的回调完成；启动顺序由 <code>frontend/src/main.ts</code> 编排，图中省略。</p>
+  <p>箭头 A → B 表示 A 依赖或调用 B，双向箭头表示互相调用；实线框为核心模块，虚线框为插件。主题插件不运行代码：shell 加载其 CSS，ui-kit 的组件经 CSS 变量被主题覆盖，因此二者之间没有调用边。指向 bridge 的线最终经 Wails 绑定到达图 2 中的 Go 服务。依赖只沿箭头方向，反方向的调用通过注册时附带的回调完成；启动顺序由 <code>frontend/src/main.ts</code> 编排，图中省略。共享包 <code>@saffron/markdown</code> 未画出：插件在编译期打入，<code>shell</code> 用它的不可信模式渲染插件 README。</p>
   <svg id="front"></svg>
 </section>
 

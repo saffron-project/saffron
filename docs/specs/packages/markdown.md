@@ -19,6 +19,7 @@ export function wordCount(tree: Root): number;
 interface HtmlOptions {
   rewriteImage?(url: string): string;               // 同步查表；调用方先用 images() 收集并异步建立原 URL → 新 URL 映射
   inlineStyles?: Record<string, string>;            // 按标签名附加 style 属性（CP-1）
+  untrusted?: boolean;                              // 渲染不可信内容（插件 README，MK-3），见 §转 HTML
 }
 ```
 
@@ -34,6 +35,7 @@ interface HtmlOptions {
 - 经 `remark-rehype`（`allowDangerousHtml: true`）与 `rehype-stringify`（`allowDangerousHtml: true`）：正文中的原始 HTML 原样输出，因为内容是作者自己写的。
 - 任务列表输出为禁用的 `<input type="checkbox">`；表格对齐输出为 `style="text-align:…"`；代码块输出 `<pre><code class="language-xx">`。
 - 标题（`title`）不输出到 HTML，由发布插件按平台单独处理。
+- `untrusted: true`（插件 README，MK-3）：转换前遍历 mdast，删除 `html` 节点（原始 HTML 不输出）；链接只保留 `http:` / `https:` / `mailto:` 地址，其他地址（含 `javascript:`、`data:`、相对地址）的链接退化为其文字；图片只保留 `https:` 地址，其他图片退化为 alt 文字。`remark-rehype` 与 `rehype-stringify` 此时不开启 `allowDangerousHtml`。不引入额外的 sanitize 依赖：输入只经 remark 解析，输出元素集合由 mdast 节点类型决定。
 
 ### 字数统计（WC-1）
 
@@ -49,6 +51,7 @@ interface HtmlOptions {
 
 ## 测试
 
+- `untrusted`：`<script>`、`<img onerror>` 等原始 HTML 不出现在输出中；`javascript:` 链接与 `http:` / `data:` 图片被退化；http / https / mailto 链接与 https 图片保留。
 - WC-1 的例句计为 9；front matter 不在输入中；图片 alt、链接地址、HTML 标签不计；链接显示文字计入。
 - 对 ED-1 每种语法的 `toHtml` 输出做快照测试（WP-2、CP-1 的依据）。
 - `rewriteImage` 只作用于图片，不影响链接。

@@ -1,6 +1,6 @@
 # market Spec
 
-模块：`internal/market` · 需求：MK-2 ~ MK-10 · 界面：`docs/design.md` §E2、§E4、§E5、§D8 · 架构：`docs/architecture.md` §Go 核心模块、§插件市场
+模块：`internal/market` · 需求：MK-2 ~ MK-10、MK-12 · 界面：`docs/design.md` §E2、§E4、§E5、§D8、§D9 · 架构：`docs/architecture.md` §Go 核心模块、§插件市场
 
 ## 职责
 
@@ -8,7 +8,7 @@
 
 ## 插件索引
 
-插件索引由插件索引仓库（暂定 `saffron-project/saffron-plugins`，见 `docs/prd.md` §待确认问题）的 CI 生成，客户端只读取。
+插件索引由插件索引仓库 `saffron-project/saffron-plugins`（用户确认）的 CI 生成，客户端只读取。
 
 - 地址：编译期常量 `IndexURL`（托管地址待定）；环境变量 `SAFFRON_MARKET_INDEX` 可覆盖，供测试与端到端测试使用。只接受 https；测试中允许 `http://127.0.0.1` / `http://localhost`。
 - 格式（`schema` 不认识时返回 `invalid`，不使用其内容）：
@@ -39,9 +39,15 @@ interface IndexVersion {
   sha256: string;                 // 小写十六进制
   size: number;                   // 字节
   publishedAt: string;            // RFC 3339
+  readme?: {                      // 该版本的 README；插件没有 README 时省略（MK-3）
+    url: string;                  // https，与插件索引同处托管
+    sha256: string;
+    size: number;                 // 不超过 512 KB
+  };
 }
 ```
 
+- README：CI 取插件包根目录的 `README.md`（不区分大小写），没有时取仓库在该 Release 标签下的根目录 README；把其中的相对链接与相对图片地址改写为该标签下的绝对 https 地址（链接指向 GitHub 页面，图片指向 raw 文件），然后与插件索引一同托管。客户端不做任何地址改写。
 - 登记文件、CI 校验项与收录流程见 MK-9；CI 在每次合并与每日定时任务中重新生成索引。插件索引仓库的实现不在本仓库，其 Spec 由该仓库维护，必须与本节格式一致。
 
 ## 接口
@@ -103,6 +109,7 @@ func (b *Binding) Update(id string) (plugin.Info, error)       // 按已安装�
 func (b *Binding) Resolve(rawURL string) (Preview, error)      // D8 第一步：下载、校验并暂存
 func (b *Binding) InstallPreview(token string) (plugin.Info, error) // D8 第二步：安装 Resolve 暂存的那个包
 func (b *Binding) DiscardPreview(token string) error          // 取消 D8 时清理暂存
+func (b *Binding) Readme(id string) (string, error)            // 最新兼容版本的 README 原文（Markdown）；没有 README 时返回空字符串（MK-3）
 func (b *Binding) CheckUpdates(auto bool) (CheckResult, error)
 func (b *Binding) Updates() ([]Update, error)                  // 上次检查结果中仍然有效的更新，不发请求
 ```
@@ -122,6 +129,13 @@ func (b *Binding) Updates() ([]Update, error)                  // 上次检查�
 - 成功获取的原始索引写入 `<配置目录>/market/index.json`（临时文件 + rename），同时记下 `ETag`；再次获取带 `If-None-Match`，304 视为成功且刷新 `FetchedAt`。
 - `Catalog(false)`：有缓存直接返回（`Stale: true`）；无缓存则同步获取。`Catalog(true)`：同步获取；失败时有缓存则返回缓存并 `Stale: true`、不返回错误，无缓存才返回错误（MK-2）。前端先 `Catalog(false)` 显示，再 `Catalog(true)` 刷新。
 - 索引响应不超过 10 MB；单个条目字段不合法（id 不合规则、url 非 https、sha256 不是 64 位十六进制等）时只丢弃该条目并写日志，不让整份索引失败。
+
+### README（MK-3）
+
+- `Readme(id)` 取 `Latest` 对应版本的 `readme`；条目不存在返回 `not_found`，没有兼容版本或该版本没有 README 时返回空字符串。
+- 按 §下载、校验与解压 第 1 条的网络规则下载；超过 512 KB 中止，不是合法 UTF-8 时拒绝，二者都返回 `invalid` + `{reason: "readme"}`；SHA-256 不一致返回 `invalid` + `{reason: "checksum"}`。
+- 成功后缓存到 `<配置目录>/market/readme/<id>@<version>.md`，同一版本再次查看直接读缓存；更新检查时删除不再是任何插件 `Latest` 的缓存文件。
+- `market` 只返回原文，不解析 Markdown；安全渲染由前端负责（`docs/specs/frontend/shell.md` §设置页、`docs/specs/packages/markdown.md` §转 HTML）。
 
 ### 兼容与版本比较
 
@@ -169,6 +183,7 @@ func (b *Binding) Updates() ([]Update, error)                  // 上次检查�
 | 非 https 地址 | `invalid` | `{reason: "https"}` |
 | 校验和不一致 | `invalid` | `{reason: "checksum"}` |
 | 包布局或清单不合法 | `invalid` | `{reason: "layout"}` 或 `{reason: "manifest"}` |
+| README 过大或不是 UTF-8 | `invalid` | `{reason: "readme"}` |
 | 超过 MK-10 上限 | `invalid` | `{limitMB}` 或 `{limitFiles}` |
 | 找不到插件、Release 或插件包 | `not_found` | — |
 | 没有兼容版本 | `unsupported` | — |
@@ -185,6 +200,7 @@ func (b *Binding) Updates() ([]Update, error)                  // 上次检查�
 - 索引：正常解析；`schema` 未知被拒；单个非法条目被丢弃而其他条目可用；ETag / 304；刷新失败时返回缓存且 `Stale`；无缓存时失败返回错误（MK-2）。
 - 兼容：`apiVersion` 不同、`minAppVersion` 高于应用版本、prerelease 排序、非法版本串；与内置插件同 id 的条目被忽略（MK-4）。
 - 下载：SHA-256 或大小不一致被拒且已安装版本不变；超过 50 MB 中途中止；非 https 重定向被拒（MK-4、MK-10）。
+- README：返回原文并缓存；没有 README 返回空字符串；超过 512 KB、SHA-256 不一致、非 UTF-8 被拒（MK-3）。
 - 解压：zip slip（`../`）、绝对路径、符号链接条目、文件数与解压总量超限、清单不在根目录，均被拒且插件目录无变化（MK-10）。
 - URL：GitHub 仓库地址解析到 latest release 的 zip asset；无 Release、无 zip、限流的错误；直链；预览后 token 安装的包与预览一致，暂存被篡改时拒绝；token 过期（MK-5）。
 - 更新：官方 / 社区按索引、GitHub URL 按 release、直链与文件夹不检查；24 小时节流；`Notify` 去重；索引中官方标记变化时来源同步；索引移除后不提示（MK-6、MK-8）。

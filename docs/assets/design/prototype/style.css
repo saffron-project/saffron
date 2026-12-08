@@ -492,7 +492,47 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .plugin-row .mact { width: 64px; display: flex; justify-content: flex-end; }
 
-.mrow { cursor: default; border-radius: 12px; margin: 0 -15px; padding: 0 15px; }
+.mrow { cursor: default; border-radius: 12px; margin: 0 -15px; padding: 10px 15px; }
+
+.mlist { display: flex; flex-direction: column; gap: 10px; }
+
+.mrow .l1 { min-height: 30px; }
+
+.mdesc { color: var(--text); font-size: 13px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 84px; }
+
+.mtypes { margin: -20px 0 30px; }
+
+.risk { display: flex; align-items: flex-start; gap: 6px; color: var(--title); font-size: 14px; line-height: 21px; margin: 0 0 20px; }
+
+.risk .ico { margin-left: -3px; flex: none; }
+
+.readme { color: var(--text); font-size: 14px; line-height: 24px; overflow-wrap: anywhere; }
+
+.readme h1, .readme h2, .readme h3 { color: var(--title); margin: 25px 0 10px; }
+
+.readme h1 { font-size: 20px; line-height: 29px; font-weight: 700; }
+
+.readme h2 { font-size: 18px; line-height: 26px; font-weight: 600; }
+
+.readme h3 { font-size: 15px; line-height: 21px; font-weight: 600; }
+
+.readme > :first-child { margin-top: 10px; }
+
+.readme p, .readme ul, .readme ol, .readme blockquote, .readme pre { margin: 0 0 10px; }
+
+.readme ul, .readme ol { padding-left: 20px; }
+
+.readme a { color: var(--accent); text-decoration: none; }
+
+.readme code { font: 13px/20px var(--mono); color: var(--title); }
+
+.readme pre { padding: 15px 20px; border-radius: 16px; background: var(--hover); overflow: auto; }
+
+.readme blockquote { padding-left: 15px; border-left: 2px solid var(--hover); color: var(--muted); }
+
+.readme img { max-width: 100%; }
+
+.supd.rfail { margin: 10px 0 0; }
 
 .mrow:hover { background: color-mix(in srgb, var(--hover) 60%, transparent); }
 

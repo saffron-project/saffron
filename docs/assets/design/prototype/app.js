@@ -32,7 +32,7 @@
     files: true, history: true, publish: true, sample: false, detached: false, focus: false, settings: null,
     library: true, article: true, newDoc: null, save: 'saved', words: 1024, conflict: false,
     tableFocus: false, theme: 'system', statusbar: true,
-    autoCheck: true, upd: 'avail', updErr: false, mTab: 'official', mQuery: '', mState: 'ok', mDetail: null,
+    autoCheck: true, upd: 'avail', updErr: false, mTab: 'official', mType: '全部', mQuery: '', readme: 'ok', mState: 'ok', mDetail: null,
   };
 
   const tree = [
@@ -84,6 +84,14 @@
     { id: 'community.pomodoro', name: '番茄钟', author: 'tomato', ver: '1.1.0', type: '功能', official: false, updated: '2026-08-15', min: '0.1.0', repo: 'github.com/tomato/saffron-pomodoro', desc: '在底栏显示番茄钟。' },
     { id: 'community.solarized', name: 'Solarized 主题', author: 'ethan', ver: '0.9.0', type: '主题', official: false, updated: '2026-07-30', min: '0.1.0', repo: 'github.com/ethan/saffron-solarized', desc: '' },
   ].sort((a, b) => a.name.localeCompare(b.name, 'zh'));
+  const README = {
+    'saffron.wordpress': `<h2>安装</h2><p>在 WordPress 后台「用户 → 个人资料」中创建应用密码，然后在 Saffron 的 WordPress 设置里添加站点地址、用户名与应用密码。</p>
+      <h2>功能</h2><ul><li>草稿与公开两种发布状态，再次发布时更新原文章</li><li>front matter 中的 <code>categories</code>、<code>tags</code> 自动同步</li><li>本地图片上传到媒体库，同一图片只上传一次</li></ul>
+      <h3>要求</h3><p>自托管 WordPress 5.6 及以上版本。详见 <a href="#" onclick="return false">项目主页</a>。</p>`,
+    'saffron.ghost': `<h2>使用</h2><p>在 Ghost 后台「Integrations」中新建自定义集成，复制 Admin API Key 填入插件设置。</p><pre><code>https://your-site.ghost.io</code></pre>
+      <p>本地图片会先上传到 Ghost，再替换文中地址。</p>`,
+    'community.yuque': `<h2>语雀发布</h2><p>需要语雀个人访问令牌（Token），只申请「知识库」的读写权限即可。</p><blockquote><p>团队知识库需要管理员授权。</p></blockquote>`,
+  };
   const installedOf = id => pluginList.find(p => p.id === id);
   const updatesCount = () => pluginList.filter(p => p.update).length;
   const enabled = name => { const p = pluginList.find(x => x.name === name); return !p || p.on; };
@@ -578,9 +586,16 @@
     if (im) { const r = im.getBoundingClientRect(); return openMenu([{ label: '从 URL 安装…', act: () => dialogUrl() }, { label: '从文件夹安装…' }], r.left, r.bottom + 6); }
     const tab = t.closest('[data-mtab]');
     if (tab) { S.mTab = tab.dataset.mtab; return renderSettings(); }
+    const ty = t.closest('[data-mtype]');
+    if (ty) { S.mType = ty.dataset.mtype; return renderSettings(); }
+    if (t.closest('[data-murl]')) return dialogUrl();
+    if (t.closest('[data-rretry]')) { S.readme = 'loading'; renderSettings(); return setTimeout(() => { S.readme = 'ok'; renderSettings(); }, 700); }
     if (t.closest('[data-mretry]')) { S.mState = 'loading'; renderSettings(); return setTimeout(() => { S.mState = 'ok'; renderSettings(); }, 700); }
     const mi = t.closest('[data-minstall]');
-    if (mi) return marketInstall(mi.dataset.minstall);
+    if (mi) {
+      const m = market.find(x => x.id === mi.dataset.minstall);
+      return !m.official && !installedOf(m.id) ? dialogRisk(m) : marketInstall(m.id);
+    }
     if (t.closest('[data-mback]')) return continuous(() => { S.mDetail = null; renderSettings(); apply(); });
     const det = t.closest('[data-detail]');
     if (det) return continuous(() => { S.mDetail = det.dataset.detail; renderSettings(); apply(); $('#settings .spage').scrollTop = 0; });
@@ -633,15 +648,17 @@
   function marketList() {
     const q = S.mQuery.trim().toLowerCase();
     const rows = market.filter(m => m.official === (S.mTab === 'official'))
-      .filter(m => !q || [m.name, m.author, m.id].some(v => v.toLowerCase().includes(q)));
-    const head = `<div class="top"><h1>插件市场</h1></div>
+      .filter(m => S.mType === '全部' || m.type === S.mType)
+      .filter(m => !q || [m.name, m.author, m.id, m.desc].some(v => v.toLowerCase().includes(q)));
+    const head = `<div class="top"><h1>插件市场</h1><button class="btn sm" data-murl>从 URL 安装…</button></div>
       <div class="mbar"><label class="search">${icon('search')}<input id="mq" placeholder="搜索插件" value="${esc(S.mQuery)}" autocomplete="off" spellcheck="false"></label><span class="grow"></span>
-      <div class="seg">${[['official', '官方'], ['community', '社区']].map(([k, l]) => `<button class="${S.mTab === k ? 'on' : ''}" data-mtab="${k}">${l}</button>`).join('')}</div></div>`;
+      <div class="seg">${[['official', '官方'], ['community', '社区']].map(([k, l]) => `<button class="${S.mTab === k ? 'on' : ''}" data-mtab="${k}">${l}</button>`).join('')}</div></div>
+      <div class="mtypes"><div class="seg">${['全部', '功能', '发布', '主题', '编辑器'].map(k => `<button class="${S.mType === k ? 'on' : ''}" data-mtype="${k}">${k}</button>`).join('')}</div></div>`;
     if (S.mState === 'loading') return head + '<div class="supd">加载中…</div>';
     if (S.mState === 'error') return head + `<div class="supd"><span class="fail">${icon('x-circle')}加载失败 · 网络不可用</span><button class="btn sm text" data-mretry>重试</button></div>`;
     if (!rows.length) return head + '<div class="supd">无匹配插件</div>';
-    return head + rows.map(m => `<div class="srow plugin-row mrow zone" data-detail="${m.id}"><span class="lbl"><span class="nm">${esc(m.name)}</span><span class="meta">${esc(m.author)} · ${m.ver}</span></span>
-      <span class="type">${m.type}</span><span class="mact">${marketAction(m)}</span></div>`).join('');
+    return head + `<div class="mlist">${rows.map(m => `<div class="mrow zone" data-detail="${m.id}"><div class="srow plugin-row l1"><span class="lbl"><span class="nm">${esc(m.name)}</span><span class="meta">${esc(m.author)} · ${m.ver}</span></span>
+      <span class="type">${m.type}</span><span class="mact">${marketAction(m)}</span></div>${m.desc ? `<div class="mdesc">${esc(m.desc)}</div>` : ''}</div>`).join('')}</div>`;
   }
 
   function marketDetail() {
@@ -652,7 +669,25 @@
       <div class="dmeta"><span class="grow">${esc(m.author)} · ${m.official ? '官方' : '社区'} · ${m.type}</span>${p && p.local ? '<button class="btn sm text">卸载</button>' : ''}</div>
       ${m.desc ? `<p class="desc">${esc(m.desc)}</p>` : ''}
       <div class="sgroup"><h2>版本</h2>${kv('最新版本', st === 'incompatible' ? '不兼容' : m.ver)}${p ? kv('已安装', p.ver) : ''}${kv('更新时间', m.updated)}${kv('最低 Saffron 版本', m.min)}</div>
-      <div class="sgroup"><h2>信息</h2>${kv('插件 id', m.id)}${kv('仓库', `<a class="link" href="#" onclick="return false">${m.repo}</a>`)}</div>`;
+      <div class="sgroup"><h2>信息</h2>${kv('插件 id', m.id)}${kv('仓库', `<a class="link" href="#" onclick="return false">${m.repo}</a>`)}</div>
+      ${README[m.id] ? `<div class="sgroup"><h2>README</h2>${S.readme === 'error'
+        ? `<div class="supd rfail"><span class="fail">${icon('x-circle')}加载失败 · 网络不可用</span><button class="btn sm text" data-rretry>重试</button></div>`
+        : S.readme === 'loading' ? '<div class="supd rfail">加载中…</div>' : `<div class="readme">${README[m.id]}</div>`}</div>` : ''}`;
+  }
+
+  function riskLine() {
+    return `<div class="risk">${icon('alert-circle')}该插件未经 Saffron 审核，安装后可读取文章并访问网络</div>`;
+  }
+
+  function dialogRisk(m) {
+    showLayer(`<div class="dialog" role="dialog"><h2>安装社区插件</h2>${riskLine()}
+      <div class="dname">${esc(m.name)}</div>
+      <div class="field"><label>作者</label><span class="v">${esc(m.author)}</span></div>
+      <div class="field"><label>仓库</label><span class="v">${esc(m.repo)}</span></div>
+      <div class="foot"><button class="btn" data-x>取消</button><button class="btn primary" data-ok>安装</button></div></div>`);
+    const d = $('.dialog', layer);
+    $('[data-x]', d).onclick = hideLayer;
+    $('[data-ok]', d).onclick = () => { hideLayer(); marketInstall(m.id); };
   }
 
   function marketInstall(id) {
@@ -882,7 +917,7 @@
     }
     const p = installedOf('community.juejin');
     const host = url.replace(/^https:\/\//, '');
-    showLayer(`<div class="dialog" role="dialog"><h2>从 URL 安装插件</h2>
+    showLayer(`<div class="dialog" role="dialog"><h2>从 URL 安装插件</h2>${riskLine()}
       <div class="dname">掘金</div>
       <div class="field"><label>插件 id</label><span class="v">community.juejin</span></div>
       <div class="field"><label>版本</label><span class="v">${p ? p.ver + ' → ' : ''}0.5.0</span></div>
@@ -1287,6 +1322,8 @@
     'E4-ERR'() { S.settings = 'market'; S.mState = 'error'; },
     E5() { S.settings = 'market'; S.mDetail = 'saffron.ghost'; },
     'E5-2'() { S.settings = 'market'; S.mDetail = 'saffron.wordpress'; },
+    'E5-ERR'() { S.settings = 'market'; S.mDetail = 'saffron.ghost'; S.readme = 'error'; },
+    D9() { S.settings = 'market'; S.mTab = 'community'; return () => dialogRisk(market.find(m => m.id === 'community.yuque')); },
     D8() { S.settings = 'plugins'; return () => dialogUrl({ error: true, url: 'http://example.com/juejin.zip' }); },
     'D8-2'() { S.settings = 'plugins'; return () => dialogUrl({ step: 2 }); },
     E3() { S.settings = 'wordpress'; },

@@ -32,7 +32,7 @@ interface Backend {
   netproxy: { fetch(req: NetproxyRequest): Promise<NetproxyResponse> };
   market: { catalog(refresh: boolean): Promise<MarketCatalog>; install(id: string): Promise<PluginInfo>; update(id: string): Promise<PluginInfo>;
             resolve(url: string): Promise<MarketPreview>; installPreview(token: string): Promise<PluginInfo>; discardPreview(token: string): Promise<void>;
-            checkUpdates(auto: boolean): Promise<MarketCheckResult>; updates(): Promise<MarketUpdate[]> };
+            readme(id: string): Promise<string>; checkUpdates(auto: boolean): Promise<MarketCheckResult>; updates(): Promise<MarketUpdate[]> };
   platform: { os(): Promise<'darwin' | 'windows' | 'linux'>; secretGet(pluginId: string, key: string): Promise<string | null>; // 由 Go 的 SecretValue{value,found} 转换，found 为 false 时返回 null
               secretSet(pluginId: string, key: string, value: string): Promise<void>; secretDelete(pluginId: string, key: string): Promise<void>;
               writeClipboard(c: { text: string; html?: string }): Promise<void>; openExternal(url: string): Promise<void>;
@@ -134,7 +134,7 @@ interface MemorySeed {
   settings?: Record<string, Record<string, unknown>>;                     // scope → key → value
   appState?: Record<string, unknown>;
   plugins?: PluginInfo[];                                                 // 缺省为空列表，由测试显式提供所需插件
-  market?: { catalog?: MarketCatalog; updates?: MarketUpdate[] };         // 缺省为空索引；install / update 把对应条目加入 plugins 并发出 plugin:changed
+  market?: { catalog?: MarketCatalog; updates?: MarketUpdate[]; readmes?: Record<string, string> }; // readmes：插件 id → README 原文         // 缺省为空索引；install / update 把对应条目加入 plugins 并发出 plugin:changed
   os?: 'darwin' | 'windows' | 'linux';                                    // 缺省为 darwin
 }
 

@@ -55,7 +55,7 @@
 | 模块 | Spec | 允许的直接依赖 / 调用 |
 | --- | --- | --- |
 | `bridge` | `docs/specs/frontend/bridge.md` | Wails 生成的绑定与事件 API、`@saffron/plugin-api` 的共享类型；不得依赖其他前端模块 |
-| `shell` | `docs/specs/frontend/shell.md` | `bridge`、`commands`、`editor-host`、`ui-kit`、`i18n`；加载主题插件提供的 CSS，但不运行主题插件代码；插件市场界面（E2、E4、E5、D8）只经 `bridge` 的 `market` 与 `plugin` 绑定，不得调用 `plugin-host` |
+| `shell` | `docs/specs/frontend/shell.md` | `bridge`、`commands`、`editor-host`、`ui-kit`、`i18n`；加载主题插件提供的 CSS，但不运行主题插件代码；插件市场界面（E2、E4、E5、D8、D9）只经 `bridge` 的 `market` 与 `plugin` 绑定，不得调用 `plugin-host`；渲染插件 README 时可使用 `@saffron/markdown`（只限 `parse` 与 `toHtml(…, { untrusted: true })`） |
 | `commands` | `docs/specs/frontend/commands.md` | `bridge`、`ui-kit`、`i18n`；不得依赖 `editor-host` 或 `plugin-host`，打开文章等反向操作只调用 `shell` 注册进来的回调 |
 | `editor-host` | `docs/specs/frontend/editor-host.md` | `bridge`、`@saffron/plugin-api` 的编辑器契约；按契约动态加载编辑器插件，不得依赖 `shell` 或 `ui-kit` |
 | `plugin-host` | `docs/specs/frontend/plugin-host.md` | `bridge`、`shell`、`commands`、`editor-host`、`i18n`、`@saffron/plugin-api`；创建插件 Worker 并实现 `ctx` |
@@ -76,7 +76,7 @@
 | 模块 / 插件 | Spec | 允许的依赖与调用边界 |
 | --- | --- | --- |
 | `@saffron/plugin-api` | `docs/specs/packages/plugin-api.md` | 只定义插件清单、`ctx`、共享错误、视图节点、编辑器 / 主题 / 发布目标契约与 Worker 端运行时；不得依赖前端模块、Go 模块或 `@saffron/markdown` |
-| `@saffron/markdown` | `docs/specs/packages/markdown.md` | 只依赖已确认的 Markdown 处理 npm 包；不得依赖前端模块、Go 模块或 `@saffron/plugin-api` |
+| `@saffron/markdown` | `docs/specs/packages/markdown.md` | 只依赖已确认的 Markdown 处理 npm 包；不得依赖前端模块、Go 模块或 `@saffron/plugin-api`；前端模块中只有 `shell` 可以 import（插件 README，MK-3） |
 | 内置编辑器 | `docs/specs/plugins/editor-default.md` | 实现 `@saffron/plugin-api` 的编辑器契约；可复用 `@saffron/markdown` 的解析结果，序列化按自身 Spec 实现；与核心的运行时交互只通过 `editor-host` 按编辑器契约进行 |
 | 浅色主题、深色主题 | `docs/specs/plugins/themes.md` | 不运行代码，只提供清单、CSS 变量与字体资源；由 `shell` 加载 |
 | 图片 | `docs/specs/plugins/image.md` | 运行时为 Worker 插件，只能使用 `ctx`；不得直接 import 前端模块或调用 Go 服务 |
@@ -123,9 +123,11 @@ Worker 插件对 `@saffron/plugin-api` 与 `@saffron/markdown` 的 import 是编
 
 - 数据源只有一份插件索引，由独立的插件索引仓库 CI 从各插件仓库的 GitHub Release 生成（MK-9）。官方 / 社区由 CI 按仓库 owner 计算，客户端不信任插件自报。客户端信任 https 与索引中的 SHA-256：插件包无论来自哪里，都先下载到 `<配置目录>/market/staging/`，校验大小、SHA-256、zip 路径与清单后再交给 `plugin`。
 - 安装链路：`shell` → `bridge` → `market`（下载、校验、解压）→ `plugin.InstallStaged`（清单校验、`.installing` / `.backup` 原子切换、写来源）→ `plugin:changed` → `plugin-host` / `editor-host` / `shell` 按版本变化重载（图 9）。安装与更新不需要重启，沿用插件资源 URL 上的 `?v=<插件版本>` 与 `Cache-Control: no-store`。
+- 插件 README 由 CI 改写为绝对地址后托管，`market` 只下载原文；前端以 `@saffron/markdown` 的不可信模式渲染（丢弃原始 HTML、限制链接与图片协议），不引入额外的 HTML 清洗依赖。
+- 风险提示（MK-12）是纯界面行为，由 `shell` 在调用 `market` 前显示，不进入 Go 模块。
 - 从 URL 安装分「预览」与「安装」两步，用一次性 token 绑定暂存的同一个包，保证用户确认的内容就是被安装的内容（MK-5）。
 - 内置插件不参与插件市场：版本号即应用版本，只随应用升级（MK-1）。
-- 插件的权限与沙箱仍不在范围内（`docs/prd.md` §待确认问题 第 2 条）；市场安装的插件与文件夹安装的插件运行在同一边界（§共享包与内置插件 末段）。
+- 插件的权限与沙箱仍不在范围内，只做 MK-12 的安装前提示；市场安装的插件与文件夹安装的插件运行在同一边界（§共享包与内置插件 末段）。
 
 ### 故障隔离
 
@@ -244,4 +246,4 @@ saffron/
 ## 待确认问题
 
 - `site/` 文档站部署托管位置（`docs/develop.md` §文档）。
-- 插件索引的托管地址与插件索引仓库名称（`docs/specs/core/market.md` §待定）。
+- 插件索引的托管地址（`docs/specs/core/market.md` §待定）。
