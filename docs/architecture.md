@@ -246,4 +246,3 @@ saffron/
 ## 待确认问题
 
 - `site/` 文档站部署托管位置（`docs/develop.md` §文档）。
-- 插件索引的托管地址（`docs/specs/core/market.md` §待定）。

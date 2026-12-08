@@ -10,7 +10,7 @@
 
 插件索引由插件索引仓库 `saffron-project/saffron-plugins`（用户确认）的 CI 生成，客户端只读取。
 
-- 地址：编译期常量 `IndexURL`（托管地址待定）；环境变量 `SAFFRON_MARKET_INDEX` 可覆盖，供测试与端到端测试使用。只接受 https；测试中允许 `http://127.0.0.1` / `http://localhost`。
+- 地址：编译期常量 `IndexURL`；环境变量 `SAFFRON_MARKET_INDEX` 可覆盖，供测试与端到端测试使用。只接受 https；测试中允许 `http://127.0.0.1` / `http://localhost`。
 - 格式（`schema` 不认识时返回 `invalid`，不使用其内容）：
 
 ```ts
@@ -211,5 +211,4 @@ func (b *Binding) Updates() ([]Update, error)                  // 上次检查�
 
 ## 待定
 
-- 插件索引托管地址（`IndexURL`）。
 - 插件索引的签名：当前信任 https 与索引仓库的维护流程，不对索引另做签名。

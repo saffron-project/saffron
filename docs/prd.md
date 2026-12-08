@@ -208,5 +208,4 @@ MVP 以 WordPress 为主要发布平台；其发布插件是 `saffron-project/sa
 
 ## 待确认问题
 
-- 插件索引的托管地址，与 `site/` 托管一并确认（`docs/architecture.md` §待确认问题）；插件索引仓库名称已确认为 `saffron-project/saffron-plugins`（用户确认）。
 - 插件索引是否签名：当前插件包地址与 SHA-256 来自同一份索引，索引托管或维护账号被攻破时二者可被同时替换；是否接受该风险（依赖 https 与仓库维护流程），或为索引引入签名机制。

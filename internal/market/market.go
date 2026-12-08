@@ -18,9 +18,9 @@ import (
 	"time"
 )
 
-// IndexURL is the compile-time default index address; the hosting location is
-// still undecided. SAFFRON_MARKET_INDEX overrides it for tests.
-const IndexURL = ""
+// IndexURL is the compile-time default index address.
+// SAFFRON_MARKET_INDEX overrides it for tests.
+const IndexURL = "https://saffron-project.github.io/saffron-plugins/index.json"
 
 type Package struct {
 	Version       string `json:"version"`
