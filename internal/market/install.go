@@ -39,7 +39,7 @@ func (s *Service) installFromVersion(p *indexPlugin, v *indexVersion) (plugin.In
 	if p.Official {
 		kind = "official"
 	}
-	return s.plugins.InstallStaged(dir, plugin.Origin{Kind: kind, Ref: p.Repository}, plugin.Expect{ID: p.ID, Version: v.Version})
+	return s.plugins.InstallStaged(dir, plugin.Origin{Kind: kind}, plugin.Expect{ID: p.ID, Version: v.Version})
 }
 
 func (b *Binding) Install(id string) (plugin.Info, error) {

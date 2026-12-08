@@ -126,7 +126,11 @@ func (s *Service) unzipPackage(zipPath string) (string, error) {
 			return fail(withParams(apperr.Invalid, "invalid package path", map[string]any{"reason": "layout"}))
 		}
 		clean := true
-		for _, seg := range strings.Split(name, "/") {
+		segs := strings.Split(name, "/")
+		for i, seg := range segs {
+			if seg == "" && i == len(segs)-1 && zf.FileInfo().IsDir() {
+				continue
+			}
 			if seg == ".." || seg == "" || seg == "." {
 				clean = false
 			}
@@ -147,10 +151,6 @@ func (s *Service) unzipPackage(zipPath string) (string, error) {
 		if !zf.Mode().IsRegular() {
 			return fail(withParams(apperr.Invalid, "special files not allowed", map[string]any{"reason": "layout"}))
 		}
-		total += int64(zf.UncompressedSize64)
-		if total > 200*1024*1024 {
-			return fail(withParams(apperr.Invalid, "package too large", map[string]any{"limitMB": 200}))
-		}
 		if e = os.MkdirAll(filepath.Dir(target), 0755); e != nil {
 			return fail(apperr.File(e))
 		}
@@ -163,7 +163,23 @@ func (s *Service) unzipPackage(zipPath string) (string, error) {
 			rc.Close()
 			return fail(apperr.File(e))
 		}
-		_, e = io.Copy(out, rc)
+		for {
+			var n int64
+			n, e = io.CopyN(out, rc, 1<<20)
+			total += n
+			if total > 200*1024*1024 {
+				rc.Close()
+				out.Close()
+				return fail(withParams(apperr.Invalid, "package too large", map[string]any{"limitMB": 200}))
+			}
+			if e == io.EOF {
+				e = nil
+				break
+			}
+			if e != nil {
+				break
+			}
+		}
 		rc.Close()
 		ce := out.Close()
 		if e == nil {

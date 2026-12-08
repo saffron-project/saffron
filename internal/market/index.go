@@ -133,6 +133,9 @@ func (s *Service) fetchIndex() (raw []byte, fetched bool, err error) {
 	if len(raw) > 10*1024*1024 {
 		return nil, false, apperr.New(apperr.Invalid, "index larger than 10 MB")
 	}
+	if _, e = parseIndex(raw); e != nil {
+		return nil, false, e
+	}
 	if et := resp.Header.Get("ETag"); et != "" {
 		s.etag = et
 	}

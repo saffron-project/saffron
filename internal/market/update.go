@@ -59,8 +59,26 @@ func (b *Binding) Updates() ([]Update, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loadStateLocked()
-	out := make([]Update, len(s.state.Updates))
-	copy(out, s.state.Updates)
+	installed, e := s.installedLocked()
+	if e != nil {
+		return nil, e
+	}
+	out := make([]Update, 0, len(s.state.Updates))
+	changed := false
+	for _, u := range s.state.Updates {
+		info, ok := installed[u.ID]
+		if !ok || info.Version != u.From ||
+			(info.Origin.Kind != "official" && info.Origin.Kind != "community" && info.Origin.Kind != "url") {
+			changed = true
+			continue
+		}
+		u.Notify = false
+		out = append(out, u)
+	}
+	if changed {
+		s.state.Updates = append([]Update{}, out...)
+		s.saveStateLocked()
+	}
 	return out, nil
 }
 
@@ -116,8 +134,8 @@ func (b *Binding) CheckUpdates(auto bool) (CheckResult, error) {
 				kind = "official"
 			}
 			if kind != info.Origin.Kind {
-				s.plugins.SetOrigin(id, plugin.Origin{Kind: kind, Ref: p.Repository})
-				info.Origin = plugin.Origin{Kind: kind, Ref: p.Repository}
+				s.plugins.SetOrigin(id, plugin.Origin{Kind: kind})
+				info.Origin = plugin.Origin{Kind: kind}
 			}
 			v := s.latestCompatible(p)
 			if v != nil && plugin.CompareVersions(v.Version, info.Version) > 0 {
@@ -147,7 +165,12 @@ func (b *Binding) CheckUpdates(auto bool) (CheckResult, error) {
 		}
 	}
 	s.state.LastSuccess = checkedAt
-	s.state.Updates = updates
+	stored := make([]Update, len(updates))
+	copy(stored, updates)
+	for i := range stored {
+		stored[i].Notify = false
+	}
+	s.state.Updates = stored
 	s.saveStateLocked()
 	s.emitUpdates(updates, notify)
 	return CheckResult{Updates: append([]Update{}, updates...), CheckedAt: checkedAt}, nil
@@ -178,6 +201,9 @@ func (b *Binding) Update(id string) (plugin.Info, error) {
 		v := s.latestCompatible(p)
 		if v == nil {
 			return plugin.Info{}, apperr.New(apperr.Unsupported, "no compatible version")
+		}
+		if plugin.CompareVersions(v.Version, info.Version) <= 0 {
+			return plugin.Info{}, apperr.New(apperr.NotFound, "no newer version")
 		}
 		out, e := s.installFromVersion(p, v)
 		if e == nil {
