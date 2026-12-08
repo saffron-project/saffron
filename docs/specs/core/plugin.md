@@ -139,7 +139,7 @@ func (s *Service) APIVersion() int                                              
 - 停用唯一启用的编辑器插件返回 `locked`（PL-3）。
 - 从文件夹安装、同 id 升级、与内置插件同 id 被拒绝；复制失败时旧版本完好。
 - 来源：内置为 `builtin` 且 `Version` 等于注入的应用版本；文件夹安装与手工放入为 `folder`；`InstallStaged` 写入传入来源，升级保持 `enabled` 与 `installed_at`；`Expect` 的 id / 版本不一致被拒且旧版本完好；`SetOrigin` 拒绝改写非市场来源（MK-1、MK-4、MK-7）。
-- 清单 `minAppVersion` 高于应用版本时清单无效、不可启用。
+- 清单 `minAppVersion` 高于应用版本时清单无效、不可启用；开发构建（版本号含 `-dev` 后缀）视为最高版本。
 - 切换中途崩溃的两种残留（只有 `.backup`、同时有 `.backup` 与正式目录）在启动扫描后恢复到一致状态。
 - 目录内含逃逸符号链接的插件被拒绝安装。
 - 卸载内置插件被拒绝；卸载已安装插件后目录与行被删除，设置与存储保留。

@@ -657,7 +657,7 @@
     if (S.mState === 'loading') return head + '<div class="supd">加载中…</div>';
     if (S.mState === 'error') return head + `<div class="supd"><span class="fail">${icon('x-circle')}加载失败 · 网络不可用</span><button class="btn sm text" data-mretry>重试</button></div>`;
     if (!rows.length) return head + '<div class="supd">无匹配插件</div>';
-    return head + `<div class="mlist">${rows.map(m => `<div class="mrow zone" data-detail="${m.id}"><div class="srow plugin-row l1"><span class="lbl"><span class="nm">${esc(m.name)}</span><span class="meta">${esc(m.author)} · ${m.ver}</span></span>
+    return head + `<div class="mlist">${rows.map(m => `<div class="mrow zone" data-detail="${m.id}"><div class="srow plugin-row l1"><span class="lbl"><span class="nm">${esc(m.name)}</span><span class="meta">${esc(m.author)}${m.incompatible ? '' : ' · ' + m.ver}</span></span>
       <span class="type">${m.type}</span><span class="mact">${marketAction(m)}</span></div>${m.desc ? `<div class="mdesc">${esc(m.desc)}</div>` : ''}</div>`).join('')}</div>`;
   }
 

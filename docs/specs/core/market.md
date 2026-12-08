@@ -23,7 +23,7 @@ interface Index {
 interface IndexPlugin {
   id: string;                     // 与清单 id 规则相同
   name: string;
-  author: string;
+  author: string;                  // 必须非空，CI 拒绝缺少 author 的登记
   description: string;            // 纯文本，不超过 200 字符
   type: 'editor' | 'publish' | 'feature' | 'theme';
   repository: string;             // https://github.com/<owner>/<repo>
@@ -139,7 +139,7 @@ func (b *Binding) Updates() ([]Update, error)                  // 上次检查�
 
 ### 兼容与版本比较
 
-- 兼容：`apiVersion` 等于 `plugin` 支持的版本，且 `minAppVersion` ≤ 应用版本。`Latest` 取兼容版本中最新者。
+- 兼容：`apiVersion` 等于 `plugin` 支持的版本，且 `minAppVersion` ≤ 应用版本。开发构建（版本号含 `-dev` 后缀）在比较时视为最高版本，使开发中插件不因 `minAppVersion` 被拒。`Latest` 取兼容版本中最新者。
 - 版本比较按 semver 2.0.0 优先级实现为包内的小函数，不引入依赖；不合法的版本串视为不兼容。
 - `State`：未安装且有兼容版本为 `none`；已安装且 `Latest` 高于已安装版本为 `update`；已安装其他情况为 `installed`；未安装且无兼容版本为 `incompatible`。插件索引中的 id 与内置插件相同时该条目被忽略（MK-1：内置插件只随应用升级）。
 
@@ -158,21 +158,23 @@ func (b *Binding) Updates() ([]Update, error)                  // 上次检查�
 
 ### 从 URL 安装（MK-5）
 
+- 规范化形式：去掉末尾的 `/` 与 `.git` 后缀，host 小写，丢弃 query 与 fragment；存储与显示都用规范化形式。
 - `Resolve`：
   - `https://github.com/<owner>/<repo>`（可带末尾 `/` 或 `.git`）：调用 GitHub REST `GET /repos/<owner>/<repo>/releases/latest`（不带凭据），取第一个名称以 `.zip` 结尾且 `content_type` 为 zip 的 asset；没有 Release 或没有 zip asset 返回 `not_found`。GitHub 返回 403 / 429 时返回 `network`，`params` 带 `{reason: "rate_limited"}`。
   - 其他 https 地址：视为插件包直链。
-  - 下载、解压、读取并按 `docs/specs/packages/plugin-api.md` §清单 校验清单；id 与内置插件相同返回 `already_exists`。成功后保留暂存目录与 SHA-256，生成 `Token` 并返回清单中的名称、id、版本、作者与已安装版本。
-- `InstallPreview(token)`：token 不存在或过期返回 `not_found`；重新计算暂存目录对应 zip 的 SHA-256 与 `Resolve` 时一致才调用 `InstallStaged(dir, Origin{Kind: "url", Ref: 规范化地址}, Expect{ID, Version})`，保证安装的是预览的包。
+  - 下载、解压、读取并按 `docs/specs/packages/plugin-api.md` §清单 校验清单；id 与内置插件相同返回 `already_exists`。成功后保留暂存的 zip 与解压目录，记录 zip 的 SHA-256，生成 `Token` 并返回清单中的名称、id、版本、作者与已安装版本。
+- `InstallPreview(token)`：token 不存在或过期返回 `not_found`；重新计算暂存 zip 的 SHA-256，与 `Resolve` 时一致才继续，并且**从该 zip 重新解压到全新目录**后调用 `InstallStaged(新目录, Origin{Kind: "url", Ref: 规范化地址}, Expect{ID, Version})`，不复用预览时解压的目录——zip 或解压目录任一被篡改都无法影响安装结果，保证安装的是预览的包。
 - 暂存的 token 在过期、`DiscardPreview`、安装完成或进程退出时清理；启动时删除 `market/staging/` 下的全部残留。
 
 ### 更新检查与更新（MK-6 ~ MK-8）
 
+- 单个插件来源的检查失败（网络错误、限流等）只跳过该插件，不影响其他插件与索引来源的检查；只要索引刷新或任一来源检查成功即视为成功检查并刷新「上次成功检查时间」。全部失败时返回 `network` 错误，不更新该时间。
 - 检查对象：`plugin.Service.List()` 中来源为 `official` / `community` 的插件按插件索引比较；来源为 `url` 且 `Ref` 是 GitHub 仓库地址的，按该仓库 latest release 比较（读取包内清单版本需要下载，因此只比较 release `tag_name` 去掉前缀 `v` 后的 semver，真正更新时再以包内清单为准）；`url` 直链与 `folder` 来源不检查（MK-8）。
 - `CheckUpdates(true)`：距上次**成功**检查不足 24 小时时 `Skipped: true`，返回上次结果，不发请求。`CheckUpdates(false)` 总是检查。检查先刷新插件索引（同 `Catalog(true)`）。
 - 检查时若插件索引中的 `official` 与已记录来源不同，调用 `plugin.Service.SetOrigin` 改为最新的官方 / 社区来源（MK-1）。插件已从索引移除时不改来源，也不产生更新（MK-8）。
-- 上次检查时间、上次结果、已通知过的 `(id, version)` 集合存于 `<配置目录>/market/state.json`；只有首次发现的 `(id, To)` 的 `Notify` 为 `true`（MK-6 去重）。
-- `Update(id)`：市场来源等同 `Install(id)`；GitHub 仓库来源在内部按 `Ref` 执行 `Resolve` 与安装，不再经前端预览（用户已在更新按钮上确认），`Expect.ID` 为已安装 id；其他来源返回 `unsupported`。
-- 新版本不高于已安装版本时不视为更新。
+- 上次成功检查时间、上次结果、已通知过的 `(id, version)` 集合**持久化**存于 `<配置目录>/market/state.json`（重启后仍有效，避免每次启动重复通知同一版本）；只有首次发现的 `(id, To)` 的 `Notify` 为 `true`（MK-6 去重）。`Skipped: true` 时返回上次结果，`Notify` 全部为 `false`。
+- `Update(id)`：市场来源等同 `Install(id)`；GitHub 仓库来源在内部按 `Ref` 下载该仓库 latest Release 的 zip、解压并读取包内清单版本，**包内版本不高于已安装版本时返回 `invalid` 且不安装**；高于时才调用 `InstallStaged`，`Expect` 带已安装 id 与包内版本。更新不经前端预览（用户已在更新按钮上确认）。直链与本地文件夹来源返回 `unsupported`。
+- 新版本不高于已安装版本时不视为更新。更新检查只比较 release tag，真正的更新以包内清单为准；二者可能不一致，因此检查后点击更新仍可能得到「没有更新」类错误，属预期行为。
 
 ## 错误
 

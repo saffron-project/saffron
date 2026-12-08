@@ -1,6 +1,6 @@
 # settings Spec
 
-模块：`internal/settings` · 需求：UI-5、UI-7、ED-7、PL-5 · 界面：`docs/design.md` §E1、§E3
+模块：`internal/settings` · 需求：UI-5、UI-7、ED-7、PL-5、MK-6 · 界面：`docs/design.md` §E1、§E3
 
 ## 职责
 

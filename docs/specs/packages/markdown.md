@@ -1,6 +1,6 @@
 # markdown Spec
 
-模块：`packages/markdown/`（npm 包 `@saffron/markdown`） · 需求：ED-1、WC-1、WP-2、WP-3、CP-1
+模块：`packages/markdown/`（npm 包 `@saffron/markdown`） · 需求：ED-1、WC-1、WP-2、WP-3、CP-1、MK-3
 
 ## 职责
 
@@ -51,6 +51,7 @@ interface HtmlOptions {
 
 ## 测试
 
+- 链接与图片的协议过滤同时覆盖行内写法与引用式写法（`link` / `linkReference` / `image` / `imageReference` / `definition` 节点）：引用式链接经 `definition` 解析后的地址按同一规则过滤。
 - `untrusted`：`<script>`、`<img onerror>` 等原始 HTML 不出现在输出中；`javascript:` 链接与 `http:` / `data:` 图片被退化；http / https / mailto 链接与 https 图片保留。
 - WC-1 的例句计为 9；front matter 不在输入中；图片 alt、链接地址、HTML 标签不计；链接显示文字计入。
 - 对 ED-1 每种语法的 `toHtml` 输出做快照测试（WP-2、CP-1 的依据）。

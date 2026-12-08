@@ -107,8 +107,8 @@ interface LayoutState {                        // 存于 appstate.layout
 - 通用（E1）：当前文章库（`[更改…]` 执行 `core.openLibrary`）、主题、编辑器插件、显示底栏、自动检查更新，分别读写 `settings` 的 `theme`、`editor`、`statusBar.visible`、`plugins.autoCheckUpdates`；主题与编辑器的选项不超过 3 个时用分段选择，超过时用下拉框（与插件设置项的规则一致）。
 - 已安装插件（E2）：`plugin.list()` 的结果，「来源 · 版本」取 `origin.kind` 与 `version`（MK-1）；开关调用 `plugin.setEnabled`，返回 `locked` 时开关复原；`[卸载]` 调用 `plugin.uninstall`。`[安装 v]` 菜单中「从文件夹安装…」用 `platform.pickFolder` 后 `plugin.installFromDir`，「从 URL 安装…」执行 `core.installPluginFromUrl`。
 - 插件更新（E2，MK-6 ~ MK-8）：进入 E2 时用 `market.updates()` 渲染更新按钮，订阅 `market:updates` 刷新；`[检查更新]` 调用 `market.checkUpdates(false)`；`[更新到 x.y.z]` 调用 `market.update(id)`，`[全部更新]` 对每个可更新插件依次调用，单个失败只在该行显示原因（`i18n.errorText`，`params.context = "market"`）。导航中「已安装插件」的计数为当前可更新数量。
-- 插件市场（E4）：进入时先 `market.catalog(false)` 渲染，再 `market.catalog(true)` 刷新；结果 `stale` 且无条目时显示加载失败（E4-ERR）。分组（`Entry.official`）、类型（`Entry.type`）、搜索（名称、作者、id、简介）与状态（`Entry.state`）在前端计算，不再请求。`[从 URL 安装…]` 执行 `core.installPluginFromUrl`。`[安装]` / `[更新]` 调用 `market.install(id)`；社区插件且 `state` 为 `none` 时先显示 D9，确认后才调用（MK-12）；完成后重新 `market.catalog(false)`。
-- 插件详情（E5）：数据取自同一份 `Catalog`；`[安装]` 的风险提示同 E4；`[卸载]` 调用 `plugin.uninstall`；「仓库」调用 `platform.openExternal`。README：进入详情后调用 `market.readme(id)`，空字符串时不显示该分组；非空时以 `@saffron/markdown` 的 `parse` 与 `toHtml(tree, { untrusted: true })` 渲染（MK-3），渲染容器拦截链接点击改为 `platform.openExternal`，不在 WebView 内导航；失败显示 E5-ERR 并可重试。返回 E4 时恢复分组、搜索词与滚动位置（只在本次运行内保存，不写 `appstate`）。
+- 插件市场（E4）：进入时先 `market.catalog(false)` 渲染，再 `market.catalog(true)` 刷新；结果 `stale` 且无条目时显示加载失败（E4-ERR）。分组（`Entry.official`）、类型（`Entry.type`）、搜索（名称、作者、id、简介）与状态（`Entry.state`）在前端计算，不再请求。`[从 URL 安装…]` 执行 `core.installPluginFromUrl`。`[安装]`（`state` 为 `none`）调用 `market.install(id)`；`[更新]`（`state` 为 `update`）调用 `market.update(id)`——已安装插件必须沿其来源更新（MK-8），不能经 `install` 把 URL 来源改写为市场来源。社区插件且 `state` 为 `none` 时先显示 D9，确认后才调用（MK-12）；完成后重新 `market.catalog(false)`。
+- 插件详情（E5）：数据取自同一份 `Catalog`；`[安装]` / `[更新]` 与风险提示规则同 E4（更新走 `market.update`）；`[卸载]` 调用 `plugin.uninstall`；「仓库」调用 `platform.openExternal`。README：进入详情后调用 `market.readme(id)`，空字符串时不显示该分组；非空时以 `@saffron/markdown` 的 `parse` 与 `toHtml(tree, { untrusted: true })` 渲染（MK-3），渲染容器拦截链接点击改为 `platform.openExternal`，不在 WebView 内导航；失败显示 E5-ERR 并可重试。返回 E4 时恢复分组、搜索词与滚动位置（只在本次运行内保存，不写 `appstate`）。
 - 从 URL 安装（D8）：`[获取]` 调用 `market.resolve(url)`；第二步显示风险提示句（MK-12），`[安装]` 调用 `market.installPreview(token)`；对话框以取消、Esc 或背景点击关闭时调用 `market.discardPreview(token)`。
 - 插件设置（E3）：先渲染清单声明的设置项，再渲染插件的 `settingsPage` 视图。清单声明式设置项由 `shell` 按 `SettingDecl` 校验类型、枚举与数值范围后才调用 `settings.set`；非法值不写入并显示原因。
 - 搜索：匹配核心设置项名称、插件清单中 `settings[].title` 与 `settingsPage.keywords`；只保留含匹配项的分类（UI-7）。
@@ -118,6 +118,7 @@ interface LayoutState {                        // 存于 appstate.layout
 
 - `theme` 为 `system` 时，按 `prefers-color-scheme` 在已启用主题中选第一个对应 `kind` 的主题，并监听系统切换；否则使用指定主题，该主题不可用时回退到 `system`。没有匹配的主题（如两个内置主题都停用）时不加载主题 CSS，界面按系统明暗使用 `ui-kit` 内置 fallback 变量（`docs/specs/frontend/ui-kit.md` §主题变量）。
 - 应用：先并行加载指向 `/plugins/<id>/<css>?v=<插件版本>` 的新样式，加载成功后才替换 `<link id="theme">`；加载失败或超时保留当前主题。替换期间所有颜色按 `docs/design.md` §全局交互 同步过渡。外置窗口同样处理，因此覆盖主窗口与插件界面。插件资源另有 `Cache-Control: no-store` 兜底。
+- 更新重载（MK-7）：订阅 `plugin:changed`；当前生效主题所属插件的版本号与上次解析时不同（主题插件被更新）时，按上一条的加载-替换流程重新加载该版本的主题 CSS，无需重启；加载失败保留当前样式并写日志。主题插件被停用或卸载时按 `settings` 的主题规则回退。
 - `core.switchTheme` 打开列表，选项为「跟随系统」与已启用的全部主题。
 
 ## 通知与对话框
@@ -155,4 +156,5 @@ interface LayoutState {                        // 存于 appstate.layout
 - E5 返回 E4 后分组、类型、搜索词与滚动位置不变（MK-3）。
 - D8：非 https 显示错误并保留输入；预览显示「当前版本 → 新版本」；取消时调用 `discardPreview`（MK-5）。
 - `market:updates` 的 `notify` 非空时出现一次更新通知，「查看」打开 E2（MK-6）。
+- 主题插件更新到新版本后无需重启即重新加载样式（MK-7）。
 - 截图基线：`docs/design.md` §界面清单 中的每个界面，浅色与深色。
