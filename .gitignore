@@ -31,8 +31,9 @@ pnpm-debug.log*
 .env.*
 !.env.example
 
-# Agent task worktrees
+# Agent task worktrees and shared progress/resource lock (main worktree only)
 .worktrees/
+/AGENTS-LOCK.md
 
 # Generated frontend bindings and browser test reports
 /frontend/bindings/
