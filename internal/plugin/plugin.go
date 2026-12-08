@@ -34,6 +34,7 @@ type Info struct {
 	Error     string          `json:"error,omitempty"`
 }
 type Expect struct {
+	ID      string
 	Version string
 	SHA256  string
 }
@@ -362,6 +363,9 @@ func (s *Service) install(abs string, origin Origin, expect Expect) (Info, error
 	}
 	if m.MinAppVersion != "" && CompareVersions(s.appVersion, m.MinAppVersion) < 0 {
 		return zero, apperr.New(apperr.Invalid, "requires Saffron "+m.MinAppVersion+" or newer")
+	}
+	if expect.ID != "" && m.ID != expect.ID {
+		return zero, apperr.New(apperr.Invalid, "staged plugin differs from the confirmed preview")
 	}
 	if expect.Version != "" && m.Version != expect.Version {
 		return zero, apperr.New(apperr.Invalid, "staged version differs from the confirmed preview")

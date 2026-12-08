@@ -18,6 +18,7 @@ import (
 	"saffron/internal/appstate"
 	"saffron/internal/document"
 	"saffron/internal/history"
+	"saffron/internal/market"
 	"saffron/internal/netproxy"
 	"saffron/internal/platform"
 	"saffron/internal/plugin"
@@ -114,6 +115,11 @@ func Run(frontend, builtin fs.FS, version string) error {
 	s.app.RegisterService(application.NewService(settings.NewBinding(settings.New(result.DB, emit))))
 	s.app.RegisterService(application.NewService(appstate.NewBinding(appstate.New(result.DB))))
 	s.app.RegisterService(application.NewService(plugin.NewBinding(plugins)))
+	marketSvc, err := market.New(plugins, version, plugins.APIVersion(), config, nil, emit)
+	if err != nil {
+		return err
+	}
+	s.app.RegisterService(application.NewService(market.NewBinding(marketSvc)))
 	s.app.RegisterService(application.NewService(netproxy.NewBinding(netproxy.New(nil))))
 	s.app.RegisterService(application.NewService(platform.NewBinding(native)))
 	options := application.WebviewWindowOptions{Name: "main", Title: "Saffron", URL: "/", Width: 1440, Height: 900, MinWidth: 800, MinHeight: 600, BackgroundColour: application.NewRGB(241, 242, 244)}
