@@ -46,8 +46,13 @@ func (s *Service) installFromVersion(p *indexPlugin, v *indexVersion) (plugin.In
 	if e != nil {
 		return plugin.Info{}, e
 	}
+	manifestMinApp := m.MinAppVersion
+	if manifestMinApp == "" {
+		manifestMinApp = "0.0.0"
+	}
 	manifestInvalid := m.ID != p.ID || m.Version != v.Version ||
-		(m.MinAppVersion != "" && compareAppVersion(s.appVersion, m.MinAppVersion) < 0)
+		m.APIVersion != v.APIVersion || manifestMinApp != v.MinAppVersion ||
+		compareAppVersion(s.appVersion, manifestMinApp) < 0
 	if manifestInvalid {
 		return plugin.Info{}, withParams(apperr.Invalid, "package manifest differs from the index", map[string]any{"reason": "manifest"})
 	}

@@ -239,6 +239,12 @@ func TestIndexInstallManifestContract(t *testing.T) {
 		}},
 		{"id mismatch", func() []byte { return pluginZip(t, "test.other", "1.0.0") }},
 		{"version mismatch", func() []byte { return pluginZip(t, "test.one", "1.0.1") }},
+		{"minimum app mismatch", func() []byte {
+			return zipBytes(t, map[string]string{
+				"saffron-plugin.json": `{"id":"test.one","name":"Test","version":"1.0.0","apiVersion":1,"type":"feature","main":"main.js","minAppVersion":"0.1.0"}`,
+				"main.js":             "export default {}",
+			})
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
