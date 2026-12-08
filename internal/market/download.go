@@ -202,8 +202,9 @@ func (s *Service) unzipPackage(zipPath string) (string, error) {
 // manifestPreview reads only the fields needed for display; InstallStaged
 // repeats the full validation before anything is installed.
 type manifestPreview struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Version string `json:"version"`
-	Author  string `json:"author"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Version       string `json:"version"`
+	Author        string `json:"author"`
+	MinAppVersion string `json:"minAppVersion"`
 }

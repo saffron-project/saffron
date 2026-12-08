@@ -227,6 +227,43 @@ func TestStaleCacheOnRefreshFailure(t *testing.T) {
 	}
 }
 
+func TestIndexInstallManifestContract(t *testing.T) {
+	cases := []struct {
+		name string
+		pkg  func() []byte
+	}{
+		{"invalid manifest", func() []byte {
+			return zipBytes(t, map[string]string{
+				"saffron-plugin.json": `{"id":"test.one","name":"Test","version":"1.0.0","apiVersion":1,"type":"feature"}`,
+			})
+		}},
+		{"id mismatch", func() []byte { return pluginZip(t, "test.other", "1.0.0") }},
+		{"version mismatch", func() []byte { return pluginZip(t, "test.one", "1.0.1") }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pkg := tc.pkg()
+			routes := map[string][]byte{}
+			env := setup(t, routes)
+			entry := indexPluginEntry("test.one", "1.0.0", pkg, nil)
+			routes["/index.json"] = withServer(indexJSON(t, []map[string]any{entry}), env.server.URL)
+			routes["/pkg/test.one-1.0.0.zip"] = pkg
+			b := NewBinding(env.s)
+			if _, e := b.Catalog(true); e != nil {
+				t.Fatal(e)
+			}
+			_, e := b.Install("test.one")
+			var appErr *apperr.Error
+			if !errors.As(e, &appErr) || appErr.Code != apperr.Invalid || appErr.Params["reason"] != "manifest" {
+				t.Fatalf("expected invalid manifest contract, got %#v", e)
+			}
+			if _, e = os.Stat(filepath.Join(env.dir, "plugins", "test.one")); !os.IsNotExist(e) {
+				t.Fatal("nothing should be installed")
+			}
+		})
+	}
+}
+
 func TestChecksumMismatchRejected(t *testing.T) {
 	pkg := pluginZip(t, "test.one", "1.0.0")
 	routes := map[string][]byte{}

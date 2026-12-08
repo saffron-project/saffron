@@ -42,6 +42,15 @@ func (s *Service) installFromVersion(p *indexPlugin, v *indexVersion) (plugin.In
 		return plugin.Info{}, e
 	}
 	defer os.RemoveAll(dir)
+	m, _, e := readManifestPreview(dir)
+	if e != nil {
+		return plugin.Info{}, e
+	}
+	manifestInvalid := m.ID != p.ID || m.Version != v.Version ||
+		(m.MinAppVersion != "" && compareAppVersion(s.appVersion, m.MinAppVersion) < 0)
+	if manifestInvalid {
+		return plugin.Info{}, withParams(apperr.Invalid, "package manifest differs from the index", map[string]any{"reason": "manifest"})
+	}
 	kind := "community"
 	if p.Official {
 		kind = "official"
