@@ -205,11 +205,15 @@ export function openSettingsPage(pluginId?: string) {
 }
 export function openInstalledPlugin(id: string) {
   openSettingsPage('plugins');
-  setTimeout(() => {
-    document
-      .querySelector(`[data-plugin-id="${CSS.escape(id)}"]`)
-      ?.scrollIntoView({ block: 'center' });
-  }, 80);
+  const started = Date.now();
+  const locate = () => {
+    const row = document.querySelector(
+      `[data-plugin-id="${CSS.escape(id)}"]`,
+    );
+    if (row) row.scrollIntoView({ block: 'center' });
+    else if (Date.now() - started < 3000) setTimeout(locate, 50);
+  };
+  setTimeout(locate);
 }
 export function closeSettingsPage() {
   transitionState(() =>

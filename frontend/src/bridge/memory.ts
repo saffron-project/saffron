@@ -163,9 +163,28 @@ export function createMemoryBackend(
     return parts.join('.');
   };
   const compareVersions = (a: string, b: string) => {
-    const pa = a.split('.').map((x) => parseInt(x, 10) || 0);
-    const pb = b.split('.').map((x) => parseInt(x, 10) || 0);
-    for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
+    const parse = (v: string) => {
+      const m = v.match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/);
+      if (!m) return null;
+      return { core: m.slice(1, 4).map(Number), pre: m[4]?.split('.') || [] };
+    };
+    const pa = parse(a);
+    const pb = parse(b);
+    if (!pa || !pb) return 0;
+    for (let i = 0; i < 3; i++) if (pa.core[i] !== pb.core[i]) return pa.core[i] - pb.core[i];
+    if (!pa.pre.length && pb.pre.length) return 1;
+    if (pa.pre.length && !pb.pre.length) return -1;
+    for (let i = 0; i < Math.max(pa.pre.length, pb.pre.length); i++) {
+      const x = pa.pre[i];
+      const y = pb.pre[i];
+      if (x === undefined) return -1;
+      if (y === undefined) return 1;
+      const nx = /^\d+$/.test(x) ? Number(x) : NaN;
+      const ny = /^\d+$/.test(y) ? Number(y) : NaN;
+      if (!Number.isNaN(nx) && !Number.isNaN(ny) && nx !== ny) return nx - ny;
+      if (Number.isNaN(nx) !== Number.isNaN(ny)) return Number.isNaN(nx) ? 1 : -1;
+      if (x !== y) return x < y ? -1 : 1;
+    }
     return 0;
   };
   const backend: Backend & { control: MemoryControl } = {
@@ -528,6 +547,7 @@ export function createMemoryBackend(
           if (!p) fail('not_found');
           if (p.origin.kind === 'folder') fail('unsupported');
           if (p.origin.kind === 'url') {
+            if (!/^https:\/\/github\.com\/[^/]+\/[^/]+$/.test(p.origin.ref || '')) fail('unsupported');
             p.version = bump(p.version);
             if (p.manifest) p.manifest.version = p.version;
             updates = updates.filter((u) => u.id !== id);
