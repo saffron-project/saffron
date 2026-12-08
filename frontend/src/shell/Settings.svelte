@@ -10,6 +10,7 @@ import Icon from '../ui-kit/Icon.svelte';
 import { openMenu } from '../ui-kit/menu';
 import ViewRenderer from '../ui-kit/ViewRenderer.svelte';
 import {
+  marketDetailTitle,
   openSettingsPage,
   openUrlInstall,
   registry,
@@ -90,6 +91,7 @@ $effect(() => {
 $effect(() => {
   if ($shellState.settingsPage !== 'market') {
     detailId = '';
+    marketDetailTitle.set('');
     return;
   }
   if (!marketRequested) {
@@ -290,12 +292,14 @@ function installMenu(event: MouseEvent) {
 }
 async function backToMarket() {
   detailId = '';
+  marketDetailTitle.set('');
   await tick();
   if (spage) spage.scrollTop = marketScroll;
 }
 async function openDetail(id: string) {
   marketScroll = spage?.scrollTop || 0;
   detailId = id;
+  marketDetailTitle.set(catalog?.entries.find((e) => e.id === id)?.name || '');
   await tick();
   if (spage) spage.scrollTop = 0;
 }

@@ -89,6 +89,7 @@ export interface ActiveDialog {
   onAction: (a: ViewAction) => void;
 }
 export const dialog = writable<ActiveDialog | null>(null);
+export const marketDetailTitle = writable('');
 const queue: ActiveDialog[] = [];
 let noticeId = 0,
   layoutTimer: ReturnType<typeof setTimeout>,
