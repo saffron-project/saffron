@@ -1631,3 +1631,127 @@ test('toasts stay above layout transitions', async ({ page }) => {
   await checkTransition(settings);
   await expect(page.locator('.settings')).toBeHidden();
 });
+
+const marketCatalogSeed = {
+  fetchedAt: '2026-01-01T00:00:00Z',
+  stale: false,
+  entries: [
+    {
+      id: 'saffron.wordpress',
+      name: 'WordPress',
+      author: 'saffron-project',
+      description: '发布到自托管 WordPress 站点',
+      type: 'publish',
+      repository: 'https://github.com/saffron-project/saffron-plugin-wordpress',
+      official: true,
+      latest: {
+        version: '1.3.0',
+        apiVersion: 1,
+        minAppVersion: '0.1.0',
+        publishedAt: '2026-01-01T00:00:00Z',
+        size: 1024,
+      },
+      state: 'none',
+    },
+    {
+      id: 'community.tool',
+      name: '社区工具',
+      author: 'someone',
+      description: '社区功能插件',
+      type: 'feature',
+      repository: 'https://github.com/someone/community-tool',
+      official: false,
+      latest: {
+        version: '0.2.0',
+        apiVersion: 1,
+        minAppVersion: '0.1.0',
+        publishedAt: '2026-01-01T00:00:00Z',
+        size: 1024,
+      },
+      state: 'none',
+    },
+  ],
+};
+function addMarketSeed(page: Page, updates: unknown[] = []) {
+  return page.addInitScript(
+    ({ catalog, updates }) => {
+      const seed = (window as any).__SAFFRON_SEED__;
+      seed.market = { catalog, updates, readmes: { 'saffron.wordpress': '## 安装\n\n[文档](https://example.com/docs)' } };
+      if (updates.length)
+        seed.plugins.push({
+          id: 'saffron.wordpress',
+          manifest: {
+            id: 'saffron.wordpress',
+            name: 'WordPress',
+            version: '1.2.0',
+            apiVersion: 1,
+            type: 'publish',
+            main: 'main.js',
+          },
+          source: 'user',
+          version: '1.2.0',
+          origin: { kind: 'official' },
+          enabled: true,
+          removable: true,
+          locked: false,
+        });
+    },
+    { catalog: marketCatalogSeed, updates },
+  );
+}
+
+test('installed plugins show origin, version and apply updates', async ({ page }) => {
+  await addMarketSeed(page, [{ id: 'saffron.wordpress', from: '1.2.0', to: '1.3.0', notify: false }]);
+  await page.goto('/');
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page.locator('.snav').getByRole('button', { name: /已安装插件/ }).click();
+  const row = page.locator('.plugin-row').filter({ hasText: 'WordPress' });
+  await expect(row).toContainText('官方 · 1.2.0');
+  await expect(page.locator('.snav')).toContainText('1');
+  await row.getByRole('button', { name: '更新到 1.3.0' }).click();
+  await expect(row).toContainText('官方 · 1.3.0');
+  await expect(row.getByRole('button', { name: /更新到/ })).toHaveCount(0);
+});
+
+test('plugin market filters, confirms community installs and renders README', async ({ page }) => {
+  await addMarketSeed(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page.locator('.snav').getByRole('button', { name: '插件市场' }).click();
+  await expect(page.locator('.mrow')).toHaveCount(1);
+  await expect(page.locator('.mrow')).toContainText('WordPress');
+  await page.getByRole('button', { name: '社区', exact: true }).click();
+  const row = page.locator('.mrow').filter({ hasText: '社区工具' });
+  await expect(row).toContainText('社区功能插件');
+  await row.getByRole('button', { name: '安装', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '安装社区插件' });
+  await expect(dialog).toContainText('该插件未经 Saffron 审核');
+  await dialog.getByRole('button', { name: '安装', exact: true }).click();
+  await expect(row).toContainText('已安装');
+  await row.click();
+  await expect(page.getByRole('heading', { name: '社区工具' })).toBeVisible();
+  await page.locator('button.back').click();
+  await page.getByRole('button', { name: '官方', exact: true }).click();
+  await page.locator('.mrow').filter({ hasText: 'WordPress' }).click();
+  await expect(page.locator('.readme')).toContainText('安装');
+  await expect(page.locator('.readme a')).toHaveAttribute('href', 'https://example.com/docs');
+});
+
+test('URL install validates input, previews risk and installs after confirmation', async ({ page }) => {
+  await addMarketSeed(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page.locator('.snav').getByRole('button', { name: '插件市场' }).click();
+  await page.getByRole('button', { name: '从 URL 安装…' }).click();
+  const dialog = page.getByRole('dialog', { name: '从 URL 安装' });
+  await dialog.getByRole('textbox').fill('http://example.com/plugin.zip');
+  await dialog.getByRole('button', { name: '获取' }).click();
+  await expect(dialog).toContainText('不是 https 地址');
+  await dialog.getByRole('textbox').fill('https://example.com/plugin.zip');
+  await dialog.getByRole('button', { name: '获取' }).click();
+  await expect(dialog).toContainText('该插件未经 Saffron 审核');
+  await dialog.getByRole('button', { name: '安装', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.locator('.snav').getByRole('button', { name: /已安装插件/ }).click();
+  await expect(page.locator('.plugin-row').filter({ hasText: 'URL 插件' })).toContainText('URL · 1.0.0');
+});

@@ -608,9 +608,7 @@ export function openUrlInstall() {
     (action) => {
       if (action.action === 'click' && action.nodeId === 'fetch')
         void resolve(
-          String(
-            (action as { values?: Record<string, unknown> }).values?.url || '',
-          ),
+          String((action.value as Record<string, unknown>)?.url || ''),
         );
       if (action.action === 'submit')
         void resolve(
