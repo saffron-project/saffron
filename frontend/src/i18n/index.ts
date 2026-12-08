@@ -8,10 +8,22 @@ export function t(
   return messages[k].replace(/\{(\w+)\}/g, (_, n) => String(p[n] ?? ''));
 }
 export function errorText(code: ErrorCode, params: ErrorParams = {}): string {
+  const reason = typeof params.reason === 'string' ? params.reason : '';
+  const marketKey = `error.market.${reason || code}` as MessageKey;
   const text =
-    code === 'invalid' && params.limitMB
-      ? `超过大小上限（${params.limitMB} MB）`
-      : t(`error.${code}`);
+    params.context === 'market' && marketKey in messages
+      ? t(marketKey)
+      : params.context === 'market' && code === 'not_found'
+        ? t('error.market.not_found')
+        : params.context === 'market' && code === 'unsupported'
+          ? t('error.market.unsupported')
+          : params.context === 'market' && code === 'already_exists'
+            ? t('error.market.already_exists')
+            : code === 'invalid' && params.limitMB
+              ? `超过大小上限（${params.limitMB} MB）`
+              : code === 'invalid' && params.limitFiles
+                ? `超过文件数上限（${params.limitFiles} 个）`
+                : t(`error.${code}`);
   return (
     text + (params.name || params.path ? `：${params.name || params.path}` : '')
   );

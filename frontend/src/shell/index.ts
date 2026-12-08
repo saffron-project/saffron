@@ -10,6 +10,7 @@ import { get, writable } from 'svelte/store';
 import {
   backend,
   type LibraryInfo,
+  type MarketUpdate,
   type Notice,
   normalizeError,
   type PluginInfo,
@@ -63,6 +64,7 @@ export const state = writable({
   selectionKind: 'article' as string,
   rename: null as { path: string; name: string; create?: boolean } | null,
   history: [] as PublishRecord[],
+  updates: [] as MarketUpdate[],
   os: 'darwin',
   article: null as { path: string; title: string } | null,
 });
@@ -109,6 +111,24 @@ export function report(e: unknown) {
     title: errorText(err.code, err.params),
     detail: err.detail || err.message,
   });
+}
+export function reportMarket(e: unknown) {
+  const err = normalizeError(e);
+  notify({
+    level: 'error',
+    title: errorText(err.code, { ...err.params, context: 'market' }),
+    detail: err.detail || err.message,
+  });
+}
+export async function refreshUpdates() {
+  try {
+    const updates = await backend.market.updates();
+    mutate((s) => {
+      s.updates = updates;
+    });
+  } catch {
+    // updates are best-effort; failures surface on manual checks
+  }
 }
 export function mutate(
   fn: (
@@ -520,6 +540,95 @@ export function applyTheme() {
   next.addEventListener('error', cancel, { once: true });
   document.head.append(next);
 }
+// openUrlInstall implements D8: resolve the URL, show the preview with the
+// risk sentence, install only after confirmation. Cancellation discards the
+// staged preview.
+export function openUrlInstall() {
+  let token = '',
+    resolved = false,
+    closed = false;
+  const inputView = (error = ''): DialogSpec['view'] => ({
+    type: 'stack',
+    gap: 10,
+    children: [
+      {
+        type: 'input',
+        id: 'url',
+        value: '',
+        placeholder: t('market.urlPlaceholder'),
+      } as never,
+      ...(error ? [{ type: 'text', text: error } as never] : []),
+      { type: 'button', id: 'fetch', label: t('market.fetch') } as never,
+    ],
+  });
+  const previewView = (
+    p: import('../bridge').MarketPreview,
+  ): DialogSpec['view'] => ({
+    type: 'stack',
+    gap: 10,
+    children: [
+      { type: 'text', text: p.name } as never,
+      {
+        type: 'text',
+        text: `${t('market.version')} ${p.installed ? p.installed + ' → ' : ''}${p.version}`,
+      } as never,
+      { type: 'text', text: t('market.risk') } as never,
+      { type: 'button', id: 'install', label: t('market.install') } as never,
+    ],
+  });
+  const resolve = async (url: string) => {
+    if (!url) return;
+    try {
+      const p = await backend.market.resolve(url.trim());
+      if (closed) {
+        void backend.market.discardPreview(p.token);
+        return;
+      }
+      token = p.token;
+      resolved = true;
+      handle.update(previewView(p));
+    } catch (e) {
+      const err = normalizeError(e);
+      handle.update(
+        inputView(errorText(err.code, { ...err.params, context: 'market' })),
+      );
+    }
+  };
+  const handle = registry.dialog(
+    {
+      title: t('market.urlTitle'),
+      view: inputView(),
+      buttons: [{ id: 'cancel', label: '取消' }],
+    },
+    {},
+    () => {
+      closed = true;
+      if (resolved && token) void backend.market.discardPreview(token);
+    },
+    (action) => {
+      if (action.action === 'click' && action.nodeId === 'fetch')
+        void resolve(
+          String(
+            (action as { values?: Record<string, unknown> }).values?.url || '',
+          ),
+        );
+      if (action.action === 'submit')
+        void resolve(
+          String((action.value as Record<string, unknown>)?.url || ''),
+        );
+      if (action.action === 'click' && action.nodeId === 'install' && token) {
+        void backend.market
+          .installPreview(token)
+          .then(() => {
+            resolved = false;
+            token = '';
+            handle.close({ button: 'install', values: {} });
+          })
+          .catch(reportMarket);
+      }
+    },
+  );
+}
 export async function initialize() {
   backend.events.on('app:notice', notify);
   const [settings, plugins, os] = await Promise.all([
@@ -606,6 +715,20 @@ export async function initialize() {
     });
     applyTheme();
   });
+  backend.events.on('market:updates', (e) => {
+    void refreshUpdates();
+    if (e.notify.length)
+      notify({
+        level: 'info',
+        title: t('market.updateAvailable'),
+        detail: t('market.updatesBody', { count: e.notify.length }),
+      });
+  });
+  void refreshUpdates();
+  setTimeout(() => {
+    if (get(state).settings['plugins.autoCheckUpdates'] !== false)
+      backend.market.checkUpdates(true).catch(() => {});
+  }, 5000);
   editorHost.onDidChangeCurrent((a) => {
     mutate((s) => {
       s.article = a;
@@ -791,7 +914,13 @@ export async function initialize() {
     'Mod+Shift+F',
   );
   add('openSettings', '打开设置', () => openSettingsPage(), 'Mod+,');
-  add('openPluginManager', '打开插件管理', () => openSettingsPage('plugins'));
+  add('openPluginManager', '打开已安装插件', () => openSettingsPage('plugins'));
+  add('openPluginMarket', '打开插件市场', () => openSettingsPage('market'));
+  add('checkPluginUpdates', '检查插件更新', async () => {
+    await backend.market.checkUpdates(false);
+    await refreshUpdates();
+  });
+  add('installPluginFromUrl', '从 URL 安装插件', () => openUrlInstall());
   add('switchTheme', t('commands.theme'), () => {
     const choices = [
       { id: 'system', name: t('settings.system') },

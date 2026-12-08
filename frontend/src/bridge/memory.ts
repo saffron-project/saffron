@@ -491,7 +491,10 @@ export function createMemoryBackend(
             manifest: manifestOf(e, version) as PluginInfo['manifest'],
             source: 'user',
             version,
-            origin: { kind: e.official ? 'official' : 'community', ref: e.repository },
+            origin: {
+              kind: e.official ? 'official' : 'community',
+              ref: e.repository,
+            },
             enabled: true,
             removable: true,
             locked: false,
