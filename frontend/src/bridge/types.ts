@@ -58,10 +58,60 @@ export interface PluginInfo {
   id: string;
   manifest: Manifest | null;
   source: 'builtin' | 'user';
+  version: string;
+  origin: PluginOrigin;
   enabled: boolean;
   removable: boolean;
   locked: boolean;
   error?: string;
+}
+export interface PluginOrigin {
+  kind: 'builtin' | 'folder' | 'official' | 'community' | 'url';
+  ref?: string;
+}
+export interface MarketPackage {
+  version: string;
+  apiVersion: number;
+  minAppVersion: string;
+  publishedAt: string;
+  size: number;
+}
+export interface MarketEntry {
+  id: string;
+  name: string;
+  author: string;
+  description: string;
+  type: 'editor' | 'publish' | 'feature' | 'theme';
+  repository: string;
+  official: boolean;
+  latest: MarketPackage | null;
+  installed?: string;
+  state: 'none' | 'installed' | 'update' | 'incompatible';
+}
+export interface MarketCatalog {
+  entries: MarketEntry[];
+  fetchedAt: string;
+  stale: boolean;
+}
+export interface MarketPreview {
+  token: string;
+  id: string;
+  name: string;
+  version: string;
+  author: string;
+  source: string;
+  installed?: string;
+}
+export interface MarketUpdate {
+  id: string;
+  from: string;
+  to: string;
+  notify: boolean;
+}
+export interface MarketCheckResult {
+  updates: MarketUpdate[];
+  checkedAt: string;
+  skipped: boolean;
 }
 export interface NetproxyRequest {
   pluginId: string;
@@ -117,6 +167,7 @@ export interface EventMap {
   'document:removed': { path: string };
   'settings:changed': { scope: string; key: string; value: unknown };
   'plugin:changed': { id: string };
+  'market:updates': { count: number; notify: string[] };
 }
 export type UiDialogEvent =
   | {
@@ -202,6 +253,17 @@ export interface Backend {
     storageDelete(i: string, k: string): Promise<void>;
   };
   netproxy: { fetch(r: NetproxyRequest): Promise<NetproxyResponse> };
+  market: {
+    catalog(refresh: boolean): Promise<MarketCatalog>;
+    install(id: string): Promise<PluginInfo>;
+    update(id: string): Promise<PluginInfo>;
+    resolve(url: string): Promise<MarketPreview>;
+    installPreview(token: string): Promise<PluginInfo>;
+    discardPreview(token: string): Promise<void>;
+    readme(id: string): Promise<string>;
+    checkUpdates(auto: boolean): Promise<MarketCheckResult>;
+    updates(): Promise<MarketUpdate[]>;
+  };
   platform: {
     os(): Promise<'darwin' | 'windows' | 'linux'>;
     secretGet(i: string, k: string): Promise<string | null>;
@@ -226,12 +288,18 @@ export interface MemorySeed {
   settings?: Record<string, Record<string, unknown>>;
   appState?: Record<string, unknown>;
   plugins?: PluginInfo[];
+  market?: {
+    catalog?: MarketCatalog;
+    updates?: MarketUpdate[];
+    readmes?: Record<string, string>;
+  };
   os?: 'darwin' | 'windows' | 'linux';
 }
 export interface MemoryControl {
   writeExternal(p: string, c: string): void;
   windowActions(): string[];
   failNextSave(c: ErrorCode, p?: ErrorParams): void;
+  failNextMarket(c: ErrorCode, p?: ErrorParams): void;
   setFetchHandler(
     h:
       | ((r: NetproxyRequest) => NetproxyResponse | Promise<NetproxyResponse>)

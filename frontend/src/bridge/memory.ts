@@ -7,6 +7,9 @@ import { fail } from './errors';
 import type {
   Backend,
   Doc,
+  MarketCatalog,
+  MarketEntry,
+  MarketUpdate,
   MemoryControl,
   MemorySeed,
   NetproxyRequest,
@@ -50,6 +53,7 @@ export function createMemoryBackend(
     secrets = new Map<string, string>();
   let plugins = structuredClone(seed.plugins || []),
     failure: { code: ErrorCode; params?: ErrorParams } | null = null,
+    marketFailure: { code: ErrorCode; params?: ErrorParams } | null = null,
     fetcher:
       | ((r: NetproxyRequest) => NetproxyResponse | Promise<NetproxyResponse>)
       | null = null,
@@ -153,6 +157,11 @@ export function createMemoryBackend(
       ),
     );
   }
+  const bump = (v: string) => {
+    const parts = v.split('.');
+    parts[2] = String((parseInt(parts[2], 10) || 0) + 1);
+    return parts.join('.');
+  };
   const backend: Backend & { control: MemoryControl } = {
     app: {
       openPluginWindow: async (pluginId, viewId) => ({
@@ -421,6 +430,168 @@ export function createMemoryBackend(
         delete storage[i]?.[k];
       },
     },
+    market: (() => {
+      let updates: MarketUpdate[] = structuredClone(seed.market?.updates || []);
+      const previews = new Map<string, PluginInfo>();
+      let serial = 0;
+      const failOnce = () => {
+        if (!marketFailure) return false;
+        const f = marketFailure;
+        marketFailure = null;
+        fail(f.code, f.params);
+        return true;
+      };
+      const entryOf = (id: string) =>
+        seed.market?.catalog?.entries.find((e) => e.id === id);
+      const manifestOf = (e: MarketEntry, version: string) => ({
+        id: e.id,
+        name: e.name,
+        version,
+        apiVersion: 1,
+        type: e.type,
+        main: e.type === 'theme' ? '' : 'main.js',
+        author: e.author,
+        description: e.description,
+        repository: e.repository,
+      });
+      const withState = (): MarketCatalog => {
+        const entries = (seed.market?.catalog?.entries || []).map((e) => {
+          const installed = plugins.find((p) => p.id === e.id);
+          const out: MarketEntry = { ...e };
+          delete out.installed;
+          if (!installed) {
+            out.state = e.latest ? 'none' : 'incompatible';
+          } else {
+            out.installed = installed.version;
+            out.state =
+              e.latest && e.latest.version !== installed.version
+                ? 'update'
+                : 'installed';
+          }
+          return out;
+        });
+        return {
+          entries,
+          fetchedAt: seed.market?.catalog?.fetchedAt || '',
+          stale: seed.market?.catalog?.stale || false,
+        };
+      };
+      const installEntry = (id: string) => {
+        const e = entryOf(id);
+        if (!e) fail('not_found');
+        if (!e.latest) fail('unsupported');
+        const version = e.latest.version;
+        const existing = plugins.find((p) => p.id === id);
+        if (existing) {
+          existing.version = version;
+          if (existing.manifest) existing.manifest.version = version;
+        } else {
+          plugins.push({
+            id,
+            manifest: manifestOf(e, version) as PluginInfo['manifest'],
+            source: 'user',
+            version,
+            origin: { kind: e.official ? 'official' : 'community', ref: e.repository },
+            enabled: true,
+            removable: true,
+            locked: false,
+          });
+        }
+        updates = updates.filter((u) => u.id !== id);
+        emit('plugin:changed', { id });
+        emit('market:updates', { count: updates.length, notify: [] });
+        return structuredClone(plugins.find((p) => p.id === id)!);
+      };
+      return {
+        catalog: async () => {
+          failOnce();
+          return withState();
+        },
+        install: async (id) => {
+          failOnce();
+          return installEntry(id);
+        },
+        update: async (id) => {
+          failOnce();
+          const p = plugins.find((p) => p.id === id);
+          if (!p) fail('not_found');
+          if (p.origin.kind === 'url') {
+            p.version = bump(p.version);
+            if (p.manifest) p.manifest.version = p.version;
+            updates = updates.filter((u) => u.id !== id);
+            emit('plugin:changed', { id });
+            emit('market:updates', { count: updates.length, notify: [] });
+            return structuredClone(p);
+          }
+          return installEntry(id);
+        },
+        resolve: async (url) => {
+          failOnce();
+          if (!/^https:/.test(url)) fail('invalid', { reason: 'https' });
+          const id = 'preview.plugin';
+          const token = `token-${++serial}`;
+          previews.set(token, {
+            id,
+            manifest: {
+              id,
+              name: 'URL 插件',
+              version: '1.0.0',
+              apiVersion: 1,
+              type: 'feature',
+              main: 'main.js',
+            } as PluginInfo['manifest'],
+            source: 'user',
+            version: '1.0.0',
+            origin: { kind: 'url', ref: url },
+            enabled: true,
+            removable: true,
+            locked: false,
+          });
+          const installed = plugins.find((p) => p.id === id);
+          return {
+            token,
+            id,
+            name: 'URL 插件',
+            version: '1.0.0',
+            author: '',
+            source: url,
+            installed: installed?.version,
+          };
+        },
+        installPreview: async (token) => {
+          failOnce();
+          const p = previews.get(token);
+          if (!p) fail('not_found');
+          previews.delete(token);
+          const existing = plugins.find((x) => x.id === p.id);
+          if (existing) {
+            existing.version = p.version;
+            if (existing.manifest) existing.manifest.version = p.version;
+          } else plugins.push(p);
+          updates = updates.filter((u) => u.id !== p.id);
+          emit('plugin:changed', { id: p.id });
+          emit('market:updates', { count: updates.length, notify: [] });
+          return structuredClone(p);
+        },
+        discardPreview: async (token) => {
+          previews.delete(token);
+        },
+        readme: async (id) => {
+          failOnce();
+          return seed.market?.readmes?.[id] || '';
+        },
+        checkUpdates: async () => {
+          failOnce();
+          emit('market:updates', { count: updates.length, notify: [] });
+          return {
+            updates: structuredClone(updates),
+            checkedAt: new Date().toISOString(),
+            skipped: false,
+          };
+        },
+        updates: async () => structuredClone(updates),
+      };
+    })(),
     netproxy: {
       fetch: async (r) => {
         if (!fetcher) fail('network');
@@ -456,6 +627,9 @@ export function createMemoryBackend(
       },
       failNextSave: (code, params) => {
         failure = { code, params };
+      },
+      failNextMarket: (code, params) => {
+        marketFailure = { code, params };
       },
       setFetchHandler: (h) => {
         fetcher = h;

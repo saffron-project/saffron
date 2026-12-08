@@ -28,6 +28,7 @@ export function createWailsBackend(options: WailsOptions = {}): Backend {
         'appstate',
         'plugin',
         'netproxy',
+        'market',
         'platform',
       ].map((n) => [n, `saffron/internal/${n}.Binding`]),
     ),
@@ -67,8 +68,10 @@ export function createWailsBackend(options: WailsOptions = {}): Backend {
                   skipped: value.skipped || [],
                 };
               if (
-                service === 'plugin' &&
-                ['list', 'installFromDir'].includes(method)
+                (service === 'plugin' &&
+                  ['list', 'installFromDir'].includes(method)) ||
+                (service === 'market' &&
+                  ['install', 'update', 'installPreview'].includes(method))
               ) {
                 const parse = (p: PluginInfo) => {
                   try {
