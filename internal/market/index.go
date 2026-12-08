@@ -40,6 +40,21 @@ type indexPlugin struct {
 	Official    bool           `json:"official"`
 	Versions    []indexVersion `json:"versions"`
 }
+type indexPluginRaw struct {
+	ID          string            `json:"id"`
+	Name        string            `json:"name"`
+	Author      string            `json:"author"`
+	Description string            `json:"description"`
+	Type        string            `json:"type"`
+	Repository  string            `json:"repository"`
+	Official    bool              `json:"official"`
+	Versions    []json.RawMessage `json:"versions"`
+}
+type indexDocRaw struct {
+	Schema      int               `json:"schema"`
+	GeneratedAt string            `json:"generatedAt"`
+	Plugins     []json.RawMessage `json:"plugins"`
+}
 type indexDoc struct {
 	Schema      int           `json:"schema"`
 	GeneratedAt string        `json:"generatedAt"`
@@ -51,39 +66,55 @@ func parseIndex(raw []byte, testHTTP bool) (*indexDoc, error) {
 	if len(raw) > 10*1024*1024 {
 		return nil, apperr.New(apperr.Invalid, "index larger than 10 MB")
 	}
-	var doc indexDoc
-	if e := json.Unmarshal(raw, &doc); e != nil {
+	var wire indexDocRaw
+	if e := json.Unmarshal(raw, &wire); e != nil {
 		return nil, apperr.Wrap(apperr.Invalid, "index is not valid JSON", e)
 	}
-	if doc.Schema != 1 {
+	if wire.Schema != 1 {
 		return nil, apperr.New(apperr.Invalid, "index schema not supported")
 	}
-	if _, e := time.Parse(time.RFC3339, doc.GeneratedAt); e != nil {
+	if _, e := time.Parse(time.RFC3339, wire.GeneratedAt); e != nil {
 		return nil, apperr.New(apperr.Invalid, "index generation time is invalid")
 	}
-	kept := doc.Plugins[:0]
-	for _, p := range doc.Plugins {
+	doc := &indexDoc{Schema: wire.Schema, GeneratedAt: wire.GeneratedAt}
+	for _, rawPlugin := range wire.Plugins {
+		var rp indexPluginRaw
+		if e := json.Unmarshal(rawPlugin, &rp); e != nil {
+			slog.Warn("market: dropping invalid index entry", "error", e)
+			continue
+		}
+		p := indexPlugin{
+			ID:          rp.ID,
+			Name:        rp.Name,
+			Author:      rp.Author,
+			Description: rp.Description,
+			Type:        rp.Type,
+			Repository:  rp.Repository,
+			Official:    rp.Official,
+		}
 		if !validIndexPlugin(p) {
 			slog.Warn("market: dropping invalid index entry", "id", p.ID)
 			continue
 		}
-		vs := p.Versions[:0]
-		for _, v := range p.Versions {
+		for _, rawVersion := range rp.Versions {
+			var v indexVersion
+			if e := json.Unmarshal(rawVersion, &v); e != nil {
+				slog.Warn("market: dropping invalid index version", "id", p.ID, "error", e)
+				continue
+			}
 			if validIndexVersion(v, testHTTP) {
-				vs = append(vs, v)
+				p.Versions = append(p.Versions, v)
 			} else {
 				slog.Warn("market: dropping invalid index version", "id", p.ID, "version", v.Version)
 			}
 		}
-		p.Versions = vs
 		if len(p.Versions) == 0 {
 			slog.Warn("market: dropping index entry without valid versions", "id", p.ID)
 			continue
 		}
-		kept = append(kept, p)
+		doc.Plugins = append(doc.Plugins, p)
 	}
-	doc.Plugins = kept
-	return &doc, nil
+	return doc, nil
 }
 func validIndexPlugin(p indexPlugin) bool {
 	if !pluginIDRule.MatchString(p.ID) || p.Name == "" || p.Author == "" {

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -437,7 +438,9 @@ func TestIndexValidationDropsOnlyInvalidEntriesAndVersions(t *testing.T) {
 	badRepo := indexPluginEntry("test.bad-repo", "1.0.0", pkg, nil)
 	badRepo["repository"] = "http://github.com/o/r"
 	badVersion := indexPluginEntry("test.bad-version", "1.0.0-01", pkg, nil)
-	raw := withServer(indexJSON(t, []map[string]any{good, badAuthor, badRepo, badVersion}), "https://example.com")
+	badType := indexPluginEntry("test.bad-type", "1.0.0", pkg, nil)
+	badType["official"] = "false"
+	raw := withServer(indexJSON(t, []map[string]any{good, badAuthor, badRepo, badVersion, badType}), "https://example.com")
 	doc, e := parseIndex(raw, false)
 	if e != nil {
 		t.Fatal(e)
@@ -448,7 +451,10 @@ func TestIndexValidationDropsOnlyInvalidEntriesAndVersions(t *testing.T) {
 	badSemver := indexPluginEntry("test.ok", "1.0.0-01", pkg, nil)
 	goodSemver := indexPluginEntry("test.ok", "1.0.0", pkg, nil)
 	entry := indexPluginEntry("test.ok", "1.0.0", pkg, nil)
-	entry["versions"] = []any{badSemver["versions"].([]any)[0], goodSemver["versions"].([]any)[0]}
+	badVersionType := goodSemver["versions"].([]any)[0].(map[string]any)
+	badVersionType = maps.Clone(badVersionType)
+	badVersionType["size"] = "123"
+	entry["versions"] = []any{badSemver["versions"].([]any)[0], badVersionType, goodSemver["versions"].([]any)[0]}
 	raw = withServer(indexJSON(t, []map[string]any{entry}), "https://example.com")
 	doc, e = parseIndex(raw, false)
 	if e != nil {
