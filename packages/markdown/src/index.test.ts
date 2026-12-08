@@ -63,6 +63,39 @@ describe('Markdown contract', () => {
     expect(JSON.stringify(tree)).not.toContain('footnoteDefinition');
     expect(toHtml(tree)).not.toContain('data-footnote');
   });
+  it('sanitizes untrusted markdown', () => {
+    const dirty = parse(
+      [
+        '# Title',
+        '',
+        '<script>alert(1)</script>',
+        '',
+        '<img src=x onerror=alert(1)>',
+        '',
+        '[js](javascript:alert(1)) [ok](https://a.b) [mail](mailto:a@b.c) [rel](./x) [ref][r] [badref][b]',
+        '',
+        '![good](https://img/x.png) ![bad](http://img/x.png) ![jsimg](javascript:x) ![refimg][ri]',
+        '',
+        '[r]: https://ref.ok',
+        '[b]: javascript:bad',
+        '[ri]: https://ref.img/x.png',
+      ].join('\n'),
+    );
+    const html = toHtml(dirty, { untrusted: true });
+    expect(html).not.toContain('<script');
+    expect(html).not.toContain('onerror');
+    expect(html).not.toContain('javascript:');
+    expect(html).toContain('href="https://a.b"');
+    expect(html).toContain('href="mailto:a@b.c"');
+    expect(html).toContain('href="https://ref.ok"');
+    expect(html).toContain('src="https://img/x.png"');
+    expect(html).toContain('src="https://ref.img/x.png"');
+    expect(html).not.toContain('src="http://img/x.png"');
+    expect(html).toContain('<p>js ');
+    expect(html).not.toMatch(/<a[^>]*>js<\/a>/);
+    const raw = toHtml(dirty);
+    expect(raw).toContain('<script>');
+  });
   it('counts 100k characters within 300ms', () => {
     const start = performance.now();
     expect(wordCount(parse('中'.repeat(100000)))).toBe(100000);
