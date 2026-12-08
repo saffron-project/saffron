@@ -751,6 +751,8 @@ export async function initialize() {
         level: 'info',
         title: t('market.updateAvailable'),
         detail: t('market.updatesBody', { count: e.notify.length }),
+        actionLabel: '查看',
+        actionCommand: 'core.openPluginManager',
       });
   });
   void refreshUpdates();

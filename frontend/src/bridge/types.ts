@@ -149,6 +149,8 @@ export interface Notice {
   title: string;
   detail?: string;
   pluginId?: string;
+  actionLabel?: string;
+  actionCommand?: string;
 }
 export interface EventMap {
   'app:flush': {};

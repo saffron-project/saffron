@@ -293,9 +293,11 @@ async function backToMarket() {
   await tick();
   if (spage) spage.scrollTop = marketScroll;
 }
-function openDetail(id: string) {
+async function openDetail(id: string) {
   marketScroll = spage?.scrollTop || 0;
   detailId = id;
+  await tick();
+  if (spage) spage.scrollTop = 0;
 }
 function readmeClick(event: MouseEvent) {
   const link = (event.target as HTMLElement).closest('a');
@@ -409,7 +411,7 @@ function versionLine(entry: MarketEntry) {
         {:else if !filteredEntries.length}<div class="supd">{t('market.noMatch')}</div>
         {:else}<div class="mlist">
           {#each filteredEntries as e (e.id)}
-            <div class="mrow" role="button" tabindex="0" onclick={() => openDetail(e.id)} onkeydown={(ev) => ev.key === 'Enter' && ev.target === ev.currentTarget && openDetail(e.id)}>
+            <div class="mrow" role="button" tabindex="0" onclick={() => void openDetail(e.id)} onkeydown={(ev) => ev.key === 'Enter' && ev.target === ev.currentTarget && void openDetail(e.id)}>
               <div class="srow">
                 <span class="lbl"><span class="nm">{e.name}</span></span>
                 <span class="meta">{e.author}{e.latest ? ` · ${e.latest.version}` : ''}</span>
