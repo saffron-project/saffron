@@ -11,6 +11,7 @@ import { openMenu } from '../ui-kit/menu';
 import ViewRenderer from '../ui-kit/ViewRenderer.svelte';
 import {
   marketDetailTitle,
+  openInstalledPlugin,
   openSettingsPage,
   openUrlInstall,
   registry,
@@ -38,6 +39,7 @@ let busy = $state<Record<string, 'install' | 'update'>>({});
 let actionErrors = $state<Record<string, string>>({});
 let checkError = $state('');
 let checking = $state(false);
+let checkState = $state<'idle' | 'checking' | 'current' | 'failed'>('idle');
 let updatingAll = $state(false);
 let readmeHtml = $state('');
 let readmeError = $state('');
@@ -89,9 +91,11 @@ $effect(() => {
     void backend.settings.getAll(page.pluginId).then((v) => (values = v));
 });
 $effect(() => {
+  if ($shellState.settingsPage !== 'plugins') checkState = 'idle';
   if ($shellState.settingsPage !== 'market') {
     detailId = '';
     marketDetailTitle.set('');
+    marketRequested = false;
     return;
   }
   if (!marketRequested) {
@@ -173,11 +177,14 @@ async function loadCatalog() {
 }
 async function checkUpdates() {
   checking = true;
+  checkState = 'checking';
   checkError = '';
   try {
-    await backend.market.checkUpdates(false);
+    const result = await backend.market.checkUpdates(false);
+    checkState = result.updates.length ? 'idle' : 'current';
   } catch (e) {
     checkError = marketReason(e);
+    checkState = 'failed';
   } finally {
     checking = false;
   }
@@ -279,7 +286,10 @@ function installMenu(event: MouseEvent) {
           void backend.platform
             .pickFolder('安装插件')
             .then(async (p) => {
-              if (p) await backend.plugin.installFromDir(p);
+              if (p) {
+                const installedPlugin = await backend.plugin.installFromDir(p);
+                openInstalledPlugin(installedPlugin.id);
+              }
             })
             .catch(report);
         },
@@ -355,7 +365,7 @@ function versionLine(entry: MarketEntry) {
       <div class="top">
         <h1>{$shellState.settingsPage === 'general' ? t('settings.general') : $shellState.settingsPage === 'plugins' ? t('settings.plugins') : $shellState.settingsPage === 'market' ? t('settings.market') : plugin?.manifest?.name || page?.name}</h1>
         {#if $shellState.settingsPage === 'plugins'}
-          <button class="btn text" onclick={() => void checkUpdates()} disabled={checking}>{checking ? t('market.updating') : t('settings.checkUpdates')}</button>
+          <button class="btn text" onclick={() => void checkUpdates()} disabled={checking}>{checking ? '检查更新中…' : t('settings.checkUpdates')}</button>
           <button class="btn text" onclick={installMenu}>{t('market.install')}</button>
         {:else if $shellState.settingsPage === 'market'}
           <button class="btn text" onclick={() => openUrlInstall()}>{t('settings.installUrl')}</button>
@@ -372,13 +382,13 @@ function versionLine(entry: MarketEntry) {
 
     {:else if $shellState.settingsPage === 'plugins'}
       {#if $shellState.updates.length}<div class="srow updline"><span class="lbl">{t('settings.updatesAvailable', { count: $shellState.updates.length })}</span><button class="btn text sm" disabled={updatingAll} onclick={() => void updateAll()}>{t('settings.updateAll')}</button></div>{/if}
-      {#if checkError}<div class="tone-accent">{checkError}</div>{/if}
+      {#if checkState !== 'idle'}<div class="srow updline"><span class="lbl" class:tone-accent={checkState === 'failed'}>{checkState === 'checking' ? '检查更新中…' : checkState === 'current' ? '已是最新' : `检查失败 · ${checkError}`}</span>{#if checkState === 'failed'}<button class="btn text sm" onclick={() => void checkUpdates()}>重试</button>{/if}</div>{/if}
       {#each $shellState.plugins as p (p.id)}
         {@const upd = $shellState.updates.find((u) => u.id === p.id)}
-        <div class="srow plugin-row">
+        <div class="srow plugin-row" data-plugin-id={p.id}>
           <span class="lbl"><span class="nm">{p.manifest?.name || p.id}</span><span class="meta">{originNames[p.origin.kind] || p.origin.kind} · {p.version}</span>{#if actionErrors[p.id]}<span class="tone-accent">{actionErrors[p.id]}</span>{/if}</span>
           {#if p.error}<span class="tone-accent">{p.error}</span>{/if}
-          {#if upd}<button class="btn text sm" disabled={!!busy[p.id]} onclick={() => void updatePlugin(p.id)}>{busy[p.id] === 'update' ? t('market.updating') : t('market.updateTo', { version: upd.to })}</button>{/if}
+          {#if upd}<button class="btn text sm" disabled={!!busy[p.id]} onclick={() => void updatePlugin(p.id)}>{busy[p.id] === 'update' ? t('market.updating') : actionErrors[p.id] ? '重试' : t('market.updateTo', { version: upd.to })}</button>{/if}
           {#if p.manifest?.contributes?.settings?.length || p.manifest?.contributes?.settingsPage}<button class="btn text sm" onclick={() => openSettingsPage(p.id)}>{t('market.pluginSettings')}</button>{/if}
           {#if p.removable}<button class="btn text sm" onclick={() => void uninstallPlugin(p.id)}>{t('market.uninstall')}</button>{/if}
           <span class="type">{typeNames[p.manifest?.type || 'feature']}</span>

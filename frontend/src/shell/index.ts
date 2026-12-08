@@ -203,6 +203,14 @@ export function openSettingsPage(pluginId?: string) {
     }),
   );
 }
+export function openInstalledPlugin(id: string) {
+  openSettingsPage('plugins');
+  setTimeout(() => {
+    document
+      .querySelector(`[data-plugin-id="${CSS.escape(id)}"]`)
+      ?.scrollIntoView({ block: 'center' });
+  }, 80);
+}
 export function closeSettingsPage() {
   transitionState(() =>
     mutate((s) => {
@@ -548,6 +556,7 @@ export function openUrlInstall() {
   let token = '',
     resolved = false,
     closed = false,
+    pending = false,
     current: import('../bridge').MarketPreview | null = null,
     entered = '';
   const inputView = (error = '', value = entered): DialogSpec['view'] => ({
@@ -627,11 +636,12 @@ export function openUrlInstall() {
   const install = async () => {
     if (!token) return;
     try {
-      await backend.market.installPreview(token);
+      const installedPlugin = await backend.market.installPreview(token);
       resolved = false;
       token = '';
       current = null;
       handle.close({ button: 'install', values: {} });
+      openInstalledPlugin(installedPlugin.id);
     } catch (e) {
       const err = normalizeError(e);
       showPreview(errorText(err.code, { ...err.params, context: 'market' }));
@@ -644,11 +654,12 @@ export function openUrlInstall() {
       buttons: inputButtons(),
       busyButton: 'fetch',
       onBusyClick: (values) => {
+        if (pending) return;
+        pending = true;
         if (!resolved) {
           entered = String(values.url || '');
-          void resolve(entered);
-        }
-        else void install();
+          void resolve(entered).finally(() => (pending = false));
+        } else void install().finally(() => (pending = false));
       },
     },
     {},
@@ -658,6 +669,12 @@ export function openUrlInstall() {
     },
     () => {},
   );
+}
+export function scheduleMarketAutoCheck() {
+  setTimeout(() => {
+    if (get(state).settings['plugins.autoCheckUpdates'] !== false)
+      backend.market.checkUpdates(true).catch(() => {});
+  }, 5000);
 }
 export async function initialize() {
   backend.events.on('app:notice', notify);
@@ -750,17 +767,12 @@ export async function initialize() {
     if (e.notify.length)
       notify({
         level: 'info',
-        title: t('market.updateAvailable'),
-        detail: t('market.updatesBody', { count: e.notify.length }),
+        title: t('market.updatesBody', { count: e.notify.length }),
         actionLabel: '查看',
         actionCommand: 'core.openPluginManager',
       });
   });
   void refreshUpdates();
-  setTimeout(() => {
-    if (get(state).settings['plugins.autoCheckUpdates'] !== false)
-      backend.market.checkUpdates(true).catch(() => {});
-  }, 5000);
   editorHost.onDidChangeCurrent((a) => {
     mutate((s) => {
       s.article = a;

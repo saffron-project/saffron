@@ -162,6 +162,12 @@ export function createMemoryBackend(
     parts[2] = String((parseInt(parts[2], 10) || 0) + 1);
     return parts.join('.');
   };
+  const compareVersions = (a: string, b: string) => {
+    const pa = a.split('.').map((x) => parseInt(x, 10) || 0);
+    const pb = b.split('.').map((x) => parseInt(x, 10) || 0);
+    for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
+    return 0;
+  };
   const backend: Backend & { control: MemoryControl } = {
     app: {
       openPluginWindow: async (pluginId, viewId) => ({
@@ -434,6 +440,7 @@ export function createMemoryBackend(
       let updates: MarketUpdate[] = structuredClone(seed.market?.updates || []);
       const previews = new Map<string, PluginInfo>();
       let serial = 0;
+      const notified = new Set<string>();
       const failOnce = () => {
         if (!marketFailure) return false;
         const f = marketFailure;
@@ -464,7 +471,7 @@ export function createMemoryBackend(
           } else {
             out.installed = installed.version;
             out.state =
-              e.latest && e.latest.version !== installed.version
+              e.latest && compareVersions(e.latest.version, installed.version) > 0
                 ? 'update'
                 : 'installed';
           }
@@ -501,13 +508,14 @@ export function createMemoryBackend(
           });
         }
         updates = updates.filter((u) => u.id !== id);
+        notified.delete(id);
         emit('plugin:changed', { id });
         emit('market:updates', { count: updates.length, notify: [] });
         return structuredClone(plugins.find((p) => p.id === id)!);
       };
       return {
-        catalog: async () => {
-          failOnce();
+        catalog: async (refresh) => {
+          if (refresh) failOnce();
           return withState();
         },
         install: async (id) => {
@@ -518,6 +526,7 @@ export function createMemoryBackend(
           failOnce();
           const p = plugins.find((p) => p.id === id);
           if (!p) fail('not_found');
+          if (p.origin.kind === 'folder') fail('unsupported');
           if (p.origin.kind === 'url') {
             p.version = bump(p.version);
             if (p.manifest) p.manifest.version = p.version;
@@ -569,6 +578,7 @@ export function createMemoryBackend(
           const existing = plugins.find((x) => x.id === p.id);
           if (existing) {
             existing.version = p.version;
+            existing.origin = { ...p.origin };
             if (existing.manifest) existing.manifest.version = p.version;
           } else plugins.push(p);
           updates = updates.filter((u) => u.id !== p.id);
@@ -585,7 +595,14 @@ export function createMemoryBackend(
         },
         checkUpdates: async () => {
           failOnce();
-          emit('market:updates', { count: updates.length, notify: [] });
+          const notify = updates
+            .filter((u) => !notified.has(u.id + '@' + u.to))
+            .map((u) => u.id);
+          notify.forEach((id) => {
+            const u = updates.find((x) => x.id === id);
+            if (u) notified.add(u.id + '@' + u.to);
+          });
+          emit('market:updates', { count: updates.length, notify });
           return {
             updates: structuredClone(updates),
             checkedAt: new Date().toISOString(),
