@@ -1,6 +1,6 @@
 # shell Spec
 
-模块：`frontend/src/shell/` · 需求：WS-1 ~ WS-3、UI-1 ~ UI-7、PH-2、PL-3、PL-5 · 界面：`docs/design.md` §A1 ~ §A4、§B1、§B2、§B4、§C1、§C3、§D6、§D7、§设置页、§E1 ~ §E3
+模块：`frontend/src/shell/` · 需求：WS-1 ~ WS-3、UI-1 ~ UI-7、PH-2、PL-3、PL-5、MK-1 ~ MK-7、MK-11 · 界面：`docs/design.md` §A1 ~ §A4、§B1、§B2、§B4、§C1、§C3、§D6 ~ §D8、§设置页、§E1 ~ §E5
 
 ## 职责
 
@@ -15,6 +15,7 @@
 3. 应用主题（§主题）与布局，渲染外壳，并显示取出的启动通知。
 4. 有 `library` 时 `workspace.open`；失败（文件夹已不存在）时进入 A4 并通知。有 `lastArticle` 且属于该文章库时 `editorHost.openArticle`（WS-1）；文章已不存在时进入「未打开文章」状态（A4-2）。
 5. 文章可输入后调用 `app.markReady()`，再由 `main.ts` 调用 `pluginHost.start()`；没有打开文章时（首次启动或未恢复文章）在外壳首轮渲染后直接调用 `pluginHost.start()`，插件不等文章（PL-2）。
+6. 主窗口在第 5 步之后延迟 5 秒，若设置 `plugins.autoCheckUpdates` 为 `true`，调用 `market.checkUpdates(true)`（MK-6；24 小时节流由 `market` 负责）。失败只写日志，不通知。
 
 ## 平台顶栏
 
@@ -103,8 +104,12 @@ interface LayoutState {                        // 存于 appstate.layout
 ## 设置页（UI-7）
 
 - 主窗口中的独立视图，进入与返回按 `docs/design.md` §设置页。文章列表与设置导航共享 `files-pane` 视图过渡，两者位置与尺寸一致时左栏不得跳动。
-- 通用（E1）：当前文章库（`[更改…]` 执行 `core.openLibrary`）、主题、编辑器插件、显示底栏，分别读写 `settings` 的 `theme`、`editor`、`statusBar.visible`；主题与编辑器的选项不超过 3 个时用分段选择，超过时用下拉框（与插件设置项的规则一致）。
-- 插件管理（E2）：`plugin.list()` 的结果；开关调用 `plugin.setEnabled`，返回 `locked` 时开关复原；`[从文件夹安装…]` 用 `platform.pickFolder` 后 `plugin.installFromDir`；`[卸载]` 调用 `plugin.uninstall`。
+- 通用（E1）：当前文章库（`[更改…]` 执行 `core.openLibrary`）、主题、编辑器插件、显示底栏、自动检查更新，分别读写 `settings` 的 `theme`、`editor`、`statusBar.visible`、`plugins.autoCheckUpdates`；主题与编辑器的选项不超过 3 个时用分段选择，超过时用下拉框（与插件设置项的规则一致）。
+- 已安装插件（E2）：`plugin.list()` 的结果，「来源 · 版本」取 `origin.kind` 与 `version`（MK-1）；开关调用 `plugin.setEnabled`，返回 `locked` 时开关复原；`[卸载]` 调用 `plugin.uninstall`。`[安装 v]` 菜单中「从文件夹安装…」用 `platform.pickFolder` 后 `plugin.installFromDir`，「从 URL 安装…」执行 `core.installPluginFromUrl`。
+- 插件更新（E2，MK-6 ~ MK-8）：进入 E2 时用 `market.updates()` 渲染更新按钮，订阅 `market:updates` 刷新；`[检查更新]` 调用 `market.checkUpdates(false)`；`[更新到 x.y.z]` 调用 `market.update(id)`，`[全部更新]` 对每个可更新插件依次调用，单个失败只在该行显示原因（`i18n.errorText`，`params.context = "market"`）。导航中「已安装插件」的计数为当前可更新数量。
+- 插件市场（E4）：进入时先 `market.catalog(false)` 渲染，再 `market.catalog(true)` 刷新；结果 `stale` 且无条目时显示加载失败（E4-ERR）。分组、搜索与状态按 `Entry.official`、`Entry.state` 在前端计算，不再请求。`[安装]` / `[更新]` 调用 `market.install(id)`；完成后重新 `market.catalog(false)`。
+- 插件详情（E5）：数据取自同一份 `Catalog`，不单独请求；`[卸载]` 调用 `plugin.uninstall`；「仓库」调用 `platform.openExternal`。返回 E4 时恢复分组、搜索词与滚动位置（只在本次运行内保存，不写 `appstate`）。
+- 从 URL 安装（D8）：`[获取]` 调用 `market.resolve(url)`；第二步 `[安装]` 调用 `market.installPreview(token)`；对话框以取消、Esc 或背景点击关闭时调用 `market.discardPreview(token)`。
 - 插件设置（E3）：先渲染清单声明的设置项，再渲染插件的 `settingsPage` 视图。清单声明式设置项由 `shell` 按 `SettingDecl` 校验类型、枚举与数值范围后才调用 `settings.set`；非法值不写入并显示原因。
 - 搜索：匹配核心设置项名称、插件清单中 `settings[].title` 与 `settingsPage.keywords`；只保留含匹配项的分类（UI-7）。
 - 修改即写入 `settings`，各窗口收到 `settings:changed` 后生效，无需重启。
@@ -119,6 +124,7 @@ interface LayoutState {                        // 存于 appstate.layout
 
 - 通知（D7 等）从右下角叠放，不抢焦点；启动时若收到 `app:notice`（如数据库损坏后重置）也按通知显示。插件出错的通知带「详情」「停用插件」（`docs/specs/frontend/plugin-host.md` §故障隔离）。布局连续过渡期间，通知保持原位，不受过渡画面的交叉淡化影响，并显示在过渡画面之上。
 - 对话框宿主：同一时间只显示一个对话框，后来的排队；核心对话框（D3 等）与插件对话框共用。
+- 收到 `market:updates` 且 `notify` 非空时显示一条更新通知（`docs/design.md` §D7 末条）；「查看」打开 E2。
 
 ## 外置窗口（UI-6、C3）
 
@@ -140,4 +146,10 @@ interface LayoutState {                        // 存于 appstate.layout
 - 进入与退出设置时，文章列表与设置导航形成同一个 `files-pane` 新旧视图过渡，且左栏位置与尺寸稳定（UI-7）。
 - 发布历史面板随文章切换与追加记录刷新，点击链接调用系统浏览器（PH-2、PB-5）。
 - 断网端到端：打开文章库、编辑、自动保存、字数统计、设置、主题与发布历史全部可用（NF-4）。
+- 已安装插件显示来源与版本；内置插件版本等于应用版本且没有更新按钮（MK-1）。
+- 内存后端提供可更新插件：E2 显示计数与 `[更新到 x.y.z]`，更新后版本变化、计数减少；`failNextMarket` 下检查失败显示 E2-ERR，单个更新失败只影响该行（MK-6、MK-7）。
+- E4：官方 / 社区分组、搜索、四种状态；安装后状态变为「已安装」且插件出现在 E2 中并启用；索引不可用时 E4-ERR，有缓存时仍显示列表（MK-2、MK-4）。
+- E5 返回 E4 后分组、搜索词与滚动位置不变（MK-3）。
+- D8：非 https 显示错误并保留输入；预览显示「当前版本 → 新版本」；取消时调用 `discardPreview`（MK-5）。
+- `market:updates` 的 `notify` 非空时出现一次更新通知，「查看」打开 E2（MK-6）。
 - 截图基线：`docs/design.md` §界面清单 中的每个界面，浅色与深色。

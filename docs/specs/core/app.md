@@ -24,10 +24,15 @@ Wails v3 会注册服务上的**全部导出方法**，且方法签名必须可�
 
 1. 单实例：使用 Wails 的单实例选项；再次启动时聚焦已有主窗口，不启动第二个进程（避免两个进程同时写同一文章与数据库）。
 2. 打开 `store`；失败按 `docs/specs/core/store.md` §行为 处理。`OpenResult.Reset` 为 `true` 时把「数据库已损坏，设置与应用状态已重置」作为 `error` 级别 `Notice` 排队；`reason: "newer_version"` 是致命启动错误，提示「数据由更新版本的 Saffron 创建」并退出，不继续创建窗口。
-3. 构造服务：`settings`、`appstate`、`plugin`（执行启动扫描）、`platform`、`workspace`、`document`、`history`、`netproxy`，注入依赖（依赖方向见 `docs/architecture.md` §Go 核心模块）。
+3. 构造服务：`settings`、`appstate`、`plugin`（执行启动扫描）、`platform`、`workspace`、`document`、`history`、`netproxy`、`market`（清理暂存残留），注入依赖与应用版本号（§版本）（依赖方向见 `docs/architecture.md` §Go 核心模块）。
 4. 注册资源路由：`/plugins/` → `plugin.Service.Handler()`，`/library/` → `workspace.Service.Handler()`；其余为前端构建产物。
 5. 创建主窗口并加载 `/`。文章库的恢复由前端读取 `appstate` 后调用 `workspace.Open` 完成。
 6. 启动耗时打点（NF-2）：进程启动、窗口创建、前端报告「文章可输入」（前端调用 `MarkReady`）三个时刻写入日志。
+
+## 版本
+
+- 应用版本号以根目录 `package.json` 的 `version` 为准，构建时由 Taskfile 与发布脚本经 `-ldflags "-X main.version=<版本>"` 注入；发布标签必须等于 `v<版本>`。未注入时为 `0.0.0-dev`。
+- `app` 把版本号注入 `plugin`（内置插件版本与 `minAppVersion` 校验，MK-1）与 `market`（兼容判断，MK-4）。这是装配，不是运行期调用（`docs/architecture.md` §依赖约束）。
 
 ## 调试
 

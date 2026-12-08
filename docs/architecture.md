@@ -4,7 +4,7 @@
 
 ## 总体结构
 
-模块配合图为 `docs/assets/architecture/modules.html`（修改模块职责、模块间调用或 §关键流程 时必须读取并同步修改，修改后按 `docs/emphasis.md` §事项列表 第 6 条在浏览器中检查真实渲染）：图 1、图 2 是本文 §Go 核心模块 与 §前端模块 中主要运行时依赖关系的可视化（`libpath` 等无状态工具包省略），图 3 ~ 图 8 为关键流程的时序。依赖关系以本文文字为准，图只用于核对与理解。
+模块配合图为 `docs/assets/architecture/modules.html`（修改模块职责、模块间调用或 §关键流程 时必须读取并同步修改，修改后按 `docs/emphasis.md` §事项列表 第 6 条在浏览器中检查真实渲染）：图 1、图 2 是本文 §Go 核心模块 与 §前端模块 中主要运行时依赖关系的可视化（`libpath` 等无状态工具包省略），图 3 ~ 图 9 为关键流程的时序。依赖关系以本文文字为准，图只用于核对与理解。
 
 ## 依赖约束
 
@@ -14,7 +14,7 @@
 
 | 运行位置 | 内容 | 原因 |
 | --- | --- | --- |
-| Go 进程 | 文件读写、文件监听、SQLite、钥匙串、网络请求、系统集成、窗口管理 | 文件只能有一个写入者（见 §关键流程）；插件的网络请求绕开 WebView 的 CORS |
+| Go 进程 | 文件读写、文件监听、SQLite、钥匙串、网络请求（含插件市场的索引与插件包下载）、系统集成、窗口管理 | 文件只能有一个写入者（见 §关键流程）；插件的网络请求绕开 WebView 的 CORS |
 | 主窗口主线程 | 界面外壳、命令、编辑器插件、声明式视图渲染 | 编辑器要满足 NF-3，必须直接操作 DOM |
 | Web Worker（每个插件一个） | 功能性插件、发布插件的代码 | WKWebView / WebKitGTK 中 iframe 与主页面共用主线程，只有 Worker 能隔离卡死（PL-4） |
 | 外置窗口 | 插件视图的另一个渲染端（UI-6） | 插件代码仍在主窗口的 Worker 中运行，外置窗口只渲染与回传操作 |
@@ -29,7 +29,8 @@
 | `history` | `docs/specs/core/history.md` | `document` | 无 |
 | `settings` | `docs/specs/core/settings.md` | `store` | 向前端发出 `settings:*` 事件 |
 | `appstate` | `docs/specs/core/appstate.md` | `store` | 无 |
-| `plugin` | `docs/specs/core/plugin.md` | `store` | 内置插件嵌入资源与用户配置目录下的插件文件；向前端发出 `plugin:*` 事件 |
+| `plugin` | `docs/specs/core/plugin.md` | `store` | 内置插件嵌入资源与用户配置目录下的插件文件；向前端发出 `plugin:*` 事件；不得发网络请求，不得依赖 `market` |
+| `market` | `docs/specs/core/market.md` | `plugin`（只限 `List`、`InstallStaged`、`SetOrigin`、`APIVersion` 四个内部方法） | 向插件索引、GitHub API 与插件包地址发 HTTPS 请求；读写 `<配置目录>/market/`；向前端发出 `market:*` 事件；不得直接写插件目录、`plugins` 表或调用 `store` |
 | `netproxy` | `docs/specs/core/netproxy.md` | 无核心服务依赖 | 向平台 API 发 HTTP 请求 |
 | `platform` | `docs/specs/core/platform.md` | 无核心服务依赖 | 钥匙串、回收站、剪贴板、浏览器、文件选择框、文件管理器、WebView 开发者工具等系统 API |
 | `store` | `docs/specs/core/store.md` | 无核心服务依赖 | SQLite |
@@ -38,13 +39,14 @@
 
 上表的「无核心服务依赖」不包括通用的 `apperr`。
 
-前端 `bridge` 只能经 Wails 绑定调用 `app`、`workspace`、`document`、`history`、`settings`、`appstate`、`plugin`、`netproxy`、`platform` 的绑定方法。Go 模块不得 import 或调用前端；Go 到前端的反向通信只能使用上表列出的事件。
+前端 `bridge` 只能经 Wails 绑定调用 `app`、`workspace`、`document`、`history`、`settings`、`appstate`、`plugin`、`netproxy`、`market`、`platform` 的绑定方法。Go 模块不得 import 或调用前端；Go 到前端的反向通信只能使用上表列出的事件。
 
 划分要点：
 
 - `document` 独立于 `workspace`：文章内容的解析与写入规则（ED-3、ED-4、SV-1、WS-5）是系统中最容易出错的部分，单独成模块并只对 `document` 写入文章文件，其它模块（包括 `history`）都经它写。
 - `platform` 集中全部系统 API 调用，其他模块不直接调用操作系统，便于测试替换与三平台核对。
 - `store` 是唯一依赖 SQLite 的模块。
+- `market` 独立于 `plugin`：联网、下载、校验与解压是不可信输入的处理边界，放在单独模块中；`plugin` 保持离线，仍是插件目录与 `plugins` 表的唯一写入者，市场安装与文件夹安装共用同一套校验与原子切换（§插件市场）。`market` 也不复用 `netproxy`：`netproxy` 是插件 `ctx.net.fetch` 的后端，按插件归属记录日志、不限制目标地址；市场请求属于核心，目标只有插件索引、GitHub 与插件包地址，并且需要流式校验大小与 SHA-256。
 
 ## 前端模块
 
@@ -53,7 +55,7 @@
 | 模块 | Spec | 允许的直接依赖 / 调用 |
 | --- | --- | --- |
 | `bridge` | `docs/specs/frontend/bridge.md` | Wails 生成的绑定与事件 API、`@saffron/plugin-api` 的共享类型；不得依赖其他前端模块 |
-| `shell` | `docs/specs/frontend/shell.md` | `bridge`、`commands`、`editor-host`、`ui-kit`、`i18n`；加载主题插件提供的 CSS，但不运行主题插件代码 |
+| `shell` | `docs/specs/frontend/shell.md` | `bridge`、`commands`、`editor-host`、`ui-kit`、`i18n`；加载主题插件提供的 CSS，但不运行主题插件代码；插件市场界面（E2、E4、E5、D8）只经 `bridge` 的 `market` 与 `plugin` 绑定，不得调用 `plugin-host` |
 | `commands` | `docs/specs/frontend/commands.md` | `bridge`、`ui-kit`、`i18n`；不得依赖 `editor-host` 或 `plugin-host`，打开文章等反向操作只调用 `shell` 注册进来的回调 |
 | `editor-host` | `docs/specs/frontend/editor-host.md` | `bridge`、`@saffron/plugin-api` 的编辑器契约；按契约动态加载编辑器插件，不得依赖 `shell` 或 `ui-kit` |
 | `plugin-host` | `docs/specs/frontend/plugin-host.md` | `bridge`、`shell`、`commands`、`editor-host`、`i18n`、`@saffron/plugin-api`；创建插件 Worker 并实现 `ctx` |
@@ -115,6 +117,16 @@ Worker 插件对 `@saffron/plugin-api` 与 `@saffron/markdown` 的 import 是编
 - 每个平台的发布插件注册发布目标；便捷发布插件只通过 `ctx.publish` 列出与调用发布目标，不依赖具体平台，新装的平台插件无需改动即可加入（PB-2）。宿主按 `(targetId, accountId, path)` 串行化发布，避免并发流程都先读到「无记录」再重复创建远端文章。
 - 发布的输入是一篇文章的路径与当时的内容；发布记录按该路径写入，与之后切换到哪篇文章无关（PH-1）。
 
+### 插件市场
+
+需求见 `docs/prd.md` §插件市场，模块规则见 `docs/specs/core/market.md`。
+
+- 数据源只有一份插件索引，由独立的插件索引仓库 CI 从各插件仓库的 GitHub Release 生成（MK-9）。官方 / 社区由 CI 按仓库 owner 计算，客户端不信任插件自报。客户端信任 https 与索引中的 SHA-256：插件包无论来自哪里，都先下载到 `<配置目录>/market/staging/`，校验大小、SHA-256、zip 路径与清单后再交给 `plugin`。
+- 安装链路：`shell` → `bridge` → `market`（下载、校验、解压）→ `plugin.InstallStaged`（清单校验、`.installing` / `.backup` 原子切换、写来源）→ `plugin:changed` → `plugin-host` / `editor-host` / `shell` 按版本变化重载（图 9）。安装与更新不需要重启，沿用插件资源 URL 上的 `?v=<插件版本>` 与 `Cache-Control: no-store`。
+- 从 URL 安装分「预览」与「安装」两步，用一次性 token 绑定暂存的同一个包，保证用户确认的内容就是被安装的内容（MK-5）。
+- 内置插件不参与插件市场：版本号即应用版本，只随应用升级（MK-1）。
+- 插件的权限与沙箱仍不在范围内（`docs/prd.md` §待确认问题 第 2 条）；市场安装的插件与文件夹安装的插件运行在同一边界（§共享包与内置插件 末段）。
+
 ### 故障隔离
 
 插件抛出的错误与未捕获异常都归到该插件并通知（D7）；看门狗发现 Worker 卡死时将其终止，写作区与自动保存不受影响（PL-4）。具体规则见 `docs/specs/frontend/plugin-host.md` §故障隔离。命令可用状态采用 Worker 推送、宿主缓存的模型；宿主不能同步调用 Worker 求值。
@@ -140,13 +152,14 @@ Worker 插件对 `@saffron/plugin-api` 与 `@saffron/markdown` 的 import 是编
 ```text
 <UserConfigDir>/Saffron/        # 可用环境变量 SAFFRON_CONFIG_DIR 覆盖，见 docs/specs/core/app.md
 ├── saffron.db
-├── plugins/<id>/        # 从文件夹安装的插件（PL-3）
+├── plugins/<id>/        # 已安装插件：文件夹、插件市场与 URL 安装（PL-3、MK-4、MK-5）
+├── market/              # 插件市场：index.json（插件索引缓存）、state.json（更新检查状态）、staging/（下载与解压暂存，启动时清空）
 └── logs/
 ```
 
 ## 关键流程
 
-各流程的时序见 `docs/assets/architecture/modules.html` 图 3 ~ 图 8；各步骤的详细规则在对应模块的 Spec 中。图上表达不了的取舍：
+各流程的时序见 `docs/assets/architecture/modules.html` 图 3 ~ 图 9；各步骤的详细规则在对应模块的 Spec 中。图上表达不了的取舍：
 
 - 冲突检测用「比较后写入」而非文件锁：编辑器保存时声明自己内容所基于的磁盘版本（`baseHash`），`document` 只在版本一致时写入。文件锁在其他程序不配合时无效，而比较在任何情况下都能发现覆盖前的外部修改；代价是比较与写入之间残留一个极小的竞争窗口（已在 `docs/specs/core/document.md` §保存 中明确接受）。
 - 有未保存改动的文章切走后不关闭文档监视、不丢失内容（模型见 `docs/specs/frontend/editor-host.md` §脏文章模型），这是发布与退出前保存能对任意文章生效的前提。
@@ -167,7 +180,7 @@ saffron/
 ├── build/                    # Wails 打包配置与图标
 ├── internal/
 │   ├── app/  workspace/  libpath/  document/  history/  settings/  appstate/
-│   ├── plugin/  netproxy/  apperr/
+│   ├── plugin/  market/  netproxy/  apperr/
 │   ├── platform/             # *_darwin.go / *_windows.go / *_linux.go
 │   └── store/                # 含 migrations/
 ├── frontend/                 # 主窗口与外置窗口
@@ -231,3 +244,4 @@ saffron/
 ## 待确认问题
 
 - `site/` 文档站部署托管位置（`docs/develop.md` §文档）。
+- 插件索引的托管地址与插件索引仓库名称（`docs/specs/core/market.md` §待定）。

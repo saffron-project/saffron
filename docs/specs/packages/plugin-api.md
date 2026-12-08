@@ -12,6 +12,7 @@
 
 - `main` 必须是**单文件 bundle**：不得出现裸包名（如 `@saffron/plugin-api`）或相对路径的 `import`；运行时依赖全部打入。资源（图片、wasm 等）以 `/plugins/<id>/<路径>` 的绝对地址加载。
 - 插件的界面文案使用中文（NF-6）。
+- 插件包（插件市场与 URL 安装，MK-9、MK-10）：把插件目录的内容（不含外层文件夹）打成 zip，根目录直接是 `saffron-plugin.json`；不含符号链接；大小与文件数上限见 MK-10。发布到插件市场时以 GitHub Release asset 上传，Release 标签为 `v<version>`，与清单 `version` 一致。
 
 ## 共享错误
 
@@ -45,6 +46,10 @@ interface Manifest {
   version: string;       // semver
   apiVersion: 1;         // 本 Spec 的版本；不匹配的插件不能启用
   type: 'editor' | 'publish' | 'feature' | 'theme';
+  minAppVersion?: string; // semver；应用版本低于它时清单无效、不可启用（MK-4）
+  author?: string;        // 插件市场与 D8 中显示的作者
+  description?: string;   // 插件市场简介，纯文本，不超过 200 字符（MK-3）
+  repository?: string;    // https 仓库地址，插件市场收录时必须与登记一致
   main?: string;         // 入口文件，相对插件目录；editor / publish / feature 必填，theme 不得提供
   contributes?: Contributes;
 }

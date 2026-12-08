@@ -74,7 +74,7 @@ export function onDidChangeContent(cb): () => void;    // 合并 300 ms
 ### 加载编辑器插件
 
 - 读取设置 `editor`（`docs/specs/core/settings.md`），以 `import('/plugins/<id>/<main>?v=<插件版本>')` 加载并调用 `createEditor`（版本号避免插件升级后仍命中模块缓存）；设置指向的插件未启用或加载失败时，回退到内置编辑器并在 `errors` 中报告。
-- 切换编辑器（ED-7）：订阅 `settings:changed` 与 `plugin:changed`；当前编辑器被停用或设置改变时，先 `flush`，记下光标，销毁旧实例，选择设置指向且已启用的编辑器，不可用时按 `plugin.list()` 顺序回退到第一个启用的编辑器插件，并用同一篇文章创建新实例。不同编辑器的 `saveState` 不通用，切换后撤销历史清空；没有可用编辑器时写作区显示错误状态并保留后台脏记录。
+- 切换编辑器（ED-7）：订阅 `settings:changed` 与 `plugin:changed`；当前编辑器被停用、设置改变或当前编辑器插件的版本变化（插件市场更新，MK-7）时，先 `flush`，记下光标，销毁旧实例，选择设置指向且已启用的编辑器，不可用时按 `plugin.list()` 顺序回退到第一个启用的编辑器插件，并用同一篇文章创建新实例。不同编辑器的 `saveState` 不通用，切换后撤销历史清空；没有可用编辑器时写作区显示错误状态并保留后台脏记录。
 - 编辑器插件抛出的异常归到该插件并写入 `errors`（由 `shell` 显示 D7）；写作区保持最后一次成功渲染的内容。
 
 ### 打开与切换

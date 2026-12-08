@@ -13,6 +13,7 @@
 | `theme` | string | `"system"` | `"system"`（跟随系统）或 `<插件 id>/<主题 id>`（PL-5） |
 | `editor` | string | `"saffron.editor"` | 当前编辑器插件 id（ED-7） |
 | `statusBar.visible` | bool | `true` | 是否显示底栏（UI-5） |
+| `plugins.autoCheckUpdates` | bool | `true` | 启动后自动检查插件更新（MK-6，E1「自动检查更新」） |
 
 「当前文章库」显示在 E1 中，但属于界面状态，存于 `appstate`（`docs/specs/core/appstate.md`）。
 

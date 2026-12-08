@@ -25,6 +25,7 @@
 | `docs/specs/core/history.md` | `history` 发布记录 | 修改发布记录格式或读写时 |
 | `docs/specs/core/plugin.md` | `plugin` 插件管理 | 修改插件扫描、安装、启停、卸载或插件资源服务时 |
 | `docs/specs/core/netproxy.md` | `netproxy` 网络代理 | 修改插件网络请求时 |
+| `docs/specs/core/market.md` | `market` 插件市场 | 修改插件索引、插件包下载与校验、从 URL 安装或插件更新时 |
 | `docs/specs/core/platform.md` | `platform` 系统集成 | 修改钥匙串、回收站、剪贴板、对话框等系统能力时 |
 
 ## 前端（`frontend/src/`）
