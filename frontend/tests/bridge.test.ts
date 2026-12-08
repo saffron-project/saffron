@@ -65,6 +65,33 @@ describe('backend contract', () => {
       'close',
     ]);
   });
+  it('simulates the updater lifecycle in the memory backend', async () => {
+    const b = createMemoryBackend({
+      update: { available: { version: '1.3.0', notes: '测试更新' } },
+    });
+    expect((await b.app.updateStatus()).state).toBe('idle');
+    const available = await b.app.checkUpdate();
+    expect(available).toMatchObject({ state: 'available', version: '1.3.0' });
+    const ready = await b.app.downloadUpdate();
+    expect(ready.state).toBe('ready');
+    await b.app.restartUpdate();
+    expect(b.control.updateActions()).toEqual(['check', 'download', 'restart']);
+  });
+  it('keeps Linux package installations on the manual release path', async () => {
+    const b = createMemoryBackend({
+      update: {
+        status: {
+          supported: false,
+          reason: 'linux-package',
+          state: 'unsupported',
+        },
+      },
+    });
+    const status = await b.app.checkUpdate();
+    expect(status.supported).toBe(false);
+    expect(status.reason).toBe('linux-package');
+    await expect(b.app.downloadUpdate()).rejects.toBeDefined();
+  });
   it('uses Binding names and converts bytes, secrets and manifests', async () => {
     const calls: unknown[] = [];
     const b = createWailsBackend({
@@ -91,10 +118,18 @@ describe('backend contract', () => {
     await b.app.minimiseMainWindow();
     await b.app.toggleMaximiseMainWindow();
     await b.app.closeMainWindow();
-    expect(calls.slice(-3)).toEqual([
+    await b.app.updateStatus();
+    await b.app.checkUpdate();
+    await b.app.downloadUpdate();
+    await b.app.restartUpdate();
+    expect(calls.slice(-7)).toEqual([
       ['saffron/internal/app.AppBinding.MinimiseMainWindow'],
       ['saffron/internal/app.AppBinding.ToggleMaximiseMainWindow'],
       ['saffron/internal/app.AppBinding.CloseMainWindow'],
+      ['saffron/internal/app.AppBinding.UpdateStatus'],
+      ['saffron/internal/app.AppBinding.CheckUpdate'],
+      ['saffron/internal/app.AppBinding.DownloadUpdate'],
+      ['saffron/internal/app.AppBinding.RestartUpdate'],
     ]);
   });
 });

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"log/slog"
 	"net/url"
 	"sync"
@@ -27,7 +28,10 @@ type pluginWindow struct {
 	window *application.WebviewWindow
 }
 
-type AppBinding struct{ service *windowService }
+type AppBinding struct {
+	service *windowService
+	updates *updateController
+}
 
 type windowService struct {
 	mu        sync.Mutex
@@ -105,6 +109,22 @@ func (a *AppBinding) CloseMainWindow() {
 	if w := a.service.mainWindow(); w != nil {
 		w.Close()
 	}
+}
+
+func (a *AppBinding) UpdateStatus() UpdateStatus {
+	return a.updates.status()
+}
+
+func (a *AppBinding) CheckUpdate() (UpdateStatus, error) {
+	return a.updates.check(context.Background())
+}
+
+func (a *AppBinding) DownloadUpdate() (UpdateStatus, error) {
+	return a.updates.download(context.Background())
+}
+
+func (a *AppBinding) RestartUpdate() error {
+	return a.updates.restart(context.Background())
 }
 
 func (a *AppBinding) FlushDone() { a.service.lifecycle.done() }

@@ -20,7 +20,7 @@
 | 测试 | Go `testing`、Vitest、Playwright |
 | 代码检查与格式化 | `gofmt`、`go vet`、golangci-lint；TS / CSS 用 Biome，Svelte 类型检查用 `svelte-check` |
 | 任务入口 | Taskfile（`task`） |
-| 桌面打包 | wails3 CLI v3.1.0（与 Wails 库同版本）；Windows NSIS 3.12.0、macOS DMG、Linux AppImage / DEB / RPM（nfpm）；Windows Authenticode 签名见 §发布；macOS 公证与自动更新待定 |
+| 桌面打包 | wails3 CLI v3.1.0（与 Wails 库同版本）；Windows NSIS 3.12.0、macOS DMG、Linux AppImage / DEB / RPM（nfpm）；Windows Authenticode 签名与应用内更新签名见 §发布；macOS 公证仍待定 |
 | 文档站点 | Hugo（extended）+ Hextra v0.13.0，以 Hugo Module 引入；见 §文档 |
 | 字体 | Geist Serif、Geist、Geist Mono（npm `geist`）、Noto Serif SC；用途与打包见 `docs/design.md` §字体 |
 | 图标 | Reicon（Outline）；规格见 `docs/design.md` §图标 |
@@ -70,7 +70,9 @@ Playwright 的 Chromium / WebKit 只是近似回归环境，不是真实的 WKWe
 - 版本保留：`main` 推送创建 `main-<run>-<sha>` 滚动 prerelease，每次发布后只保留最新 10 个，超出的 Release 及其滚动 tag 会被删除；`vX.Y.Z` tag 创建正式 Release，不参与清理并永久保留。workflow artifact 只是作业间传递构建产物的临时载体，保留 7 天；长期产物以 GitHub Release assets 为准。
 - What's Changed：由 `scripts/ci/release-notes.mjs` 根据 commits 生成。`main` 滚动 Release 对比上一个滚动 Release，正式 Release 对比上一个正式 Release；使用 first-parent 提交，最多列 100 条并附完整比较链接。
 - 缓存：Go module / build cache、pnpm store 与 wails3 CLI 都在 workflow 中复用。
-- Windows 签名与安装：行为要求见 `docs/emphasis.md` §事项列表 第 10 条。安装包按当前用户安装，不需要管理员权限，安装完成后启动的 Saffron 也不继承提升权限。GitHub Release 必须配置 secret `WINDOWS_CERTIFICATE_BASE64`（PFX 证书的 Base64）；PFX 有密码时还必须配置 secret `WINDOWS_CERTIFICATE_PASSWORD`。workflow 解码证书后由 `scripts/ci/sign-windows-file.ps1` 给应用主程序、卸载程序与安装包签名并验证，作业结束时删除解码出的证书文件。可用 repository variable `WINDOWS_TIMESTAMP_URL` 覆盖默认时间戳服务。本地只验证打包流程时可给 `scripts/ci/package-windows.ps1` 传 `-AllowUnsigned` 生成未签名测试包。macOS 只做 ad-hoc 签名，Linux 包未签名；macOS 公证与自动更新仍待定，需要用户另行决定证书与分发策略。
+- Windows 签名与安装：行为要求见 `docs/emphasis.md` §事项列表 第 10 条。安装包按当前用户安装，不需要管理员权限，安装完成后启动的 Saffron 也不继承提升权限。配置 secret `WINDOWS_CERTIFICATE_BASE64`（PFX 证书的 Base64）时，workflow 解码证书后由 `scripts/ci/sign-windows-file.ps1` 给应用主程序、卸载程序与安装包签名并验证，作业结束时删除解码出的证书文件；PFX 有密码时还必须配置 secret `WINDOWS_CERTIFICATE_PASSWORD`。未配置证书时仍继续构建未签名 Windows 包。可用 repository variable `WINDOWS_TIMESTAMP_URL` 覆盖默认时间戳服务。macOS 只做 ad-hoc 签名，Linux 包未签名；macOS 公证仍待定，需要用户另行决定证书与分发策略。应用内更新使用 Wails v3.1.0 内置 updater 与 Ed25519 更新密钥：stable 发布要求配置 secret `UPDATE_SIGNING_PRIVATE_KEY`（PKCS#8 DER 的 Base64）与 `UPDATE_SIGNING_PUBLIC_KEY`（SPKI DER 的 Base64），可用 `node scripts/ci/generate-update-key.mjs` 生成一组新密钥；公钥在构建时注入应用，私钥只在 Release 汇总阶段签名 `update.json`。滚动 prerelease 不发布更新 manifest，也不作为应用内更新源。plan 阶段会在 stable 发布构建前验证两个 secret 都存在且公钥与私钥匹配。
+
+- 应用内更新载荷：Windows 额外发布只含顶层 `saffron.exe` 的 `*-windows-x86_64-update.zip`；macOS 额外发布只含顶层 `Saffron.app` 的 `*-macos-arm64-update.zip`；Linux 直接以 AppImage 作为更新载荷，amd64 与 arm64 都写入 manifest。NSIS 安装器、DMG、DEB 与 RPM 不进入 updater manifest。stable 汇总阶段在生成 `SHA256SUMS.txt` 前运行 `node scripts/ci/build-update-manifest.mjs`，由它计算每个载荷的 SHA-256 digest，并用 Ed25519 私钥签名 digest；updater 验证的是该 digest 的签名。manifest 中 platform 使用 Go 值 `windows`、`darwin`、`linux`，arch 使用 `amd64` / `arm64`。
 
 ## 开发流程
 

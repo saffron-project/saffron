@@ -15,7 +15,7 @@
 | `statusBar.visible` | bool | `true` | 是否显示底栏（UI-5） |
 | `plugins.autoCheckUpdates` | bool | `true` | 启动后自动检查插件更新（MK-6，E1「自动检查更新」） |
 
-「当前文章库」显示在 E1 中，但属于界面状态，存于 `appstate`（`docs/specs/core/appstate.md`）。
+「当前文章库」显示在 E1 中，但属于界面状态，存于 `appstate`（`docs/specs/core/appstate.md`）。E1 的「更新」区域不是设置项：更新状态由 `app` 模块的 updater 提供，不写入 `settings`。
 
 插件设置项的声明方式见 `docs/specs/packages/plugin-api.md` §设置项；插件设置的默认值由 `plugin-host` 按清单补齐，Go 侧不解析插件的设置声明。
 

@@ -16,6 +16,7 @@ import {
   type PluginInfo,
   type PublishRecord,
   type TreeNode,
+  type UpdateStatus,
 } from '../bridge';
 import * as commands from '../commands';
 import { editorHost } from '../editor-host';
@@ -67,6 +68,7 @@ export const state = writable({
   updates: [] as MarketUpdate[],
   os: 'darwin',
   article: null as { path: string; title: string } | null,
+  update: null as UpdateStatus | null,
 });
 export const panels = writable<Panel[]>([]),
   views = writable<Record<string, View>>({}),
@@ -213,6 +215,92 @@ export function openInstalledPlugin(id: string) {
   };
   setTimeout(locate);
 }
+
+function setUpdateStatus(status: UpdateStatus) {
+  mutate((s) => {
+    s.update = status;
+  });
+}
+function patchUpdateStatus(patch: Partial<UpdateStatus>) {
+  mutate((s) => {
+    s.update = {
+      supported: true,
+      currentVersion: '',
+      state: 'idle',
+      ...s.update,
+      ...patch,
+    };
+  });
+}
+export async function checkForUpdates() {
+  patchUpdateStatus({ state: 'checking', error: undefined });
+  try {
+    const status = await backend.app.checkUpdate();
+    setUpdateStatus(status);
+    return status;
+  } catch (e) {
+    const err = normalizeError(e);
+    patchUpdateStatus({
+      state: 'error',
+      error: err.detail || err.message,
+    });
+    return get(state).update as UpdateStatus;
+  }
+}
+export async function downloadAndInstallUpdate() {
+  patchUpdateStatus({ state: 'downloading', error: undefined });
+  try {
+    const status = await backend.app.downloadUpdate();
+    setUpdateStatus(status);
+    return status;
+  } catch (e) {
+    const err = normalizeError(e);
+    patchUpdateStatus({
+      state: 'error',
+      error: err.detail || err.message,
+    });
+    return get(state).update as UpdateStatus;
+  }
+}
+export async function restartForUpdate() {
+  await backend.app.restartUpdate();
+}
+function subscribeUpdaterEvents() {
+  backend.events.on('wails:updater:update-available', (release) => {
+    patchUpdateStatus({
+      state: 'available',
+      version: release.version,
+      notes: release.notes,
+      progress: null,
+      error: undefined,
+    });
+  });
+  backend.events.on('wails:updater:no-update', () => {
+    patchUpdateStatus({
+      state: 'up-to-date',
+      version: undefined,
+      notes: undefined,
+      progress: null,
+      error: undefined,
+    });
+  });
+  backend.events.on('wails:updater:download-progress', (progress) => {
+    patchUpdateStatus({ state: 'downloading', progress });
+  });
+  backend.events.on('wails:updater:update-ready', (release) => {
+    patchUpdateStatus({
+      state: 'ready',
+      version: release.version,
+      notes: release.notes,
+      progress: null,
+      error: undefined,
+    });
+  });
+  backend.events.on('wails:updater:error', (error) => {
+    patchUpdateStatus({ state: 'error', error: error.message, progress: null });
+  });
+}
+
 export function closeSettingsPage() {
   transitionState(() =>
     mutate((s) => {
@@ -719,14 +807,20 @@ export async function initialize() {
     });
     return;
   }
-  const [layout, library, last, queued] = await Promise.all([
+  const [layout, library, last, queued, update] = await Promise.all([
     backend.appstate.get<LayoutState>('layout'),
     backend.appstate.get<string | LibraryInfo>('library'),
     backend.appstate.get<{ library: string; path: string; cursor: unknown }>(
       'lastArticle',
     ),
     backend.app.consumeNotices(),
+    backend.app.updateStatus().catch(() => null),
   ]);
+  mutate((s) => {
+    s.update = update;
+  });
+  subscribeUpdaterEvents();
+  if (update?.supported && update.state === 'idle') void checkForUpdates();
   mutate((s) => {
     s.layout = layout
       ? { ...structuredClone(defaults), ...layout }

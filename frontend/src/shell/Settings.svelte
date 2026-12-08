@@ -2,7 +2,7 @@
 import { parse, toHtml } from '@saffron/markdown';
 import { tick } from 'svelte';
 import type { SettingDecl } from '@saffron/plugin-api';
-import { backend, normalizeError, type MarketCatalog, type MarketEntry } from '../bridge';
+import { backend, normalizeError, type MarketCatalog, type MarketEntry, type UpdateStatus } from '../bridge';
 import * as commands from '../commands';
 import { errorText, formatDateTime, t } from '../i18n';
 import Choice from '../ui-kit/Choice.svelte';
@@ -14,6 +14,9 @@ import {
   openInstalledPlugin,
   openSettingsPage,
   openUrlInstall,
+  checkForUpdates,
+  downloadAndInstallUpdate,
+  restartForUpdate,
   registry,
   report,
   setSetting,
@@ -150,6 +153,41 @@ async function set(key: string, value: unknown, decl?: SettingDecl) {
   try {
     await setSetting(page?.pluginId || 'core', key, value, decl);
     values = { ...values, [key]: value };
+  } catch (e) {
+    report(e);
+  }
+}
+const updateText = (u: UpdateStatus | null) => {
+  if (!u) return '';
+  if (!u.supported)
+    return t(
+      u.reason === 'linux-package'
+        ? 'settings.updateUnsupported'
+        : 'settings.updateUnsupportedBuild',
+    );
+  if (u.state === 'checking') return t('settings.checkingUpdate');
+  if (u.state === 'up-to-date') return t('settings.upToDate');
+  if (u.state === 'available')
+    return t('settings.updateAvailable', { version: u.version || '' });
+  if (u.state === 'downloading')
+    return t('settings.downloadingUpdate', {
+      percent: u.progress?.total
+        ? Math.min(100, Math.floor((u.progress.written / u.progress.total) * 100))
+        : 0,
+    });
+  if (u.state === 'verifying') return t('settings.verifyingUpdate');
+  if (u.state === 'installing') return t('settings.installingUpdate');
+  if (u.state === 'ready') return t('settings.updateReady');
+  if (u.state === 'error') return t('settings.updateFailed');
+  return '';
+};
+const updateBusy = (u: UpdateStatus | null) =>
+  ['checking', 'downloading', 'verifying', 'installing'].includes(u?.state || '');
+async function openReleasePage() {
+  try {
+    await backend.platform.openExternal(
+      'https://github.com/saffron-project/saffron/releases/latest',
+    );
   } catch (e) {
     report(e);
   }
@@ -340,7 +378,7 @@ function versionLine(entry: MarketEntry) {
   <nav class="snav" style:width={$shellState.layout.articleList.width + 'px'}>
     <div class="search"><Icon name="search" /><input bind:value={search} placeholder={t('settings.search')} aria-label={t('settings.search')} /></div>
     <div class="grp">
-      {#if navMatch(t('settings.general'), '文章库', '主题', '编辑器插件', '显示底栏', '自动检查更新')}
+      {#if navMatch(t('settings.general'), '文章库', '主题', '编辑器插件', '显示底栏', '自动检查更新', '更新', '检查更新')}
         <button class="row" class:sel={$shellState.settingsPage === 'general'} onclick={() => openSettingsPage()}>{t('settings.general')}</button>
       {/if}
       {#if navMatch(t('settings.plugins'))}
@@ -379,6 +417,7 @@ function versionLine(entry: MarketEntry) {
       <section class="sgroup"><h2>编辑器</h2><div class="srow"><span class="lbl">{t('settings.editor')}</span><Choice label="编辑器插件" value={String($shellState.settings.editor || 'saffron.editor')} options={editors} onChange={(value) => { void set('editor', value); }} /></div></section>
       <section class="sgroup"><h2>界面</h2><div class="srow"><span class="lbl">{t('settings.status')}</span><button class="switch" class:on={$shellState.settings['statusBar.visible'] !== false} role="switch" aria-label="显示底栏" aria-checked={$shellState.settings['statusBar.visible'] !== false} onclick={() => set('statusBar.visible', $shellState.settings['statusBar.visible'] === false)}></button></div></section>
       <section class="sgroup"><h2>插件</h2><div class="srow"><span class="lbl">{t('settings.autoCheckUpdates')}</span><button class="switch" class:on={$shellState.settings['plugins.autoCheckUpdates'] !== false} role="switch" aria-label={t('settings.autoCheckUpdates')} aria-checked={$shellState.settings['plugins.autoCheckUpdates'] !== false} onclick={() => set('plugins.autoCheckUpdates', $shellState.settings['plugins.autoCheckUpdates'] === false)}></button></div></section>
+      <section class="sgroup"><h2>{t('settings.update')}</h2><div class="srow"><span class="lbl">{t('settings.currentVersion')}</span><span class="val">{$shellState.update?.currentVersion || ''}{#if updateText($shellState.update)} · {updateText($shellState.update)}{/if}</span>{#if $shellState.update}{#if !$shellState.update.supported}{#if $shellState.update.reason === 'linux-package'}<button class="btn text sm" onclick={openReleasePage}>{t('settings.openReleasePage')}</button>{/if}{:else if $shellState.update.state === 'available'}<button class="btn text sm" onclick={() => downloadAndInstallUpdate()}>{t('settings.downloadUpdate')}</button>{:else if $shellState.update.state === 'ready'}<button class="btn text sm" onclick={() => restartForUpdate().catch(report)}>{t('settings.restartUpdate')}</button>{:else}<button class="btn text sm" disabled={updateBusy($shellState.update)} onclick={() => checkForUpdates()}>{t('settings.checkUpdate')}</button>{/if}{/if}</div></section>
 
     {:else if $shellState.settingsPage === 'plugins'}
       {#if $shellState.updates.length}<div class="srow updline"><span class="lbl">{t('settings.updatesAvailable', { count: $shellState.updates.length })}</span><button class="btn text sm" disabled={updatingAll} onclick={() => void updateAll()}>{t('settings.updateAll')}</button></div>{/if}

@@ -34,7 +34,16 @@ export VERSION="$version"
 export GIT_COMMITTER_NAME="Saffron contributors"
 export GIT_COMMITTER_EMAIL="saffron-project@users.noreply.github.com"
 
-go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -X main.version=$version" -o "$bin/saffron" .
+if [ "${SAFFRON_REQUIRE_UPDATE_KEY:-false}" = "true" ] && [ -z "${UPDATE_SIGNING_PUBLIC_KEY:-}" ]; then
+  echo "UPDATE_SIGNING_PUBLIC_KEY is required for stable releases" >&2
+  exit 2
+fi
+ldflags="-w -s -X saffron/internal/app.version=${version}"
+if [ -n "${UPDATE_SIGNING_PUBLIC_KEY:-}" ]; then
+  ldflags="${ldflags} -X saffron/internal/app.updatePublicKey=${UPDATE_SIGNING_PUBLIC_KEY}"
+fi
+
+go build -tags production -trimpath -buildvcs=false -ldflags="$ldflags" -o "$bin/saffron" .
 
 wails3 generate appimage \
   -binary "$bin/saffron" \

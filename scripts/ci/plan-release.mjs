@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createPrivateKey, createPublicKey } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 
 const env = process.env;
@@ -77,6 +78,34 @@ if (eventName === 'workflow_dispatch') {
 
 if (!target) {
   fail('release target is empty');
+}
+
+if (stable) {
+  const privateKeyBase64 = (env.UPDATE_SIGNING_PRIVATE_KEY ?? '').trim();
+  const publicKeyBase64 = (env.UPDATE_SIGNING_PUBLIC_KEY ?? '').trim();
+  if (!privateKeyBase64 || !publicKeyBase64) {
+    fail(
+      'stable releases require UPDATE_SIGNING_PRIVATE_KEY and UPDATE_SIGNING_PUBLIC_KEY secrets',
+    );
+  }
+  try {
+    const privateKey = createPrivateKey({
+      key: Buffer.from(privateKeyBase64, 'base64'),
+      format: 'der',
+      type: 'pkcs8',
+    });
+    if (privateKey.asymmetricKeyType !== 'ed25519') {
+      throw new Error('private key is not Ed25519');
+    }
+    const derived = createPublicKey(privateKey)
+      .export({ format: 'der', type: 'spki' })
+      .toString('base64');
+    if (derived !== publicKeyBase64) {
+      throw new Error('public key does not match private key');
+    }
+  } catch (error) {
+    fail(`update signing key pair is invalid: ${error.message}`);
+  }
 }
 
 try {

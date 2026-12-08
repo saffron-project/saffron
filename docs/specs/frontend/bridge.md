@@ -13,7 +13,9 @@ interface Backend {
   app: { openPluginWindow(pluginId: string, viewId: string, title: string): Promise<WindowInfo>;
          closePluginWindow(windowId: string): Promise<void>; minimiseMainWindow(): Promise<void>;
          toggleMaximiseMainWindow(): Promise<void>; closeMainWindow(): Promise<void>; flushDone(): Promise<void>; markReady(): Promise<void>;
-         consumeNotices(): Promise<{ level: 'info' | 'error'; title: string; detail?: string }[]> };
+         consumeNotices(): Promise<{ level: 'info' | 'error'; title: string; detail?: string }[]>;
+         updateStatus(): Promise<UpdateStatus>; checkUpdate(): Promise<UpdateStatus>;
+         downloadUpdate(): Promise<UpdateStatus>; restartUpdate(): Promise<void> };
   workspace: { open(absPath: string): Promise<LibraryInfo>; current(): Promise<LibraryInfo | null>; tree(): Promise<TreeNode>;
                index(): Promise<IndexEntry[]>; createArticle(dir: string): Promise<string>; createDir(parent: string, name: string): Promise<string>;
                rename(path: string, newName: string, uniquify: boolean): Promise<string>; trash(path: string): Promise<void>;
@@ -83,6 +85,19 @@ interface PluginInfo {
   removable: boolean;
   locked: boolean;
   error?: string;
+}
+```
+
+`UpdateStatus` 对应 `docs/specs/core/app.md` 的同名类型；`UpdateProgress` 对应其 `UpdateProgress`。updater 生命周期事件使用 Wails 原始事件名，载荷只声明前端需要的字段：
+
+```ts
+interface EventMap {
+  // ...
+  'wails:updater:update-available': { version: string; notes?: string };
+  'wails:updater:no-update': null;
+  'wails:updater:download-progress': { written: number; total: number; rate: number };
+  'wails:updater:update-ready': { version: string; notes?: string };
+  'wails:updater:error': { stage: string; message: string; provider?: string };
 }
 ```
 
@@ -164,3 +179,9 @@ interface MemoryControl {
 - base64 编解码往返。
 - 内存实现：保存、外部修改冲突、重命名重名的结果与 Go Spec 的测试用例一致。
 - `PluginInfo.manifest` 的合法 / 非法 JSON 转换；`NetproxyRequest` 与插件 API 的 `FetchInit` 不混用。
+
+
+## 内存实现
+
+- 内存实现必须把 updater 初始状态设为已支持、当前版本 `1.2.3`、`idle`；`MemorySeed.update` 可覆盖 `UpdateStatus` 与 `checkResult`，供界面测试模拟发现新版本、下载进度、错误与 Linux 包安装形态。
+- `checkUpdate`、`downloadUpdate` 必须发出与真实后端相同的 Wails updater 事件；`restartUpdate` 只记录动作，不退出页面。`control.updateActions()` 按顺序返回 `check`、`download`、`restart`，供测试断言。

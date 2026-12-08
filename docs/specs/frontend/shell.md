@@ -1,6 +1,6 @@
 # shell Spec
 
-模块：`frontend/src/shell/` · 需求：WS-1 ~ WS-3、UI-1 ~ UI-7、PH-2、PL-3、PL-5、MK-1 ~ MK-7、MK-11、MK-12 · 界面：`docs/design.md` §A1 ~ §A4、§B1、§B2、§B4、§C1、§C3、§D6 ~ §D9、§设置页、§E1 ~ §E5
+模块：`frontend/src/shell/` · 需求：WS-1 ~ WS-3、UI-1 ~ UI-7、PH-2、PL-3、PL-5、UPD-1 ~ UPD-3、MK-1 ~ MK-7、MK-11、MK-12 · 界面：`docs/design.md` §A1 ~ §A4、§B1、§B2、§B4、§C1、§C3、§D6 ~ §D9、§设置页、§E1 ~ §E5
 
 ## 职责
 
@@ -105,6 +105,7 @@ interface LayoutState {                        // 存于 appstate.layout
 
 - 主窗口中的独立视图，进入与返回按 `docs/design.md` §设置页。文章列表与设置导航共享 `files-pane` 视图过渡，两者位置与尺寸一致时左栏不得跳动。
 - 通用（E1）：当前文章库（`[更改…]` 执行 `core.openLibrary`）、主题、编辑器插件、显示底栏、自动检查更新，分别读写 `settings` 的 `theme`、`editor`、`statusBar.visible`、`plugins.autoCheckUpdates`；主题与编辑器的选项不超过 3 个时用分段选择，超过时用下拉框（与插件设置项的规则一致）。
+- 应用更新（E1，UPD-1 ~ UPD-3）：通用页「更新」区域读取 `app.updateStatus()` 并订阅 updater 事件。主窗口启动后后台执行一次 `checkUpdate()`，失败只更新更新区域，不弹通知；发现新版本时底栏右侧显示「发现新版本 x.y.z」，点击进入设置页通用分类。用户在 E1 点击「下载并安装」才调用 `downloadUpdate()`；`ready` 后按钮调用 `restartUpdate()`。状态文案按 `docs/design.md` §E1；`unsupported` 且原因不是开发 / 未签名构建时显示「打开发布页」，点击调用 `platform.openExternal` 打开 latest Release。
 - 已安装插件（E2）：`plugin.list()` 的结果，「来源 · 版本」取 `origin.kind` 与 `version`（MK-1）；开关调用 `plugin.setEnabled`，返回 `locked` 时开关复原；`[卸载]` 调用 `plugin.uninstall`。`[安装 v]` 菜单中「从文件夹安装…」用 `platform.pickFolder` 后 `plugin.installFromDir`，「从 URL 安装…」执行 `core.installPluginFromUrl`。
 - 插件更新（E2，MK-6 ~ MK-8）：进入 E2 时用 `market.updates()` 渲染更新按钮，订阅 `market:updates` 刷新；`[检查更新]` 调用 `market.checkUpdates(false)`；`[更新到 x.y.z]` 调用 `market.update(id)`，`[全部更新]` 对每个可更新插件依次调用，单个失败只在该行显示原因（`i18n.errorText`，`params.context = "market"`）。导航中「已安装插件」的计数为当前可更新数量。
 - 插件市场（E4）：进入时先 `market.catalog(false)` 渲染，再 `market.catalog(true)` 刷新；结果 `stale` 且无条目时显示加载失败（E4-ERR）。分组（`Entry.official`）、类型（`Entry.type`）、搜索（名称、作者、id、简介）与状态（`Entry.state`）在前端计算，不再请求。`[从 URL 安装…]` 执行 `core.installPluginFromUrl`。`[安装]`（`state` 为 `none`）调用 `market.install(id)`；`[更新]`（`state` 为 `update`）调用 `market.update(id)`——已安装插件必须沿其来源更新（MK-8），不能经 `install` 把 URL 来源改写为市场来源。社区插件且 `state` 为 `none` 时先显示 D9，确认后才调用（MK-12）；完成后重新 `market.catalog(false)`。
@@ -158,3 +159,9 @@ interface LayoutState {                        // 存于 appstate.layout
 - `market:updates` 的 `notify` 非空时出现一次更新通知，「查看」打开 E2（MK-6）。
 - 主题插件更新到新版本后无需重启即重新加载样式（MK-7）。
 - 截图基线：`docs/design.md` §界面清单 中的每个界面，浅色与深色。
+
+
+## 更新测试
+
+- 内存后端模拟发现新版本：底栏出现「发现新版本 x.y.z」，E1 点击「下载并安装」后显示进度，收到 `update-ready` 后显示「重启完成更新」（UPD-1）。
+- 模拟 `linux-package`：E1 不出现「下载并安装」，只出现「打开发布页」（UPD-3）。

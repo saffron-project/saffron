@@ -44,6 +44,14 @@ $infoPath = Join-Path $bin 'windows-info.json'
 $env:GOOS = 'windows'
 $env:GOARCH = 'amd64'
 $env:CGO_ENABLED = '0'
+if ($env:SAFFRON_REQUIRE_UPDATE_KEY -eq 'true' -and [string]::IsNullOrWhiteSpace($env:UPDATE_SIGNING_PUBLIC_KEY)) {
+    throw 'UPDATE_SIGNING_PUBLIC_KEY is required for stable releases'
+}
+$updateKeyFlags = ''
+if (-not [string]::IsNullOrWhiteSpace($env:UPDATE_SIGNING_PUBLIC_KEY)) {
+    $updateKeyFlags = " -X saffron/internal/app.updatePublicKey=$($env:UPDATE_SIGNING_PUBLIC_KEY)"
+}
+$ldflags = "-w -s -H windowsgui -X saffron/internal/app.version=$Version$updateKeyFlags"
 
 try {
     Invoke-Native 'wails3' @(
@@ -59,7 +67,7 @@ try {
         '-tags', 'production',
         '-trimpath',
         '-buildvcs=false',
-        '-ldflags', "-w -s -H windowsgui -X main.version=$Version",
+        '-ldflags', $ldflags,
         '-o', $exe,
         '.'
     )
@@ -76,9 +84,18 @@ if ($signingEnabled) {
         '-File', $signingScript,
         '-FilePath', $exe
     )
-} elseif (-not $AllowUnsigned) {
-    throw 'Windows signing is not configured. Set WINDOWS_CERTIFICATE_PATH (and WINDOWS_CERTIFICATE_PASSWORD when required) or WINDOWS_CERTIFICATE_THUMBPRINT, or pass -AllowUnsigned for a local unsigned test build.'
+} else {
+    Write-Host 'Windows signing is not configured; building unsigned Windows binaries'
 }
+
+$updateZip = Join-Path $releaseDir "saffron_${Version}_windows_x86_64-update.zip"
+$updateStage = Join-Path $bin 'update-zip'
+Remove-Item -Recurse -Force $updateStage -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force -Path $updateStage | Out-Null
+Copy-Item -Force $exe (Join-Path $updateStage 'saffron.exe')
+Remove-Item -Force $updateZip -ErrorAction SilentlyContinue
+Compress-Archive -Path (Join-Path $updateStage 'saffron.exe') -DestinationPath $updateZip -CompressionLevel Optimal
+Remove-Item -Recurse -Force $updateStage
 
 New-Item -ItemType Directory -Force -Path $nsisStage | Out-Null
 Copy-Item -Recurse -Force (Join-Path $root 'build\windows\nsis\*') $nsisStage

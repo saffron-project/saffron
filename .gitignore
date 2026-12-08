@@ -30,6 +30,7 @@ pnpm-debug.log*
 .env
 .env.*
 !.env.example
+/.secrets/
 
 # Agent task worktrees and shared progress/resource lock (main worktree only)
 .worktrees/

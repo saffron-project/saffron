@@ -523,7 +523,7 @@
 
   function renderSettings(filter = '') {
     if ((S.settings === 'wordpress' && !enabled('WordPress')) || (S.settings === 'urlpublish' && !enabled('url 发布'))) S.settings = 'plugins';
-    const nav = [['general', '通用', ['文章库', '主题', '编辑器插件', '显示底栏', '自动检查更新']], ['plugins', '已安装插件', pluginList.map(p => p.name)], ['market', '插件市场', []], null, ...(enabled('WordPress') ? [['wordpress', 'WordPress', ['账号', '添加账号']]] : []), ...(enabled('url 发布') ? [['urlpublish', 'url 发布', ['网页 URL']]] : [])];
+    const nav = [['general', '通用', ['文章库', '主题', '编辑器插件', '显示底栏', '自动检查更新', '检查更新']], ['plugins', '已安装插件', pluginList.map(p => p.name)], ['market', '插件市场', []], null, ...(enabled('WordPress') ? [['wordpress', 'WordPress', ['账号', '添加账号']]] : []), ...(enabled('url 发布') ? [['urlpublish', 'url 发布', ['网页 URL']]] : [])];
     const match = item => !filter || item[1].includes(filter) || item[2].some(k => k.includes(filter));
     const count = id => id === 'plugins' && updatesCount() ? `<span class="n">${updatesCount()}</span>` : '';
     const grp = items => items.filter(match).map(([id, label]) => `<div class="row${S.settings === id ? ' sel' : ''}" data-page="${id}">${label}${count(id)}</div>`).join('');
@@ -538,7 +538,8 @@
           ${[['system', '跟随系统'], ['light', '浅色', '浅色主题'], ['dark', '深色', '深色主题']].filter(o => !o[2] || enabled(o[2])).map(([k, l]) => `<button class="${theme === k ? 'on' : ''}" data-set-theme="${k}">${l}</button>`).join('')}</div></div></div>
         <div class="sgroup"><h2>编辑器</h2><div class="srow"><span class="lbl">编辑器插件</span><button class="select">内置编辑器${icon('angle-down')}</button></div></div>
         <div class="sgroup"><h2>界面</h2><div class="srow"><span class="lbl">显示底栏</span><button class="switch${S.statusbar ? ' on' : ''}" data-statusbar role="switch" aria-checked="${S.statusbar}"></button></div></div>
-        <div class="sgroup"><h2>插件</h2><div class="srow"><span class="lbl">自动检查更新</span><button class="switch${S.autoCheck ? ' on' : ''}" data-autocheck role="switch" aria-checked="${S.autoCheck}"></button></div></div>`,
+        <div class="sgroup"><h2>插件</h2><div class="srow"><span class="lbl">自动检查更新</span><button class="switch${S.autoCheck ? ' on' : ''}" data-autocheck role="switch" aria-checked="${S.autoCheck}"></button></div></div>
+        <div class="sgroup"><h2>更新</h2><div class="srow"><span class="lbl">当前版本</span><span class="val">1.2.3</span><button class="btn">检查更新</button></div></div>`,
       plugins: `<div class="top"><h1>已安装插件</h1><button class="btn sm text" data-check>检查更新</button><button class="btn sm" data-install-menu>安装${icon('angle-down')}</button></div>
         ${updateLine()}
         ${pluginList.map(p => `<div class="srow plugin-row zone${p.pin ? ' pin' : ''}" data-row="${esc(p.name)}"><span class="lbl"><span class="nm">${p.name}</span><span class="meta">${p.origin} · ${p.ver}</span></span>

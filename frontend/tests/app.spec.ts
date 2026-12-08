@@ -521,6 +521,49 @@ test('commands, article creation, settings and focus mode', async ({
   await page.keyboard.press('Enter');
   await expect(page.locator('.ProseMirror')).toContainText('第二篇正文');
 });
+test('application update is confirmed, downloaded and restarted from settings', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    (window as any).__SAFFRON_SEED__.update = {
+      available: { version: '1.3.0', notes: '测试更新' },
+    };
+  });
+  await page.goto('/');
+  await expect(
+    page.getByRole('button', { name: '发现新版本 1.3.0' }).first(),
+  ).toBeVisible();
+  await page.getByRole('button', { name: '发现新版本 1.3.0' }).first().click();
+  await expect(
+    page.getByRole('heading', { name: '通用', exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: '下载并安装' }).click();
+  await expect(
+    page.getByRole('button', { name: '重启完成更新' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: '重启完成更新' }).click();
+  expect(
+    await evalApp(page, "return backend.control.updateActions().join(',')"),
+  ).toBe('check,download,restart');
+});
+test('Linux package installations only offer the release page', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    (window as any).__SAFFRON_SEED__.update = {
+      status: {
+        supported: false,
+        reason: 'linux-package',
+        state: 'unsupported',
+      },
+    };
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await expect(page.getByText('当前安装方式不支持应用内更新')).toBeVisible();
+  await expect(page.getByRole('button', { name: '打开发布页' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '下载并安装' })).toHaveCount(0);
+});
 test('editor undo, shortcuts, table controls and untouched round trip', async ({
   page,
 }) => {
