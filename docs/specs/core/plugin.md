@@ -70,6 +70,8 @@ func (s *Service) List() ([]Info, error)
 func (s *Service) InstallStaged(absDir string, origin Origin, expect Expect) (Info, error) // 见 §市场安装
 func (s *Service) SetOrigin(id string, origin Origin) error                                 // 只允许在 official 与 community 之间改写
 func (s *Service) APIVersion() int                                                         // 支持的清单 apiVersion
+
+func ValidateManifest(raw []byte) error // 纯函数：按 `docs/specs/packages/plugin-api.md` §清单 完整校验；market 在预览前预检，plugin 安装时仍重新校验
 ```
 
 `Service` 构造时由 `app` 注入应用版本号（`docs/specs/core/app.md` §版本），用于内置插件的 `Version` 与清单 `minAppVersion` 校验。

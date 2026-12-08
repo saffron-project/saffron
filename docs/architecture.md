@@ -30,7 +30,7 @@
 | `settings` | `docs/specs/core/settings.md` | `store` | 向前端发出 `settings:*` 事件 |
 | `appstate` | `docs/specs/core/appstate.md` | `store` | 无 |
 | `plugin` | `docs/specs/core/plugin.md` | `store` | 内置插件嵌入资源与用户配置目录下的插件文件；向前端发出 `plugin:*` 事件；不得发网络请求，不得依赖 `market` |
-| `market` | `docs/specs/core/market.md` | `plugin`（只限 `List`、`InstallStaged`、`SetOrigin`、`APIVersion` 四个内部方法） | 向插件索引、GitHub API 与插件包地址发 HTTPS 请求；读写 `<配置目录>/market/`；向前端发出 `market:*` 事件；不得直接写插件目录、`plugins` 表或调用 `store` |
+| `market` | `docs/specs/core/market.md` | `plugin`（服务方法只限 `List`、`InstallStaged`、`SetOrigin`、`APIVersion`；另可使用纯函数 `ValidateManifest` 在下载边界预检清单） | 向插件索引、GitHub API 与插件包地址发 HTTPS 请求；读写 `<配置目录>/market/`；向前端发出 `market:*` 事件；不得直接写插件目录、`plugins` 表或调用 `store` |
 | `netproxy` | `docs/specs/core/netproxy.md` | 无核心服务依赖 | 向平台 API 发 HTTP 请求 |
 | `platform` | `docs/specs/core/platform.md` | 无核心服务依赖 | 钥匙串、回收站、剪贴板、浏览器、文件选择框、文件管理器、WebView 开发者工具等系统 API |
 | `store` | `docs/specs/core/store.md` | 无核心服务依赖 | SQLite |
