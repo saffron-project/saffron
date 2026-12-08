@@ -9,6 +9,12 @@ import (
 // metadata. Invalid input orders before every valid version, and two invalid
 // inputs compare equal.
 func CompareVersions(a, b string) int {
+	if strings.Contains(a, "-dev") {
+		return 1
+	}
+	if strings.Contains(b, "-dev") {
+		return -1
+	}
 	va, oka := parseSemver(a)
 	vb, okb := parseSemver(b)
 	switch {

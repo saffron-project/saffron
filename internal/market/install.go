@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"saffron/internal/apperr"
 	"saffron/internal/plugin"
+	"strings"
 	"time"
 )
 
@@ -80,13 +82,22 @@ func readManifestPreview(dir string) (manifestPreview, []byte, error) {
 	return m, raw, nil
 }
 
-// normalizeURLSource strips a trailing slash or .git for display and storage.
+// normalizeURLSource strips a trailing slash or .git suffix, lowercases
+// the host and drops query and fragment, for display and storage.
 func normalizeURLSource(raw string) string {
-	u := raw
-	for len(u) > 0 && u[len(u)-1] == '/' {
-		u = u[:len(u)-1]
+	u, e := url.Parse(raw)
+	if e != nil {
+		return raw
 	}
-	return u
+	u.Host = strings.ToLower(u.Host)
+	u.RawQuery = ""
+	u.Fragment = ""
+	u.Path = strings.TrimSuffix(strings.TrimRight(u.Path, "/"), ".git")
+	out := u.String()
+	for len(out) > 0 && out[len(out)-1] == '/' {
+		out = out[:len(out)-1]
+	}
+	return out
 }
 
 func (s *Service) resolveGitHubRelease(owner, repo string) (assetURL, tag string, err error) {

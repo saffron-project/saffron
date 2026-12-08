@@ -211,7 +211,7 @@ func (b *Binding) Update(id string) (plugin.Info, error) {
 		if plugin.CompareVersions(m.Version, info.Version) <= 0 {
 			return plugin.Info{}, apperr.New(apperr.Invalid, "release is not newer")
 		}
-		out, e := s.plugins.InstallStaged(dir, plugin.Origin{Kind: "url", Ref: info.Origin.Ref}, plugin.Expect{ID: id})
+		out, e := s.plugins.InstallStaged(dir, plugin.Origin{Kind: "url", Ref: info.Origin.Ref}, plugin.Expect{ID: id, Version: m.Version})
 		if e == nil {
 			s.clearUpdateLocked(id)
 			go s.refreshUpdatesEvent()

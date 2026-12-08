@@ -336,5 +336,3 @@ func TestBuiltinShadowed(t *testing.T) {
 		t.Fatal("builtin shadowed entry should be hidden")
 	}
 }
-
-
