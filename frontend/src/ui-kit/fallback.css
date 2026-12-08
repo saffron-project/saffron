@@ -1331,6 +1331,189 @@ button {
   color: var(--faint);
 }
 
+.plugin-row .lbl .nm {
+  display: block;
+  color: var(--text);
+}
+
+.plugin-row .lbl .meta,
+.meta {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  margin-left: 6px;
+  border-radius: 9px;
+  background: var(--accent, #c25e3d);
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.updline {
+  min-height: 36px;
+  border-bottom: none;
+}
+
+.msearch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: var(--hover);
+  margin-bottom: 12px;
+  color: var(--muted);
+}
+
+.msearch input {
+  flex: 1;
+  background: none;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.mfilter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.mlist {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mrow {
+  border-radius: 12px;
+  padding: 4px 8px;
+  margin: 0 -8px;
+  cursor: pointer;
+}
+
+.mrow:hover {
+  background: var(--hover);
+}
+
+.mrow .mdesc {
+  color: var(--text);
+  font-size: 13px;
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-left: 0;
+}
+
+.mact {
+  min-width: 64px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.mact .ghost {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.supd {
+  padding: 30px 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+.dmeta {
+  display: flex;
+  color: var(--muted);
+  font-size: 13px;
+  margin: -30px 0 30px;
+}
+
+.dmeta .grow {
+  flex: 1;
+}
+
+.back {
+  margin-bottom: 10px;
+}
+
+.back .ico {
+  transform: scaleX(-1);
+}
+
+.readme {
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--text);
+  overflow-wrap: break-word;
+}
+
+.readme h1,
+.readme h2,
+.readme h3 {
+  color: var(--title);
+  margin: 18px 0 8px;
+}
+
+.readme h1 {
+  font-size: 20px;
+  line-height: 28px;
+}
+
+.readme h2 {
+  font-size: 17px;
+  line-height: 24px;
+}
+
+.readme h3 {
+  font-size: 15px;
+  line-height: 21px;
+}
+
+.readme p {
+  margin: 8px 0;
+}
+
+.readme img {
+  max-width: 100%;
+}
+
+.readme a {
+  color: var(--accent, #c25e3d);
+}
+
+.readme pre {
+  background: var(--hover);
+  border-radius: 8px;
+  padding: 10px;
+  overflow: auto;
+}
+
+.readme code {
+  font-size: 13px;
+}
+
 /* Floating layers */
 
 .layer {
