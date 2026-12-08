@@ -5,7 +5,7 @@ weight: 2
 
 ## 适用范围
 
-本指南说明独立插件从创建存储库、开发、验证到发布插件市场的完整流程。清单字段、`ctx` API、生命周期、错误类型、贡献点与打包约束的唯一权威定义是源码仓库的 `docs/specs/packages/plugin-api.md`；本页不复述契约。两者不一致时以该 Spec 为准，并修正本页。
+本指南说明独立插件从创建存储库、开发、验证到发布插件市场的完整流程。清单字段、`ctx` API、生命周期、错误类型、贡献点与打包约束的唯一权威定义是源码仓库的 `docs/specs/packages/plugin-api.md`；本页不复述契约细节，操作步骤中涉及的约束以引用为准。两者不一致时以该 Spec 为准，并修正本页。
 
 ## 插件形态
 
@@ -91,7 +91,7 @@ release/
 }
 ```
 
-只需要插件 API 时可以去掉 `@saffron/markdown`，同时移除下文 TypeScript 与 Vite 配置中的对应 paths 和 alias。使用多个 Saffron 包时，把它们固定到同一个 Saffron 提交，并提交 `pnpm-lock.yaml`；不要使用浮动分支或 `latest`。升级 API 时同时更新这些依赖、锁文件、插件代码与测试。没有 Saffron 仓库访问权限的作者无法安装这种 Git 依赖；对外开放插件开发前，需要先公开 Saffron 仓库或把插件 API 以可公开安装的形式发布。
+只需要插件 API 时可以去掉 `@saffron/markdown`，同时移除下文 TypeScript 与 Vite 配置中的对应 paths 和 alias。使用多个 Saffron 包时，把它们固定到同一个 Saffron 提交，并提交 `pnpm-lock.yaml`；不要使用浮动分支或 `latest`。升级 API 时同时更新这些依赖、锁文件、插件代码与测试。没有 Saffron 仓库访问权限的作者无法安装这种 Git 依赖，也无法阅读上文引用的仓库内 Spec；对外开放插件开发前，需要先公开 Saffron 仓库或把插件 API 以可公开安装的形式发布。
 
 ## TypeScript 与打包配置
 
@@ -172,7 +172,13 @@ cpSync(join('dist', 'main.js'), join(out, 'dist', 'main.js'));
 console.log(out);
 ```
 
-如果清单引用了 SVG 图标、主题 CSS、字体或其他资源，也必须用相同相对路径复制到 `release/saffron-plugin-example/`。最终 zip 要压缩该目录的**内容**，不是压缩外层目录；也就是解压后根目录直接看到 `saffron-plugin.json`。zip 结构、大小、文件数与符号链接限制见 `docs/specs/packages/plugin-api.md` §打包约束。
+如果清单引用了 SVG 图标、主题 CSS、字体或其他资源，也必须用相同相对路径复制到 `release/saffron-plugin-example/`。最终 zip 要压缩该目录的**内容**，不是压缩外层目录；也就是解压后根目录直接看到 `saffron-plugin.json`。例如：
+
+```sh
+(cd release/saffron-plugin-example && zip -r ../saffron-plugin-example-0.1.0.zip .)
+```
+
+zip 结构、大小、文件数与符号链接限制见 `docs/specs/packages/plugin-api.md` §打包约束。
 
 ## 本地验证
 
@@ -198,7 +204,7 @@ pnpm package:plugin
 插件市场的正式收录与 Release 校验规则由 `saffron-project/saffron-plugins` 仓库维护；提交收录前阅读该仓库的 `README.md` §收录插件 与 §Release 要求，以及 `docs/specs/core/market.md` §插件索引。推荐流程：
 
 1. 让插件存储库可公开访问；插件市场 CI 需要匿名读取仓库与 Release 资产。
-2. 确认 `saffron-plugin.json` 中的 `id`、`version`、`author`、`description`、`repository`、贡献点与 `minAppVersion`（如需要）符合 API Spec。
+2. 确认 `saffron-plugin.json` 中的 `id`、`version`、`apiVersion`、`author`、`description`、`repository`、贡献点与 `minAppVersion`（如需要）符合 API Spec；插件市场收录额外要求 `author`、`description` 与 `repository` 非空。
 3. 执行 `pnpm package:plugin`，并按 §生成安装产物 的规则把安装目录内容打成一个 zip。
 4. 在插件存储库创建 GitHub Release，标签使用 `v<version>`，并上传这个 zip 作为唯一 zip asset。
 5. 首次进入插件市场时，在 `saffron-project/saffron-plugins` 提交 pull request，于 `registry/` 新增以插件 id 命名的 JSON 文件，内容只包含 `id` 与 `repository`：
