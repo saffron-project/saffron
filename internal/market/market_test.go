@@ -270,6 +270,32 @@ func TestIndexInstallManifestContract(t *testing.T) {
 	}
 }
 
+func TestInstallFromVersionMetadataContract(t *testing.T) {
+	cases := []struct {
+		name     string
+		manifest string
+		indexAPI int
+		indexMin string
+	}{
+		{"api mismatch", `{"id":"test.one","name":"Test","version":"1.0.0","apiVersion":1,"type":"feature","main":"main.js"}`, 2, "0.0.0"},
+		{"minimum above app", `{"id":"test.one","name":"Test","version":"1.0.0","apiVersion":1,"type":"feature","main":"main.js","minAppVersion":"99.0.0"}`, 1, "99.0.0"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pkg := zipBytes(t, map[string]string{"saffron-plugin.json": tc.manifest, "main.js": "export default {}"})
+			routes := map[string][]byte{"/pkg.zip": pkg}
+			env := setup(t, routes)
+			p := &indexPlugin{ID: "test.one", Official: true}
+			v := &indexVersion{Version: "1.0.0", APIVersion: tc.indexAPI, MinAppVersion: tc.indexMin, URL: env.server.URL + "/pkg.zip", SHA256: sha256of(pkg), Size: int64(len(pkg))}
+			_, e := env.s.installFromVersion(p, v)
+			var appErr *apperr.Error
+			if !errors.As(e, &appErr) || appErr.Code != apperr.Invalid || appErr.Params["reason"] != "manifest" {
+				t.Fatalf("expected invalid manifest contract, got %#v", e)
+			}
+		})
+	}
+}
+
 func TestChecksumMismatchRejected(t *testing.T) {
 	pkg := pluginZip(t, "test.one", "1.0.0")
 	routes := map[string][]byte{}
