@@ -23,6 +23,12 @@ import (
 	"time"
 )
 
+func TestDefaultIndexURL(t *testing.T) {
+	if IndexURL != "https://saffron-project.github.io/saffron-plugins/index.json" {
+		t.Fatalf("unexpected default index URL: %q", IndexURL)
+	}
+}
+
 func zipBytes(t *testing.T, files map[string]string) []byte {
 	t.Helper()
 	buf := &bytes.Buffer{}

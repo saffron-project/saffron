@@ -21,13 +21,13 @@ weight: 1
 
 ## 插件
 
-在设置的插件管理中启用、停用插件，或从本地文件夹安装插件。内置插件不能卸载，唯一启用的编辑器不能停用。主题和功能插件都可停用。
+在设置的「已安装插件」中启用、停用插件，或从本地文件夹安装插件；在「插件市场」中浏览、安装和更新插件。内置插件不能卸载，唯一启用的编辑器不能停用。主题和功能插件都可停用。
 
 图片插件支持选择、拖入或粘贴图片；图片保存在文章旁边的 `assets` 文件夹。字数统计显示在底栏。
 
 ## 发布
 
-WordPress 发布由独立插件 [`saffron-project/saffron-plugin-wordpress`](https://github.com/saffron-project/saffron-plugin-wordpress) 提供，不随 Saffron 内置；在该仓库运行 `pnpm package:plugin` 生成 `release/saffron-plugin-wordpress/`，并在插件管理中从文件夹安装这个生成目录。插件 id 保持不变，已有账号、图片缓存与发布记录会保留。安装后在 WordPress 设置中添加站点、用户名和应用密码，校验后保存账号。应用密码由系统钥匙串保管。便捷发布面板按账号显示卡片，可以逐个发布，也可以一键发布全部 API 卡片。单张卡片直接发布；一键发布全部前会要求确认目标，复制方式的卡片不参与。
+WordPress 发布由独立插件 [`saffron-project/saffron-plugin-wordpress`](https://github.com/saffron-project/saffron-plugin-wordpress) 提供，Telegram 频道发布由独立插件 [`saffron-project/saffron-plugin-telegram`](https://github.com/saffron-project/saffron-plugin-telegram) 提供，二者不随 Saffron 内置；在「插件市场」安装对应插件。安装后在插件设置页添加账号：WordPress 需要站点、用户名和应用密码；Telegram 需要先绑定机器人，并把机器人邀请为频道管理员后添加频道。应用密码与机器人令牌由系统钥匙串保管。便捷发布面板按账号显示卡片，可以逐个发布，也可以一键发布全部 API 卡片。单张卡片直接发布；一键发布全部前会要求确认目标，复制方式的卡片不参与。
 
 先在「url 发布」设置中填写「网页 URL」。发布时它同时写入纯文本与 HTML，并在系统浏览器中打开该网页；可粘贴到支持富文本的编辑器中。发布历史显示当前文章的发布结果，并提供打开结果链接的操作。插件面板可以移到独立窗口，关闭独立窗口后仍可从侧边栏重新打开。
 

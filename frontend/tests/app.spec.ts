@@ -1286,7 +1286,10 @@ for (const theme of ['light', 'dark']) {
       page.getByRole('heading', { name: '通用', exact: true }),
     ).toBeVisible();
     await capture('E1-general-settings');
-    await page.locator('.snav').getByRole('button', { name: /已安装插件/ }).click();
+    await page
+      .locator('.snav')
+      .getByRole('button', { name: /已安装插件/ })
+      .click();
     await capture('E2-plugin-management');
     await page.getByRole('button', { name: '测试 API', exact: true }).click();
     await capture('E3-plugin-settings');
