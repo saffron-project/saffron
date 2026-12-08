@@ -1745,8 +1745,9 @@ test('URL install validates input, previews risk and installs after confirmation
   await page.getByRole('button', { name: '从 URL 安装…' }).click();
   const dialog = page.getByRole('dialog', { name: '从 URL 安装' });
   await dialog.getByRole('textbox').fill('http://example.com/plugin.zip');
-  await dialog.getByRole('button', { name: '获取' }).click();
+  await dialog.getByRole('textbox').press('Enter');
   await expect(dialog).toContainText('不是 https 地址');
+  await expect(dialog.getByRole('textbox')).toHaveValue('http://example.com/plugin.zip');
   await dialog.getByRole('textbox').fill('https://example.com/plugin.zip');
   await dialog.getByRole('button', { name: '获取' }).click();
   await expect(dialog).toContainText('该插件未经 Saffron 审核');

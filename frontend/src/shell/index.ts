@@ -323,8 +323,8 @@ export const registry = {
     if (get(dialog)) queue.push(item);
     else dialog.set(item);
     return {
-      update(view: ViewNode) {
-        item.spec = { ...item.spec, view };
+      update(view: ViewNode, spec?: Partial<Omit<DialogSpec, 'view' | 'title'>>) {
+        item.spec = { ...item.spec, ...spec, view };
         if (get(dialog) === item) dialog.set(item);
       },
       close(r: DialogResult) {
@@ -546,38 +546,68 @@ export function applyTheme() {
 export function openUrlInstall() {
   let token = '',
     resolved = false,
-    closed = false;
-  const inputView = (error = ''): DialogSpec['view'] => ({
+    closed = false,
+    current: import('../bridge').MarketPreview | null = null,
+    entered = '';
+  const inputView = (error = '', value = entered): DialogSpec['view'] => ({
     type: 'stack',
     gap: 10,
     children: [
       {
         type: 'input',
         id: 'url',
-        value: '',
+        value,
         placeholder: t('market.urlPlaceholder'),
       } as never,
       ...(error ? [{ type: 'text', text: error } as never] : []),
-      { type: 'button', id: 'fetch', label: t('market.fetch') } as never,
     ],
   });
   const previewView = (
     p: import('../bridge').MarketPreview,
+    error = '',
   ): DialogSpec['view'] => ({
     type: 'stack',
     gap: 10,
     children: [
+      { type: 'text', text: t('market.risk') } as never,
       { type: 'text', text: p.name } as never,
+      { type: 'text', text: `插件 id ${p.id}` } as never,
       {
         type: 'text',
         text: `${t('market.version')} ${p.installed ? p.installed + ' → ' : ''}${p.version}`,
       } as never,
-      { type: 'text', text: t('market.risk') } as never,
-      { type: 'button', id: 'install', label: t('market.install') } as never,
+      ...(p.author
+        ? [{ type: 'text', text: `作者 ${p.author}` } as never]
+        : []),
+      { type: 'text', text: `地址 ${p.source}` } as never,
+      ...(error ? [{ type: 'text', text: error } as never] : []),
     ],
   });
+  const inputButtons = () => [
+    { id: 'cancel', label: '取消' },
+    { id: 'fetch', label: t('market.fetch'), variant: 'primary' as const },
+  ];
+  const previewButtons = () => [
+    { id: 'cancel', label: '取消' },
+    { id: 'install', label: t('market.install'), variant: 'primary' as const },
+  ];
+  const showInput = (error = '') =>
+    handle.update(inputView(error), {
+      buttons: inputButtons(),
+      busyButton: 'fetch',
+    });
+  const showPreview = (error = '') => {
+    if (!current) return;
+    handle.update(previewView(current, error), {
+      buttons: previewButtons(),
+      busyButton: 'install',
+    });
+  };
   const resolve = async (url: string) => {
-    if (!url) return;
+    if (!url) {
+      showInput();
+      return;
+    }
     try {
       const p = await backend.market.resolve(url.trim());
       if (closed) {
@@ -585,46 +615,47 @@ export function openUrlInstall() {
         return;
       }
       token = p.token;
+      current = p;
       resolved = true;
-      handle.update(previewView(p));
+      showPreview();
     } catch (e) {
       const err = normalizeError(e);
-      handle.update(
-        inputView(errorText(err.code, { ...err.params, context: 'market' })),
-      );
+      showInput(errorText(err.code, { ...err.params, context: 'market' }));
+    }
+  };
+  const install = async () => {
+    if (!token) return;
+    try {
+      await backend.market.installPreview(token);
+      resolved = false;
+      token = '';
+      current = null;
+      handle.close({ button: 'install', values: {} });
+    } catch (e) {
+      const err = normalizeError(e);
+      showPreview(errorText(err.code, { ...err.params, context: 'market' }));
     }
   };
   const handle = registry.dialog(
     {
       title: t('market.urlTitle'),
       view: inputView(),
-      buttons: [{ id: 'cancel', label: '取消' }],
+      buttons: inputButtons(),
+      busyButton: 'fetch',
+      onBusyClick: (values) => {
+        if (!resolved) {
+          entered = String(values.url || '');
+          void resolve(entered);
+        }
+        else void install();
+      },
     },
     {},
     () => {
       closed = true;
       if (resolved && token) void backend.market.discardPreview(token);
     },
-    (action) => {
-      if (action.action === 'click' && action.nodeId === 'fetch')
-        void resolve(
-          String((action.value as Record<string, unknown>)?.url || ''),
-        );
-      if (action.action === 'submit')
-        void resolve(
-          String((action.value as Record<string, unknown>)?.url || ''),
-        );
-      if (action.action === 'click' && action.nodeId === 'install' && token) {
-        void backend.market
-          .installPreview(token)
-          .then(() => {
-            resolved = false;
-            token = '';
-            handle.close({ button: 'install', values: {} });
-          })
-          .catch(reportMarket);
-      }
-    },
+    () => {},
   );
 }
 export async function initialize() {

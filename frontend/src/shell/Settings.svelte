@@ -1,5 +1,6 @@
 <script lang="ts">
 import { parse, toHtml } from '@saffron/markdown';
+import { tick } from 'svelte';
 import type { SettingDecl } from '@saffron/plugin-api';
 import { backend, normalizeError, type MarketCatalog, type MarketEntry } from '../bridge';
 import * as commands from '../commands';
@@ -41,6 +42,8 @@ let readmeHtml = $state('');
 let readmeError = $state('');
 let readmeLoading = $state(false);
 let readmeRequest = 0;
+let marketScroll = 0;
+let spage = $state<HTMLDivElement>();
 
 const page = $derived(
   $settingsPages.find((p) => p.pluginId === $shellState.settingsPage),
@@ -95,8 +98,9 @@ $effect(() => {
   }
 });
 $effect(() => {
-  if (!detailId) return;
-  const id = detailId;
+  if (detailId) loadReadme(detailId);
+});
+function loadReadme(id: string) {
   const request = ++readmeRequest;
   readmeHtml = '';
   readmeError = '';
@@ -115,7 +119,7 @@ $effect(() => {
     .finally(() => {
       if (request === readmeRequest) readmeLoading = false;
     });
-});
+}
 
 const includes = (s: string) =>
   s.toLowerCase().includes(search.toLowerCase());
@@ -147,14 +151,23 @@ async function set(key: string, value: unknown, decl?: SettingDecl) {
 async function loadCatalog() {
   marketLoading = true;
   marketError = '';
+  let cached: MarketCatalog | null = null;
+  let failure: unknown = null;
   try {
-    catalog = await backend.market.catalog(false);
+    cached = await backend.market.catalog(false);
+    catalog = cached;
+  } catch (e) {
+    failure = e;
+  }
+  try {
     catalog = await backend.market.catalog(true);
   } catch (e) {
-    if (!catalog?.entries.length) marketError = marketReason(e);
-  } finally {
-    marketLoading = false;
+    failure ??= e;
   }
+  if (catalog?.stale && !catalog.entries.length)
+    marketError = errorText('network', { context: 'market' });
+  else if (!catalog?.entries.length && failure) marketError = marketReason(failure);
+  marketLoading = false;
 }
 async function checkUpdates() {
   checking = true;
@@ -168,7 +181,7 @@ async function checkUpdates() {
   }
 }
 function confirmCommunity(entry: MarketEntry, run: () => void) {
-  const handle = registry.dialog(
+  registry.dialog(
     {
       title: '安装社区插件',
       view: {
@@ -177,23 +190,24 @@ function confirmCommunity(entry: MarketEntry, run: () => void) {
         children: [
           { type: 'text', text: t('market.risk') } as never,
           { type: 'text', text: entry.name } as never,
+          { type: 'text', text: `作者 ${entry.author}` } as never,
           {
             type: 'text',
             text: `${t('market.repository')} ${entry.repository.replace(/^https:\/\//, '')}`,
           } as never,
-          { type: 'button', id: 'install', label: t('market.install') } as never,
         ],
       },
-      buttons: [{ id: 'cancel', label: '取消' }],
+      buttons: [
+        { id: 'cancel', label: '取消' },
+        { id: 'install', label: t('market.install'), variant: 'primary' },
+      ],
+      defaultButton: 'cancel',
     },
     {},
-    () => {},
-    (action) => {
-      if (action.action === 'click' && action.nodeId === 'install') {
-        handle.close({ button: 'install', values: {} });
-        run();
-      }
+    (result) => {
+      if (result.button === 'install') run();
     },
+    () => {},
   );
 }
 async function installEntry(entry: MarketEntry) {
@@ -201,7 +215,9 @@ async function installEntry(entry: MarketEntry) {
   actionErrors = { ...actionErrors, [entry.id]: '' };
   try {
     await backend.market.install(entry.id);
-    catalog = await backend.market.catalog(false);
+    try {
+      catalog = await backend.market.catalog(false);
+    } catch {}
   } catch (e) {
     actionErrors = { ...actionErrors, [entry.id]: marketReason(e) };
   } finally {
@@ -220,7 +236,9 @@ async function updateEntry(entry: MarketEntry) {
   actionErrors = { ...actionErrors, [entry.id]: '' };
   try {
     await backend.market.update(entry.id);
-    catalog = await backend.market.catalog(false);
+    try {
+      catalog = await backend.market.catalog(false);
+    } catch {}
   } catch (e) {
     actionErrors = { ...actionErrors, [entry.id]: marketReason(e) };
   } finally {
@@ -241,7 +259,11 @@ async function updateAll() {
 async function uninstallPlugin(id: string) {
   try {
     await backend.plugin.uninstall(id);
-    if (catalog) catalog = await backend.market.catalog(false);
+    if (catalog) {
+      try {
+        catalog = await backend.market.catalog(false);
+      } catch {}
+    }
   } catch (e) {
     report(e);
   }
@@ -265,6 +287,15 @@ function installMenu(event: MouseEvent) {
     event.clientX,
     event.clientY,
   );
+}
+async function backToMarket() {
+  detailId = '';
+  await tick();
+  if (spage) spage.scrollTop = marketScroll;
+}
+function openDetail(id: string) {
+  marketScroll = spage?.scrollTop || 0;
+  detailId = id;
 }
 function readmeClick(event: MouseEvent) {
   const link = (event.target as HTMLElement).closest('a');
@@ -311,9 +342,9 @@ function versionLine(entry: MarketEntry) {
       {/each}
     </div>
   </nav>
-  <div class="spage"><div class="inner">
+  <div class="spage" bind:this={spage}><div class="inner">
     {#if $shellState.settingsPage === 'market' && detail}
-      <button class="btn text sm back" onclick={() => (detailId = '')}>{t('settings.market')}</button>
+      <button class="btn text sm back" onclick={() => void backToMarket()}>{t('settings.market')}</button>
     {:else}
       <div class="top">
         <h1>{$shellState.settingsPage === 'general' ? t('settings.general') : $shellState.settingsPage === 'plugins' ? t('settings.plugins') : $shellState.settingsPage === 'market' ? t('settings.market') : plugin?.manifest?.name || page?.name}</h1>
@@ -364,7 +395,7 @@ function versionLine(entry: MarketEntry) {
         <section class="sgroup"><h2>信息</h2><div class="srow"><span class="lbl">插件 id</span><span class="val">{e.id}</span></div><div class="srow"><span class="lbl">{t('market.repository')}</span><button class="link" onclick={() => backend.platform.openExternal(e.repository).catch(report)}>{e.repository.replace(/^https:\/\//, '')}</button></div></section>
         {#if readmeLoading || readmeHtml || readmeError}
           <section class="sgroup"><h2>{t('market.readme')}</h2>
-            {#if readmeLoading}<div class="muted">加载中…</div>{:else if readmeError}<div class="tone-accent">{t('market.readmeFailed')} · {readmeError} <button class="btn text sm" onclick={() => (detailId = '', detailId = e.id)}>{t('market.retry')}</button></div>{:else}<div class="readme" role="presentation" onclick={readmeClick}>{@html readmeHtml}</div>{/if}
+            {#if readmeLoading}<div class="muted">加载中…</div>{:else if readmeError}<div class="tone-accent">{t('market.readmeFailed')} · {readmeError} <button class="btn text sm" onclick={() => loadReadme(e.id)}>{t('market.retry')}</button></div>{:else}<div class="readme" role="presentation" onclick={readmeClick}>{@html readmeHtml}</div>{/if}
           </section>
         {/if}
       {:else}
@@ -378,7 +409,7 @@ function versionLine(entry: MarketEntry) {
         {:else if !filteredEntries.length}<div class="supd">{t('market.noMatch')}</div>
         {:else}<div class="mlist">
           {#each filteredEntries as e (e.id)}
-            <div class="mrow" role="button" tabindex="0" onclick={() => (detailId = e.id)} onkeydown={(ev) => ev.key === 'Enter' && (detailId = e.id)}>
+            <div class="mrow" role="button" tabindex="0" onclick={() => openDetail(e.id)} onkeydown={(ev) => ev.key === 'Enter' && ev.target === ev.currentTarget && openDetail(e.id)}>
               <div class="srow">
                 <span class="lbl"><span class="nm">{e.name}</span></span>
                 <span class="meta">{e.author}{e.latest ? ` · ${e.latest.version}` : ''}</span>
