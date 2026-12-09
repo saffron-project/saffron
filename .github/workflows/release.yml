@@ -39,6 +39,7 @@ jobs:
       prerelease: ${{ steps.plan.outputs.prerelease }}
       target: ${{ steps.plan.outputs.target }}
       package_version: ${{ steps.plan.outputs.package_version }}
+      update_version: ${{ steps.plan.outputs.update_version }}
       title: ${{ steps.plan.outputs.title }}
     steps:
       - uses: actions/checkout@v4
@@ -52,6 +53,7 @@ jobs:
           INPUT_TARGET: ${{ inputs.target }}
           UPDATE_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_SIGNING_PRIVATE_KEY }}
           UPDATE_SIGNING_PUBLIC_KEY: ${{ secrets.UPDATE_SIGNING_PUBLIC_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/ci/plan-release.mjs
 
   build:
@@ -157,7 +159,8 @@ jobs:
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
           WINDOWS_TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL }}
           UPDATE_SIGNING_PUBLIC_KEY: ${{ secrets.UPDATE_SIGNING_PUBLIC_KEY }}
-          SAFFRON_REQUIRE_UPDATE_KEY: ${{ needs.plan.outputs.stable }}
+          SAFFRON_REQUIRE_UPDATE_KEY: 'true'
+          UPDATE_VERSION: ${{ needs.plan.outputs.update_version }}
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/ci/package-windows.ps1 -Version "${{ needs.plan.outputs.package_version }}"
       - name: Remove Windows signing certificate
         if: matrix.goos == 'windows' && always()
@@ -171,14 +174,16 @@ jobs:
         shell: bash
         env:
           UPDATE_SIGNING_PUBLIC_KEY: ${{ secrets.UPDATE_SIGNING_PUBLIC_KEY }}
-          SAFFRON_REQUIRE_UPDATE_KEY: ${{ needs.plan.outputs.stable }}
+          SAFFRON_REQUIRE_UPDATE_KEY: 'true'
+          UPDATE_VERSION: ${{ needs.plan.outputs.update_version }}
         run: bash scripts/ci/package-macos.sh "${{ needs.plan.outputs.package_version }}"
       - name: Package Linux installers
         if: matrix.goos == 'linux'
         shell: bash
         env:
           UPDATE_SIGNING_PUBLIC_KEY: ${{ secrets.UPDATE_SIGNING_PUBLIC_KEY }}
-          SAFFRON_REQUIRE_UPDATE_KEY: ${{ needs.plan.outputs.stable }}
+          SAFFRON_REQUIRE_UPDATE_KEY: 'true'
+          UPDATE_VERSION: ${{ needs.plan.outputs.update_version }}
         run: bash scripts/ci/package-linux.sh "${{ needs.plan.outputs.package_version }}" "${{ matrix.goarch }}"
       - name: Upload release artifacts
         uses: actions/upload-artifact@v4
@@ -263,7 +268,21 @@ jobs:
         shell: bash
         env:
           UPDATE_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_SIGNING_PRIVATE_KEY }}
-        run: node scripts/ci/build-update-manifest.mjs release-assets "${{ needs.plan.outputs.package_version }}"
+        run: node scripts/ci/build-update-manifest.mjs release-assets "${{ needs.plan.outputs.update_version }}" stable "${{ needs.plan.outputs.package_version }}"
+      - name: Generate signed nightly update manifest
+        if: needs.plan.outputs.prerelease == 'true'
+        shell: bash
+        env:
+          PACKAGE_VERSION: ${{ needs.plan.outputs.package_version }}
+          UPDATE_VERSION: ${{ needs.plan.outputs.update_version }}
+          UPDATE_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_SIGNING_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p nightly-feed
+          for asset in windows_x86_64-update.zip macos_arm64-update.zip linux_x86_64.AppImage linux_arm64.AppImage; do
+            cp "release-assets/saffron_${PACKAGE_VERSION}_${asset}" "nightly-feed/saffron_nightly_${asset}"
+          done
+          node scripts/ci/build-update-manifest.mjs nightly-feed "$UPDATE_VERSION" nightly nightly
       - name: Generate checksums
         shell: bash
         run: |
@@ -293,6 +312,17 @@ jobs:
           "${{ needs.plan.outputs.prerelease }}"
           release-notes.md
           release-assets
+      - name: Publish nightly update feed
+        if: needs.plan.outputs.prerelease == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          bash scripts/ci/publish-nightly-feed.sh
+          "${{ needs.plan.outputs.target }}"
+          "${{ needs.plan.outputs.update_version }}"
+          "${{ needs.plan.outputs.release_tag }}"
+          nightly-feed
       - name: Keep newest ten rolling prereleases
         if: needs.plan.outputs.prerelease == 'true'
         shell: bash

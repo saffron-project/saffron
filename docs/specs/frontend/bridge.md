@@ -68,6 +68,7 @@ export const backend: Backend;   // 运行时选用的实现
 | `PublishRecord` | `docs/specs/packages/plugin-api.md` 的 `PublishRecord` | TypeScript 侧共用同一类型；字段对应 `docs/specs/core/history.md` 的 `Record` |
 | `PluginInfo` | `docs/specs/core/plugin.md` 的 `Info` | `PluginInfo` 是别名；合法 JSON 的 `manifest` 在前端解析为对象，非法时为 `null` |
 | `NetproxyRequest` | `docs/specs/core/netproxy.md` 的 `Request` | 与插件 API 的 `FetchInit` 区分 |
+| `UpdateSource` | `docs/specs/core/settings.md` §更新源 | `update.source` 设置值的 TypeScript 形状 |
 | `MarketCatalog` / `MarketEntry` / `MarketPreview` / `MarketUpdate` / `MarketCheckResult` | `docs/specs/core/market.md` 的 `Catalog` / `Entry` / `Preview` / `Update` / `CheckResult` | 同字段；`Entry.latest` 为 `Package \| null` |
 | `NetproxyResponse` | `docs/specs/core/netproxy.md` 的 `Response` | 与插件 API 的 `FetchResponse` 区分 |
 | `PickFilesOptions` / `PickFilesResult` | `docs/specs/core/platform.md` 的同名类型 | 同字段 |

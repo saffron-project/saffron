@@ -45,13 +45,17 @@ $env:GOOS = 'windows'
 $env:GOARCH = 'amd64'
 $env:CGO_ENABLED = '0'
 if ($env:SAFFRON_REQUIRE_UPDATE_KEY -eq 'true' -and [string]::IsNullOrWhiteSpace($env:UPDATE_SIGNING_PUBLIC_KEY)) {
-    throw 'UPDATE_SIGNING_PUBLIC_KEY is required for stable releases'
+    throw 'UPDATE_SIGNING_PUBLIC_KEY is required for releases'
+}
+$updateVersion = $env:UPDATE_VERSION
+if ([string]::IsNullOrWhiteSpace($updateVersion)) {
+    $updateVersion = $Version
 }
 $updateKeyFlags = ''
 if (-not [string]::IsNullOrWhiteSpace($env:UPDATE_SIGNING_PUBLIC_KEY)) {
     $updateKeyFlags = " -X saffron/internal/app.updatePublicKey=$($env:UPDATE_SIGNING_PUBLIC_KEY)"
 }
-$ldflags = "-w -s -H windowsgui -X saffron/internal/app.version=$Version$updateKeyFlags"
+$ldflags = "-w -s -H windowsgui -X saffron/internal/app.version=$Version -X saffron/internal/app.updateVersion=$updateVersion$updateKeyFlags"
 
 try {
     Invoke-Native 'wails3' @(

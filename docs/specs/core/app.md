@@ -1,6 +1,6 @@
 # app Spec
 
-模块：`main.go`、`internal/app` · 需求：SV-1、UI-6、UPD-1 ~ UPD-3、NF-2、NF-5 · 架构：`docs/assets/architecture/modules.html` 图 3、图 7、图 8（修改模块边界、插件机制或数据流时必读） · 验证结论：`docs/architecture.md` §架构验证 SP-4、SP-5
+模块：`main.go`、`internal/app` · 需求：SV-1、UI-6、UPD-1 ~ UPD-4、NF-2、NF-5 · 架构：`docs/assets/architecture/modules.html` 图 3、图 7、图 8（修改模块边界、插件机制或数据流时必读） · 验证结论：`docs/architecture.md` §架构验证 SP-4、SP-5
 
 ## 职责
 
@@ -97,15 +97,15 @@ type Notice struct {
 | `wails:updater:update-ready` | Wails `updater.Release` | 下载、验证与暂存完成，可重启 |
 | `wails:updater:error` | Wails `updater.ErrorInfo` | 检查、下载、验证或安装失败 |
 
-## 应用更新（UPD-1 ~ UPD-3）
+## 应用更新（UPD-1 ~ UPD-4）
 
-- 构建时通过 `-X saffron/internal/app.version=<版本>` 注入不含 `v` 前缀的版本，通过 `-X saffron/internal/app.updatePublicKey=<base64>` 注入 Ed25519 更新公钥（SPKI DER 的 Base64）。未注入版本、开发版本或未注入公钥时不启用 updater，`UpdateStatus.Supported` 为 `false`。
-- 启用条件：Windows 与 macOS 的正式发布构建；Linux 仅在 `APPIMAGE` 环境变量存在时启用。Linux 其他形态返回 `Reason: "linux-package"`，前端只提供打开发布页（UPD-3）。
-- updater 使用 Wails v3.1.0 `endpoint` provider 读取 `https://github.com/saffron-project/saffron/releases/latest/download/update.json`，channel 为 `stable`，`Window` 为 `updater.WindowNone`。provider 使用装配根注入的代理 transport，manifest 与更新载荷下载都遵循 `docs/specs/core/netproxy.md` §行为 的代理链（NET-1）。应用使用 Saffron 自己的设置页界面，不打开 Wails 默认更新窗口。
+- 构建时通过 `-X saffron/internal/app.version=<版本>` 注入不含 `v` 前缀的安装包数字版本，通过 `-X saffron/internal/app.updateVersion=<版本>` 注入 updater 用于 semver 比较的当前版本；stable 两者相同，prerelease 通道的 updater 版本可使用 semver prerelease 形式并通过构建时注入区分。`UpdateStatus.CurrentVersion` 使用 updater 版本。通过 `-X saffron/internal/app.updatePublicKey=<base64>` 注入 Ed25519 更新公钥（SPKI DER 的 Base64）。未注入版本、开发版本或未注入公钥时不启用 updater，`UpdateStatus.Supported` 为 `false`。
+- 启用条件：Windows 与 macOS 的 Release workflow 构建；Linux 仅在 `APPIMAGE` 环境变量存在时启用。Linux 其他形态返回 `Reason: "linux-package"`，前端只提供打开发布页（UPD-3）。
+- updater 使用 Wails v3.1.0 `endpoint` provider，`Window` 为 `updater.WindowNone`。provider 是 `app` 内的动态 endpoint adapter：每次检查时读取 `settings` 的 `update.source`（`docs/specs/core/settings.md` §更新源），解析出 manifest URL 与 channel 后构造 endpoint provider，因此修改通道或更新源无需重启。provider 使用装配根注入的代理 transport，manifest 与更新载荷下载都遵循 `docs/specs/core/netproxy.md` §行为 的代理链（NET-1）。应用使用 Saffron 自己的设置页界面，不打开 Wails 默认更新窗口。
+- 检查发现版本后，动态 adapter 在 release metadata 中记录本次使用的规范化更新源；下载前若当前更新源已变化，则拒绝下载并要求重新检查，避免把上一个来源的检查结果当作新来源的结果。
 - `CheckUpdate` 只检查并记录待更新版本，不下载；`DownloadUpdate` 对上一次检查发现的版本执行下载、digest 与签名验证、解包和暂存；`RestartUpdate` 调用 updater 的 `Restart`。`Restart` 内部触发应用退出，因此必须经过 §退出 的 `app:flush` 状态机，不能绕过保存。
-- Go 侧记录 updater 最近一次错误并体现在 `UpdateStatus.Error`；下载进度与生命周期事件直接使用 Wails updater 事件，见下表。前端启动后只在主窗口执行一次后台 `CheckUpdate`；用户也可在 E1 手动检查。
+- Go 侧记录 updater 最近一次错误并体现在 `UpdateStatus.Error`；下载进度与生命周期事件直接使用 Wails updater 事件，见下表。前端启动后只在主窗口执行一次后台 `CheckUpdate`；用户也可在 E1 手动检查。更新通道或更新源改变后的重新检查行为见 `docs/specs/frontend/shell.md` §设置页。
 
-## 外置插件窗口（UI-6）
 ## 外置插件窗口（UI-6）
 
 - 每个 `(pluginID, viewID)` 最多一个窗口；窗口 id 为 `<pluginID>/<viewID>`，地址为 `/?window=plugin&plugin=<id>&view=<viewId>&windowId=<windowId>`，前端据此只渲染该插件视图并知道自己所在的窗口（`docs/specs/frontend/shell.md` §外置窗口）。
@@ -133,3 +133,5 @@ SP-4 必须分别验证两条路径：点主窗口关闭按钮、macOS `Mod+Q`�
 - 退出状态机：首次关闭被取消并发出 `app:flush`；`FlushDone` 后真正退出；不调用时 3 秒后退出；`flushing` 中重复的关闭事件不产生第二次 `app:flush`（端到端测试，SV-1）。
 - 未注入版本或公钥时 `UpdateStatus.Supported` 为 `false`；Linux 非 AppImage 形态返回 `linux-package`（UPD-3）。
 - `CheckUpdate` 只调用 updater `Check`，不触发下载；`DownloadUpdate` 前必须先有成功检查；`RestartUpdate` 不直接退出进程，而是进入 updater 的正常重启流程（UPD-1）。
+- 动态 endpoint adapter 按 `update.source` 使用 stable / nightly 默认 manifest 或自定义 URL；改变设置后的下一次 `Check` 使用新值（UPD-4）。
+- 检查成功后改变更新源，`DownloadUpdate` 拒绝沿用旧来源的检查结果（UPD-4）。

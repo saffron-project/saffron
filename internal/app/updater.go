@@ -11,16 +11,24 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/updater"
-	"github.com/wailsapp/wails/v3/pkg/updater/providers/endpoint"
 	"saffron/internal/apperr"
 )
 
-// version and updatePublicKey are injected by release packaging with ldflags.
-// updatePublicKey is the base64-encoded SPKI DER form of the Ed25519 key.
+// version, updateVersion, and updatePublicKey are injected by release packaging
+// with ldflags. updatePublicKey is the base64-encoded SPKI DER form of the
+// Ed25519 key. updateVersion may differ from version for prerelease channels:
+// version remains numeric for installer metadata while updateVersion is the
+// semver used by the updater.
 var version = "dev"
+var updateVersion = ""
 var updatePublicKey = ""
 
-const updateManifestURL = "https://github.com/saffron-project/saffron/releases/latest/download/update.json"
+func effectiveUpdateVersion() string {
+	if v := strings.TrimSpace(updateVersion); v != "" {
+		return v
+	}
+	return version
+}
 
 type UpdateStatus struct {
 	Supported      bool            `json:"supported"`
@@ -64,9 +72,10 @@ func updateSupportFor(goos, current, publicKey, appimage string) (bool, string) 
 	return true, ""
 }
 
-func newUpdateController(a *application.App, clients ...*http.Client) *updateController {
-	c := &updateController{current: version}
-	c.supported, c.reason = updateSupportFor(runtime.GOOS, version, updatePublicKey, os.Getenv("APPIMAGE"))
+func newUpdateController(a *application.App, sourceReader updateSourceReader, clients ...*http.Client) *updateController {
+	currentVersion := effectiveUpdateVersion()
+	c := &updateController{current: currentVersion}
+	c.supported, c.reason = updateSupportFor(runtime.GOOS, currentVersion, updatePublicKey, os.Getenv("APPIMAGE"))
 	if !c.supported {
 		return c
 	}
@@ -75,20 +84,14 @@ func newUpdateController(a *application.App, clients ...*http.Client) *updateCon
 		c.supported, c.reason = false, "unsigned-build"
 		return c
 	}
-	config := endpoint.Config{URL: updateManifestURL, Channel: "stable"}
+	provider := &dynamicUpdateProvider{reader: sourceReader}
 	if len(clients) > 0 {
-		config.HTTPClient = clients[0]
-	}
-	provider, err := endpoint.New(config)
-	if err != nil {
-		c.supported, c.reason = false, "unsigned-build"
-		return c
+		provider.client = clients[0]
 	}
 	if err = a.Updater.Init(updater.Config{
-		CurrentVersion: version,
+		CurrentVersion: currentVersion,
 		Providers:      []updater.Provider{provider},
 		PublicKey:      key,
-		Channel:        "stable",
 		Window:         updater.WindowNone,
 	}); err != nil {
 		c.supported, c.reason = false, "unsigned-build"

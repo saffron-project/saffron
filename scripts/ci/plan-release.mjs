@@ -1,6 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { createPrivateKey, createPublicKey } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
+import {
+  nightlyPackageVersion,
+  nightlyUpdateVersion,
+} from './release-version.mjs';
 
 const env = process.env;
 const stableTagPattern = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -16,6 +20,40 @@ function writeOutput(name, value) {
   } else {
     console.log(`${name}=${value}`);
   }
+}
+
+async function latestStableTag() {
+  const repository = env.GITHUB_REPOSITORY;
+  const token = env.GH_TOKEN ?? env.GITHUB_TOKEN;
+  if (!repository || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) {
+    fail('GITHUB_REPOSITORY is missing or invalid');
+  }
+  if (!token) {
+    fail('GH_TOKEN or GITHUB_TOKEN is required to plan a rolling release');
+  }
+  const apiUrl = env.GITHUB_API_URL ?? 'https://api.github.com';
+  const response = await fetch(
+    `${apiUrl}/repos/${repository}/releases/latest`,
+    {
+      headers: {
+        accept: 'application/vnd.github+json',
+        authorization: `Bearer ${token}`,
+        connection: 'close',
+        'x-github-api-version': '2022-11-28',
+      },
+    },
+  );
+  if (response.status === 404) {
+    return 'v0.0.0';
+  }
+  if (!response.ok) {
+    fail(`unable to read latest stable release: HTTP ${response.status}`);
+  }
+  const release = await response.json();
+  if (!stableTagPattern.test(release.tag_name ?? '')) {
+    fail(`latest stable release has invalid tag: ${release.tag_name}`);
+  }
+  return release.tag_name;
 }
 
 const eventName = env.GITHUB_EVENT_NAME ?? '';
@@ -34,6 +72,7 @@ let releaseTag;
 let stable;
 let target;
 let packageVersion;
+let updateVersion;
 let title;
 
 if (eventName === 'workflow_dispatch') {
@@ -51,6 +90,7 @@ if (eventName === 'workflow_dispatch') {
   stable = true;
   target = inputTarget || sha;
   packageVersion = inputTag.slice(1);
+  updateVersion = packageVersion;
   title = `Saffron ${packageVersion}`;
 } else if (eventName === 'push' && ref.startsWith('refs/tags/')) {
   const match = stableTagPattern.exec(refName);
@@ -61,6 +101,7 @@ if (eventName === 'workflow_dispatch') {
   stable = true;
   target = sha;
   packageVersion = refName.slice(1);
+  updateVersion = packageVersion;
   title = `Saffron ${packageVersion}`;
 } else if (eventName === 'push' && refName === 'main') {
   if (!/^\d+$/.test(runNumber)) {
@@ -70,7 +111,9 @@ if (eventName === 'workflow_dispatch') {
   releaseTag = `main-${runNumber}-${shortSha}`;
   stable = false;
   target = sha;
-  packageVersion = `0.0.${runNumber}`;
+  const stableTag = await latestStableTag();
+  packageVersion = nightlyPackageVersion(stableTag, runNumber);
+  updateVersion = nightlyUpdateVersion(stableTag, runNumber);
   title = `Saffron main ${shortSha}`;
 } else {
   fail(`unsupported event/ref combination: ${eventName} ${ref}`);
@@ -80,12 +123,12 @@ if (!target) {
   fail('release target is empty');
 }
 
-if (stable) {
+{
   const privateKeyBase64 = (env.UPDATE_SIGNING_PRIVATE_KEY ?? '').trim();
   const publicKeyBase64 = (env.UPDATE_SIGNING_PUBLIC_KEY ?? '').trim();
   if (!privateKeyBase64 || !publicKeyBase64) {
     fail(
-      'stable releases require UPDATE_SIGNING_PRIVATE_KEY and UPDATE_SIGNING_PUBLIC_KEY secrets',
+      'releases require UPDATE_SIGNING_PRIVATE_KEY and UPDATE_SIGNING_PUBLIC_KEY secrets',
     );
   }
   try {
@@ -126,5 +169,6 @@ writeOutput('stable', stable ? 'true' : 'false');
 writeOutput('prerelease', stable ? 'false' : 'true');
 writeOutput('target', target);
 writeOutput('package_version', packageVersion);
+writeOutput('update_version', updateVersion);
 writeOutput('title', title);
 writeOutput('short_sha', target.length >= 7 ? target.slice(0, 7) : target);

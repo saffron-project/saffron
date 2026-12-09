@@ -2,7 +2,7 @@
 import { parse, toHtml } from '@saffron/markdown';
 import { tick } from 'svelte';
 import type { SettingDecl } from '@saffron/plugin-api';
-import { backend, normalizeError, type MarketCatalog, type MarketEntry, type ProxyConfig, type UpdateStatus } from '../bridge';
+import { backend, normalizeError, type MarketCatalog, type MarketEntry, type ProxyConfig, type UpdateSource, type UpdateStatus } from '../bridge';
 import * as commands from '../commands';
 import { errorText, formatDateTime, t } from '../i18n';
 import Choice from '../ui-kit/Choice.svelte';
@@ -51,6 +51,9 @@ let readmeRequest = 0;
 let marketScroll = 0;
 let spage = $state<HTMLDivElement>();
 let proxyDraft = $state<ProxyConfig | null>(null);
+let updateSourceDraft = $state<UpdateSource | null>(null);
+let updateSourceWriteSerial = 0;
+let updateSourceWrites: Promise<boolean> = Promise.resolve(true);
 
 const page = $derived(
   $settingsPages.find((p) => p.pluginId === $shellState.settingsPage),
@@ -69,6 +72,21 @@ const normalizeProxy = (value: unknown): ProxyConfig => {
 };
 const savedProxy = $derived(normalizeProxy($shellState.settings['network.proxy']));
 const proxy = $derived(proxyDraft ?? savedProxy);
+const normalizeUpdateSource = (value: unknown): UpdateSource => {
+  const raw =
+    value && typeof value === 'object'
+      ? (value as Partial<UpdateSource>)
+      : {};
+  return {
+    channel: raw.channel === 'nightly' ? 'nightly' : 'stable',
+    mode: raw.mode === 'custom' ? 'custom' : 'default',
+    url: typeof raw.url === 'string' ? raw.url : '',
+  };
+};
+const savedUpdateSource = $derived(
+  normalizeUpdateSource($shellState.settings['update.source']),
+);
+const updateSource = $derived(updateSourceDraft ?? savedUpdateSource);
 const themes = $derived(
   $shellState.plugins
     .filter((p) => p.enabled)
@@ -190,6 +208,60 @@ function updateProxyField(field: 'url' | 'noProxy', value: string) {
   void set('network.proxy', next).then((ok) => {
     if (ok && proxyDraft === next) proxyDraft = null;
   });
+}
+function recheckAfterUpdateSourceChange() {
+  const state = $shellState.update?.state || '';
+  if (
+    $shellState.update?.supported &&
+    !['checking', 'downloading', 'verifying', 'installing', 'ready'].includes(
+      state,
+    )
+  )
+    void checkForUpdates();
+}
+function stageUpdateSourceDraft(next: UpdateSource) {
+  updateSourceWriteSerial += 1;
+  updateSourceDraft = next;
+  return updateSourceWriteSerial;
+}
+function persistUpdateSource(next: UpdateSource) {
+  const serial = stageUpdateSourceDraft(next);
+  const write = updateSourceWrites.then(() => set('update.source', next));
+  updateSourceWrites = write;
+  void write.then((ok) => {
+    if (!ok) return;
+    if (serial === updateSourceWriteSerial) {
+      updateSourceDraft = null;
+      recheckAfterUpdateSourceChange();
+    }
+  });
+}
+function setUpdateChannel(channel: UpdateSource['channel']) {
+  if (updateSource.channel === channel) return;
+  const next = { ...updateSource, channel };
+  if (next.mode === 'custom' && !next.url?.trim()) {
+    stageUpdateSourceDraft(next);
+    return;
+  }
+  persistUpdateSource(next);
+}
+function setUpdateSourceMode(mode: UpdateSource['mode']) {
+  if (updateSource.mode === mode) return;
+  const next =
+    mode === 'custom' ? { ...updateSource, mode } : { ...savedUpdateSource, mode };
+  if (mode === 'custom' && !next.url?.trim()) {
+    stageUpdateSourceDraft(next);
+    return;
+  }
+  persistUpdateSource(next);
+}
+function updateUpdateSourceUrl(value: string) {
+  const next = {
+    ...updateSource,
+    mode: 'custom' as const,
+    url: value.trim(),
+  };
+  persistUpdateSource(next);
 }
 const updateText = (u: UpdateStatus | null) => {
   if (!u) return '';
@@ -412,7 +484,7 @@ function versionLine(entry: MarketEntry) {
   <nav class="snav" style:width={$shellState.layout.articleList.width + 'px'}>
     <div class="search"><Icon name="search" /><input bind:value={search} placeholder={t('settings.search')} aria-label={t('settings.search')} /></div>
     <div class="grp">
-      {#if navMatch(t('settings.general'), '文章库', '主题', '编辑器插件', '显示底栏', '自动检查更新', '网络', '代理', '代理地址', '绕过代理', '更新', '检查更新')}
+      {#if navMatch(t('settings.general'), '文章库', '主题', '编辑器插件', '显示底栏', '自动检查更新', '网络', '代理', '代理地址', '绕过代理', '更新', '检查更新', '更新通道', '更新源', '更新地址')}
         <button class="row" class:sel={$shellState.settingsPage === 'general'} onclick={() => openSettingsPage()}>{t('settings.general')}</button>
       {/if}
       {#if navMatch(t('settings.plugins'))}
@@ -458,7 +530,14 @@ function versionLine(entry: MarketEntry) {
           <div class="srow"><span class="lbl">绕过代理</span><input class="input setting-input" aria-label="绕过代理" value={proxy.noProxy || ''} placeholder="localhost, 127.0.0.1, .example.com" onchange={(e) => updateProxyField('noProxy', e.currentTarget.value)} /></div>
         {/if}
       </section>
-      <section class="sgroup"><h2>{t('settings.update')}</h2><div class="srow"><span class="lbl">{t('settings.currentVersion')}</span><span class="val">{$shellState.update?.currentVersion || ''}{#if updateText($shellState.update)} · {updateText($shellState.update)}{/if}</span>{#if $shellState.update}{#if !$shellState.update.supported}{#if $shellState.update.reason === 'linux-package'}<button class="btn text sm" onclick={openReleasePage}>{t('settings.openReleasePage')}</button>{/if}{:else if $shellState.update.state === 'available'}<button class="btn text sm" onclick={() => downloadAndInstallUpdate()}>{t('settings.downloadUpdate')}</button>{:else if $shellState.update.state === 'ready'}<button class="btn text sm" onclick={() => restartForUpdate().catch(report)}>{t('settings.restartUpdate')}</button>{:else}<button class="btn text sm" disabled={updateBusy($shellState.update)} onclick={() => checkForUpdates()}>{t('settings.checkUpdate')}</button>{/if}{/if}</div></section>
+      <section class="sgroup"><h2>{t('settings.update')}</h2>
+        <div class="srow"><span class="lbl">{t('settings.currentVersion')}</span><span class="val">{$shellState.update?.currentVersion || ''}{#if updateText($shellState.update)} · {updateText($shellState.update)}{/if}</span>{#if $shellState.update}{#if !$shellState.update.supported}{#if $shellState.update.reason === 'linux-package'}<button class="btn text sm" onclick={openReleasePage}>{t('settings.openReleasePage')}</button>{/if}{:else if $shellState.update.state === 'available'}<button class="btn text sm" onclick={() => downloadAndInstallUpdate()}>{t('settings.downloadUpdate')}</button>{:else if $shellState.update.state === 'ready'}<button class="btn text sm" onclick={() => restartForUpdate().catch(report)}>{t('settings.restartUpdate')}</button>{:else}<button class="btn text sm" disabled={updateBusy($shellState.update)} onclick={() => checkForUpdates()}>{t('settings.checkUpdate')}</button>{/if}{/if}</div>
+        <div class="srow"><span class="lbl">{t('settings.updateChannel')}</span><div class="seg">{#each [{ value: 'stable', label: t('settings.channelStable') }, { value: 'nightly', label: t('settings.channelNightly') }] as item}<button class:on={updateSource.channel === item.value} onclick={() => setUpdateChannel(item.value as UpdateSource['channel'])}>{item.label}</button>{/each}</div></div>
+        <div class="srow"><span class="lbl">{t('settings.updateSource')}</span><div class="seg">{#each [{ value: 'default', label: t('settings.sourceDefault') }, { value: 'custom', label: t('settings.sourceCustom') }] as item}<button class:on={updateSource.mode === item.value} onclick={() => setUpdateSourceMode(item.value as UpdateSource['mode'])}>{item.label}</button>{/each}</div></div>
+        {#if updateSource.mode === 'custom'}
+          <div class="srow"><span class="lbl">{t('settings.updateSourceUrl')}</span><input class="input setting-input" aria-label={t('settings.updateSourceUrl')} value={updateSource.url || ''} placeholder={'https://example.com/{{channel}}/update.json'} onchange={(e) => updateUpdateSourceUrl(e.currentTarget.value)} /></div>
+        {/if}
+      </section>
 
     {:else if $shellState.settingsPage === 'plugins'}
       {#if $shellState.updates.length}<div class="srow updline"><span class="lbl">{t('settings.updatesAvailable', { count: $shellState.updates.length })}</span><button class="btn text sm" disabled={updatingAll} onclick={() => void updateAll()}>{t('settings.updateAll')}</button></div>{/if}
