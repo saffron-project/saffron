@@ -843,6 +843,53 @@ test('API publish target publishes the saved article and records history through
   ).toBe('101');
 });
 
+test('library tree text shares one baseline within each level', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await evalApp(
+    page,
+    "await backend.workspace.createDir('', 'folder');await backend.workspace.createArticle('folder')",
+  );
+  const folder = page.getByRole('button', { name: 'folder', exact: true });
+  await expect(folder).toBeVisible();
+  await folder.click();
+  await expect(
+    page.getByRole('button', { name: '未命名', exact: true }),
+  ).toBeVisible();
+  const alignment = await page.evaluate(() => {
+    const textLeft = (element: Element) => {
+      const node = [...element.childNodes].find(
+        (child) =>
+          child.nodeType === Node.TEXT_NODE && child.textContent?.trim(),
+      );
+      if (!node) return null;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return range.getBoundingClientRect().left;
+    };
+    const rows = [...document.querySelectorAll('.tree .row')].map((row) => ({
+      name: row.querySelector('.name')?.textContent,
+      left: textLeft(row.querySelector('.name')!),
+    }));
+    return {
+      library: textLeft(document.querySelector('.files .head h2')!),
+      rows,
+    };
+  });
+  const row = (name: string) =>
+    alignment.rows.find((r) => r.name === name)?.left;
+  expect(alignment.library).not.toBeNull();
+  for (const left of [row('folder'), row('春天')]) {
+    expect(left).not.toBeNull();
+    expect(Math.abs(left! - alignment.library!)).toBeLessThanOrEqual(0.6);
+  }
+  expect(row('未命名')).not.toBeNull();
+  expect(
+    Math.abs(row('未命名')! - (alignment.library! + 15)),
+  ).toBeLessThanOrEqual(0.6);
+});
+
 test('creating folders assigns unique default names inside the selection', async ({
   page,
 }) => {
