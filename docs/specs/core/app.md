@@ -101,7 +101,7 @@ type Notice struct {
 
 - 构建时通过 `-X saffron/internal/app.version=<版本>` 注入不含 `v` 前缀的版本，通过 `-X saffron/internal/app.updatePublicKey=<base64>` 注入 Ed25519 更新公钥（SPKI DER 的 Base64）。未注入版本、开发版本或未注入公钥时不启用 updater，`UpdateStatus.Supported` 为 `false`。
 - 启用条件：Windows 与 macOS 的正式发布构建；Linux 仅在 `APPIMAGE` 环境变量存在时启用。Linux 其他形态返回 `Reason: "linux-package"`，前端只提供打开发布页（UPD-3）。
-- updater 使用 Wails v3.1.0 `endpoint` provider 读取 `https://github.com/saffron-project/saffron/releases/latest/download/update.json`，channel 为 `stable`，`Window` 为 `updater.WindowNone`。provider 使用装配根注入的代理 transport，manifest 与更新载荷下载都遵循全局代理 > 环境变量（NET-1）。应用使用 Saffron 自己的设置页界面，不打开 Wails 默认更新窗口。
+- updater 使用 Wails v3.1.0 `endpoint` provider 读取 `https://github.com/saffron-project/saffron/releases/latest/download/update.json`，channel 为 `stable`，`Window` 为 `updater.WindowNone`。provider 使用装配根注入的代理 transport，manifest 与更新载荷下载都遵循 `docs/specs/core/netproxy.md` §行为 的代理链（NET-1）。应用使用 Saffron 自己的设置页界面，不打开 Wails 默认更新窗口。
 - `CheckUpdate` 只检查并记录待更新版本，不下载；`DownloadUpdate` 对上一次检查发现的版本执行下载、digest 与签名验证、解包和暂存；`RestartUpdate` 调用 updater 的 `Restart`。`Restart` 内部触发应用退出，因此必须经过 §退出 的 `app:flush` 状态机，不能绕过保存。
 - Go 侧记录 updater 最近一次错误并体现在 `UpdateStatus.Error`；下载进度与生命周期事件直接使用 Wails updater 事件，见下表。前端启动后只在主窗口执行一次后台 `CheckUpdate`；用户也可在 E1 手动检查。
 

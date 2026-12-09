@@ -19,7 +19,7 @@ weight: 2
 
 使用声明式视图节点构造面板、卡片、表单与设置页，由宿主统一渲染；不要依赖桌面应用内部模块。插件界面文案使用中文。
 
-`ctx.net.fetch` 默认依次使用 Saffron 全局代理与环境变量。插件需要自己的代理设置时，按插件设置项契约声明设置，并在调用 `ctx.net.fetch` 时把用户选择转换为 `proxy` 传入；显式传入的代理优先于 Saffron 全局代理。契约见 `docs/specs/packages/plugin-api.md` §ctx。
+`ctx.net.fetch` 默认依次使用 Saffron 全局代理、环境变量与 Windows 系统代理。插件需要自己的代理设置时，按插件设置项契约声明设置，并在调用 `ctx.net.fetch` 时把用户选择转换为 `proxy` 传入；显式传入的代理优先于 Saffron 全局代理。契约见 `docs/specs/packages/plugin-api.md` §ctx。
 
 ## 创建存储库
 

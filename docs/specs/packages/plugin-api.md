@@ -232,7 +232,7 @@ interface PublishRecord { platform: string; account: string; at?: string; url: s
 // 字段含义见 docs/specs/core/history.md §记录格式
 
 interface ProxyConfig {
-  mode: 'inherit' | 'direct' | 'custom'; // custom 使用 url；direct 不使用代理；inherit 继续看全局设置与环境变量
+  mode: 'inherit' | 'direct' | 'custom'; // custom 使用 url；direct 不使用代理；inherit 继续看更低优先级的默认代理来源
   url?: string;
   noProxy?: string;
 }
@@ -243,7 +243,7 @@ interface FetchInit {
   body?: string | Uint8Array | { multipart: { name: string; fileName?: string; contentType?: string; data: string | Uint8Array }[] };
   timeoutMs?: number;
   responseType?: 'text' | 'json' | 'bytes';
-  proxy?: ProxyConfig; // 本次请求的代理；优先级为这里 > Saffron 全局代理 > 环境变量（NET-2）
+  proxy?: ProxyConfig; // 本次请求的代理；优先级为这里 > Saffron 全局代理 > 环境变量 > Windows 系统代理（NET-2）
 }
 interface FetchResponse { status: number; headers: Record<string, string>; body: unknown } // text 为 string，bytes 为 Uint8Array，json 为解析后的 JSON 值；调用方按请求的 responseType 收窄
 ```

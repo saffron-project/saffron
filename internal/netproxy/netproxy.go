@@ -61,13 +61,14 @@ func New(transport http.RoundTripper) *Service {
 func NewBinding(s *Service) *Binding { return &Binding{s} }
 
 func NewProxyTransport(settings SettingsReader, base *http.Transport) *http.Transport {
+	useInherited := base == nil
 	if base == nil {
 		base = http.DefaultTransport.(*http.Transport)
 	}
 	t := base.Clone()
 	fallback := t.Proxy
-	if fallback == nil {
-		fallback = http.ProxyFromEnvironment
+	if useInherited || fallback == nil {
+		fallback = inheritedProxy
 	}
 	t.Proxy = func(req *http.Request) (*url.URL, error) {
 		var explicit *proxyconfig.Config

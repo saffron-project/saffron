@@ -50,7 +50,7 @@ func NewProxyTransport(settings SettingsReader, base *http.Transport) *http.Tran
 ## 行为
 
 - 只允许 `http` 与 `https`；其他协议返回 `invalid`。
-- 跟随重定向最多 10 次；不保存 Cookie。代理优先级为：`Request.Proxy` > 全局设置 `network.proxy` > 环境变量；前两层的数据结构与 `direct` / `custom` 语义见 `docs/specs/core/proxyconfig.md`，环境变量使用 Go 的 `http.ProxyFromEnvironment` 规则。`NewProxyTransport` 在每个请求拨号前读取一次全局设置，因此修改设置后新请求立即生效；`app` 把同一个 transport 注入 `market` 与应用 updater，使 Saffron 自身网络请求遵循全局代理 > 环境变量（NET-1）。
+- 跟随重定向最多 10 次；不保存 Cookie。代理优先级为：`Request.Proxy` > 全局设置 `network.proxy` > 环境变量 > Windows 系统代理；前两层的数据结构与 `direct` / `custom` 语义见 `docs/specs/core/proxyconfig.md`，环境变量使用 Go 的 `http.ProxyFromEnvironment` 规则。Windows 系统代理只在该请求协议对应的环境变量未设置时参与，使用 WinHTTP 当前用户的内置代理配置，支持手动代理、自动检测与 PAC；非 Windows 平台只使用环境变量。`NewProxyTransport` 在每个请求拨号前读取一次全局设置，因此修改设置后新请求立即生效；`app` 把同一个 transport 注入 `market` 与应用 updater，使 Saffron 自身网络请求遵循同一代理链（NET-1）。
 - 请求体与响应体各不超过 50 MB，超过返回 `invalid`，错误 `params` 必须携带 `{limitMB: <上限>}`（NF-7）。大二进制经 base64 传输会在 Worker、主线程与 Go 之间复制多份，MVP 接受这一内存开销，不引入分块协议。
 - HTTP 状态码不论是否为 2xx 都正常返回，由插件判断；只有无法完成请求时返回错误：连接失败、DNS、TLS 为 `network`，超时为 `timeout`。
 - 错误脱敏：包装 `url.Error` 等错误时去掉 URL 的 userinfo 与 query，只保留 scheme、host 与路径，避免凭据进入 `Detail` 与日志。
@@ -59,6 +59,6 @@ func NewProxyTransport(settings SettingsReader, base *http.Transport) *http.Tran
 ## 测试
 
 - 用 `httptest` 覆盖：文本与 base64 响应、multipart 上传、重定向、超时、超过大小上限、非 http 协议。
-- 用本地 HTTP 代理覆盖：请求级代理优先于全局代理；全局 `direct` 不使用环境变量代理；未设置时落到环境变量（NET-1、NET-2）。
+- 用本地 HTTP 代理覆盖：请求级代理优先于全局代理；全局 `direct` 不使用环境变量代理；未设置时落到环境变量（NET-1、NET-2）。Windows 手动代理的协议选择、socks 映射、通配符与 `<local>` 绕过规则用纯函数测试覆盖，Windows 文件至少跨平台编译。
 - 带 userinfo 与 query 的 URL 出错时，`Detail` 与日志不含这些部分。
 - 日志中不出现 `Authorization` 头的值。
