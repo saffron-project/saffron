@@ -145,7 +145,7 @@ func windowsProxyBypassed(raw string, target *url.URL) bool {
 		}
 	}
 	if !loopbackThroughProxy {
-		if host == "localhost" {
+		if host == "localhost" || host == "loopback" {
 			return true
 		}
 		if ip, err := netip.ParseAddr(host); err == nil && ip.IsLoopback() {

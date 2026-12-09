@@ -75,6 +75,9 @@ func TestWindowsProxyBypass(t *testing.T) {
 	if !windowsProxyBypassed("", mustURL(t, "http://127.0.0.1/")) {
 		t.Fatal("loopback was not bypassed by default")
 	}
+	if !windowsProxyBypassed("", mustURL(t, "http://loopback/")) {
+		t.Fatal("loopback hostname was not bypassed by default")
+	}
 	if windowsProxyBypassed("<-loopback>", mustURL(t, "http://127.0.0.1/")) {
 		t.Fatal("loopback opt-out did not allow proxying")
 	}
