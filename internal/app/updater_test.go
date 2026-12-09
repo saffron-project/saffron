@@ -26,6 +26,19 @@ import (
 	"saffron/internal/settings"
 )
 
+func TestEffectiveUpdateVersion(t *testing.T) {
+	old := updateVersion
+	defer func() { updateVersion = old }()
+	updateVersion = "0.2.0-nightly.8"
+	if got := effectiveUpdateVersion(); got != "0.2.0-nightly.8" {
+		t.Fatalf("effectiveUpdateVersion() = %q", got)
+	}
+	updateVersion = ""
+	if got := effectiveUpdateVersion(); got != version {
+		t.Fatalf("effectiveUpdateVersion() = %q, want package version %q", got, version)
+	}
+}
+
 func TestUpdateSupportFor(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -321,6 +334,43 @@ func TestDynamicUpdateProviderUsesCurrentSource(t *testing.T) {
 	}
 	if config.URL != settings.NightlyUpdateManifestURL || config.Channel != "nightly" {
 		t.Fatalf("unexpected nightly config: %+v", config)
+	}
+}
+
+func TestEndpointProviderUsesNightlyPrereleaseSemverOrder(t *testing.T) {
+	payload := []byte("payload")
+	digest := sha256.Sum256(payload)
+	manifest := func(version, channel string) string {
+		return fmt.Sprintf(`{"schemaVersion":1,"version":%q,"channel":%q,"artifacts":[{"platform":%q,"arch":%q,"url":"payload.bin","filename":"payload.bin","filetype":"bin","size":%d,"digestAlgo":"sha256","digest":%q}]}`,
+			version, channel, runtime.GOOS, runtime.GOARCH, len(payload), base64.StdEncoding.EncodeToString(digest[:]))
+	}
+	reader := &staticUpdateSourceReader{raw: json.RawMessage(`{"channel":"nightly","mode":"custom","url":"http://updates.test/nightly.json"}`)}
+	for _, test := range []struct {
+		name           string
+		manifest       string
+		channel        string
+		currentVersion string
+		wantUpdate     bool
+	}{
+		{"stable to nightly", manifest("0.2.0-nightly.8", "nightly"), "nightly", "0.1.0", true},
+		{"next nightly", manifest("0.2.0-nightly.9", "nightly"), "nightly", "0.2.0-nightly.8", true},
+		{"same nightly", manifest("0.2.0-nightly.8", "nightly"), "nightly", "0.2.0-nightly.8", false},
+		{"nightly to stable", manifest("0.2.0", "stable"), "stable", "0.2.0-nightly.8", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				return updateTestResponse(r, test.manifest), nil
+			})}
+			provider := &dynamicUpdateProvider{reader: reader, client: client}
+			reader.raw = json.RawMessage(fmt.Sprintf(`{"channel":%q,"mode":"custom","url":"http://updates.test/update.json"}`, test.channel))
+			release, err := provider.Check(context.Background(), updater.CheckRequest{CurrentVersion: test.currentVersion, Platform: runtime.GOOS, Arch: runtime.GOARCH})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (release != nil) != test.wantUpdate {
+				t.Fatalf("release = %+v, wantUpdate %v", release, test.wantUpdate)
+			}
+		})
 	}
 }
 

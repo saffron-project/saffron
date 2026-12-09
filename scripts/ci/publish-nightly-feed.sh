@@ -17,7 +17,7 @@ if [[ ! "$target" =~ ^[0-9a-f]{40}$ ]]; then
   echo "nightly target must be a full lowercase commit SHA: $target" >&2
   exit 2
 fi
-if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+if ! node scripts/ci/assert-newer-version.mjs "$version" >/dev/null 2>&1; then
   echo "invalid nightly version: $version" >&2
   exit 2
 fi
@@ -43,14 +43,22 @@ trap 'rm -rf "$workdir"' EXIT
 notes=$workdir/notes.md
 
 if gh release view "$tag" >/dev/null 2>&1; then
-  if ! gh release download "$tag" --pattern update.json --dir "$workdir" --clobber >/dev/null 2>&1; then
-    echo "existing nightly release has no readable update.json; refusing to overwrite it" >&2
-    exit 1
-  fi
-  current_version=$(node -e 'const fs=require("fs");const m=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));if(typeof m.version!=="string")process.exit(2);process.stdout.write(m.version)' "$workdir/update.json")
   current_target=$(git ls-remote origin "refs/tags/$tag" | cut -f1)
-  if [ "$current_version" != "$version" ] || [ "$current_target" != "$target" ]; then
-    node scripts/ci/assert-newer-version.mjs "$version" "$current_version"
+  release_assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
+  if printf '%s\n' "$release_assets" | grep -Fxq update.json; then
+    if ! gh release download "$tag" --pattern update.json --dir "$workdir" --clobber >/dev/null 2>&1; then
+      echo "existing nightly update.json could not be downloaded; refusing to overwrite it" >&2
+      exit 1
+    fi
+    current_version=$(node -e 'const fs=require("fs");const m=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));if(typeof m.version!=="string")process.exit(2);process.stdout.write(m.version)' "$workdir/update.json")
+    if [ "$current_version" != "$version" ] || [ "$current_target" != "$target" ]; then
+      node scripts/ci/assert-newer-version.mjs "$version" "$current_version"
+    fi
+  elif [ "$current_target" != "$target" ]; then
+    echo "existing nightly release has no update.json and points at another target; refusing to overwrite it" >&2
+    exit 1
+  else
+    echo "existing nightly release has no update.json; recovering interrupted publication for the same target"
   fi
 fi
 

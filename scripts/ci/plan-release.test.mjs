@@ -84,10 +84,12 @@ async function planRollingRelease(latestTag) {
 test('rolling release versions use the next minor after latest stable', async () => {
   const output = await planRollingRelease('v0.1.0');
   assert.equal(output.package_version, '0.2.8');
+  assert.equal(output.update_version, '0.2.0-nightly.8');
   assert.equal(output.release_tag, `main-8-${sha.slice(0, 7)}`);
 });
 
 test('rolling release versions fall back before the first stable release', async () => {
   const output = await planRollingRelease(null);
   assert.equal(output.package_version, '0.1.8');
+  assert.equal(output.update_version, '0.1.0-nightly.8');
 });

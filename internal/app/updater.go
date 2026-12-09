@@ -14,10 +14,21 @@ import (
 	"saffron/internal/apperr"
 )
 
-// version and updatePublicKey are injected by release packaging with ldflags.
-// updatePublicKey is the base64-encoded SPKI DER form of the Ed25519 key.
+// version, updateVersion, and updatePublicKey are injected by release packaging
+// with ldflags. updatePublicKey is the base64-encoded SPKI DER form of the
+// Ed25519 key. updateVersion may differ from version for prerelease channels:
+// version remains numeric for installer metadata while updateVersion is the
+// semver used by the updater.
 var version = "dev"
+var updateVersion = ""
 var updatePublicKey = ""
+
+func effectiveUpdateVersion() string {
+	if v := strings.TrimSpace(updateVersion); v != "" {
+		return v
+	}
+	return version
+}
 
 type UpdateStatus struct {
 	Supported      bool            `json:"supported"`
@@ -62,8 +73,9 @@ func updateSupportFor(goos, current, publicKey, appimage string) (bool, string) 
 }
 
 func newUpdateController(a *application.App, sourceReader updateSourceReader, clients ...*http.Client) *updateController {
-	c := &updateController{current: version}
-	c.supported, c.reason = updateSupportFor(runtime.GOOS, version, updatePublicKey, os.Getenv("APPIMAGE"))
+	currentVersion := effectiveUpdateVersion()
+	c := &updateController{current: currentVersion}
+	c.supported, c.reason = updateSupportFor(runtime.GOOS, currentVersion, updatePublicKey, os.Getenv("APPIMAGE"))
 	if !c.supported {
 		return c
 	}
@@ -77,7 +89,7 @@ func newUpdateController(a *application.App, sourceReader updateSourceReader, cl
 		provider.client = clients[0]
 	}
 	if err = a.Updater.Init(updater.Config{
-		CurrentVersion: version,
+		CurrentVersion: currentVersion,
 		Providers:      []updater.Provider{provider},
 		PublicKey:      key,
 		Window:         updater.WindowNone,

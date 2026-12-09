@@ -38,7 +38,8 @@ if [ "${SAFFRON_REQUIRE_UPDATE_KEY:-false}" = "true" ] && [ -z "${UPDATE_SIGNING
   echo "UPDATE_SIGNING_PUBLIC_KEY is required for releases" >&2
   exit 2
 fi
-ldflags="-w -s -X saffron/internal/app.version=${version}"
+update_version=${UPDATE_VERSION:-$version}
+ldflags="-w -s -X saffron/internal/app.version=${version} -X saffron/internal/app.updateVersion=${update_version}"
 if [ -n "${UPDATE_SIGNING_PUBLIC_KEY:-}" ]; then
   ldflags="${ldflags} -X saffron/internal/app.updatePublicKey=${UPDATE_SIGNING_PUBLIC_KEY}"
 fi

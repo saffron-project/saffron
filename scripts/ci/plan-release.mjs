@@ -1,7 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { createPrivateKey, createPublicKey } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
-import { nightlyPackageVersion } from './release-version.mjs';
+import {
+  nightlyPackageVersion,
+  nightlyUpdateVersion,
+} from './release-version.mjs';
 
 const env = process.env;
 const stableTagPattern = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -69,6 +72,7 @@ let releaseTag;
 let stable;
 let target;
 let packageVersion;
+let updateVersion;
 let title;
 
 if (eventName === 'workflow_dispatch') {
@@ -86,6 +90,7 @@ if (eventName === 'workflow_dispatch') {
   stable = true;
   target = inputTarget || sha;
   packageVersion = inputTag.slice(1);
+  updateVersion = packageVersion;
   title = `Saffron ${packageVersion}`;
 } else if (eventName === 'push' && ref.startsWith('refs/tags/')) {
   const match = stableTagPattern.exec(refName);
@@ -96,6 +101,7 @@ if (eventName === 'workflow_dispatch') {
   stable = true;
   target = sha;
   packageVersion = refName.slice(1);
+  updateVersion = packageVersion;
   title = `Saffron ${packageVersion}`;
 } else if (eventName === 'push' && refName === 'main') {
   if (!/^\d+$/.test(runNumber)) {
@@ -105,7 +111,9 @@ if (eventName === 'workflow_dispatch') {
   releaseTag = `main-${runNumber}-${shortSha}`;
   stable = false;
   target = sha;
-  packageVersion = nightlyPackageVersion(await latestStableTag(), runNumber);
+  const stableTag = await latestStableTag();
+  packageVersion = nightlyPackageVersion(stableTag, runNumber);
+  updateVersion = nightlyUpdateVersion(stableTag, runNumber);
   title = `Saffron main ${shortSha}`;
 } else {
   fail(`unsupported event/ref combination: ${eventName} ${ref}`);
@@ -161,5 +169,6 @@ writeOutput('stable', stable ? 'true' : 'false');
 writeOutput('prerelease', stable ? 'false' : 'true');
 writeOutput('target', target);
 writeOutput('package_version', packageVersion);
+writeOutput('update_version', updateVersion);
 writeOutput('title', title);
 writeOutput('short_sha', target.length >= 7 ? target.slice(0, 7) : target);
