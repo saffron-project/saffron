@@ -133,13 +133,18 @@ func TestGlobalProxyChangesImmediately(t *testing.T) {
 	proxy := proxyServer(t, 203, "global", &hits)
 	defer proxy.Close()
 	settings := &memorySettings{raw: settingJSON(t, proxyconfig.Config{Mode: proxyconfig.ModeDirect})}
-	b := NewBinding(New(NewProxyTransport(settings, nil)))
-	if r, e := b.Fetch(Request{URL: target.URL}); e != nil || r.Status != 200 || hits != 0 {
-		t.Fatal(r, e, hits)
+	fallbackHits := 0
+	fallback := &http.Transport{Proxy: func(*http.Request) (*url.URL, error) {
+		fallbackHits++
+		return url.Parse("http://127.0.0.1:1")
+	}}
+	b := NewBinding(New(NewProxyTransport(settings, fallback)))
+	if r, e := b.Fetch(Request{URL: target.URL}); e != nil || r.Status != 200 || hits != 0 || fallbackHits != 0 {
+		t.Fatal(r, e, hits, fallbackHits)
 	}
 	settings.raw = settingJSON(t, proxyconfig.Config{Mode: proxyconfig.ModeCustom, URL: proxy.URL})
-	if r, e := b.Fetch(Request{URL: target.URL}); e != nil || r.Status != 203 || hits != 1 {
-		t.Fatal(r, e, hits)
+	if r, e := b.Fetch(Request{URL: target.URL}); e != nil || r.Status != 203 || hits != 1 || fallbackHits != 0 {
+		t.Fatal(r, e, hits, fallbackHits)
 	}
 }
 

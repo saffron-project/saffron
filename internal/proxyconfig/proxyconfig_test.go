@@ -59,19 +59,30 @@ func TestParseJSON(t *testing.T) {
 }
 
 func TestBypassed(t *testing.T) {
-	target := mustURL(t, "https://api.example.com:443/x")
-	rules := "example.com,.ignored.com,exact.test:443,192.168.0.0/16,127.0.0.1"
-	if !Bypassed(rules, target) || !Bypassed("*.example.com", target) && !Bypassed(".example.com", target) {
-		t.Fatal("domain bypass failed")
+	tests := []struct {
+		rule   string
+		target string
+		want   bool
+	}{
+		{"example.com", "https://example.com/", true},
+		{"example.com", "https://api.example.com/", true},
+		{"example.com", "https://notexample.com/", false},
+		{".example.com", "https://api.example.com/", true},
+		{"*", "https://anything.test/", true},
+		{"exact.test:443", "https://exact.test/", true},
+		{"exact.test:444", "https://exact.test/", false},
+		{"127.0.0.1", "http://127.0.0.1/", true},
+		{"127.0.0.2", "http://127.0.0.1/", false},
+		{"192.168.0.0/16", "http://192.168.1.10/", true},
+		{"192.168.0.0/16", "http://192.170.1.10/", false},
+		{"[::1]", "http://[::1]/", true},
+		{"2001:db8::/32", "http://[2001:db8::1]/", true},
+		{"2001:db8::/32", "http://[2001:db9::1]/", false},
 	}
-	if !Bypassed("exact.test:443", mustURL(t, "https://exact.test/")) {
-		t.Fatal("default port bypass failed")
-	}
-	if Bypassed("exact.test:444", mustURL(t, "https://exact.test/")) {
-		t.Fatal("port rule matched wrong port")
-	}
-	if !Bypassed("192.168.0.0/16", mustURL(t, "http://192.168.1.10/")) || !Bypassed("*", target) {
-		t.Fatal("cidr or wildcard bypass failed")
+	for _, test := range tests {
+		if got := Bypassed(test.rule, mustURL(t, test.target)); got != test.want {
+			t.Errorf("Bypassed(%q, %q) = %v, want %v", test.rule, test.target, got, test.want)
+		}
 	}
 }
 

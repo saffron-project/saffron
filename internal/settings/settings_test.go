@@ -25,11 +25,14 @@ func TestSettings(t *testing.T) {
 	if e = b.Set("core", "statusBar.visible", json.RawMessage(`false`)); e != nil {
 		t.Fatal(e)
 	}
+	if e = b.Set("core", "plugins.autoCheckUpdates", json.RawMessage(`false`)); e != nil {
+		t.Fatal(e)
+	}
 	if e = b.Reset("core", "statusBar.visible"); e != nil {
 		t.Fatal(e)
 	}
 	m, _ = b.GetAll("core")
-	if string(m["statusBar.visible"]) != "true" || events != 2 {
+	if string(m["statusBar.visible"]) != "true" || events != 3 {
 		t.Fatal(m, events)
 	}
 	if string(m["network.proxy"]) != `{"mode":"inherit"}` {
