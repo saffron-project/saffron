@@ -168,12 +168,15 @@ async function set(key: string, value: unknown, decl?: SettingDecl) {
   try {
     await setSetting(page?.pluginId || 'core', key, value, decl);
     values = { ...values, [key]: value };
+    return true;
   } catch (e) {
     report(e);
+    return false;
   }
 }
 function setProxyMode(mode: ProxyConfig['mode']) {
-  const next = { ...proxy, mode };
+  const next =
+    mode === 'custom' ? { ...proxy, mode } : { ...savedProxy, mode };
   if (mode === 'custom' && !next.url?.trim()) {
     proxyDraft = next;
     return;
@@ -184,7 +187,9 @@ function setProxyMode(mode: ProxyConfig['mode']) {
 function updateProxyField(field: 'url' | 'noProxy', value: string) {
   const next = { ...proxy, mode: 'custom' as const, [field]: value };
   proxyDraft = next;
-  void set('network.proxy', next);
+  void set('network.proxy', next).then((ok) => {
+    if (ok && proxyDraft === next) proxyDraft = null;
+  });
 }
 const updateText = (u: UpdateStatus | null) => {
   if (!u) return '';
