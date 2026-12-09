@@ -30,7 +30,7 @@ function executable(file, content) {
   chmodSync(file, 0o755);
 }
 
-function makeFixture(currentVersion, currentTarget) {
+function makeFixture(currentVersion, currentTarget, options = {}) {
   const root = mkdtempSync(path.join(tmpdir(), 'nightly-feed-test-'));
   const bin = path.join(root, 'bin');
   const state = path.join(root, 'state');
@@ -49,6 +49,8 @@ function makeFixture(currentVersion, currentTarget) {
   }
   writeFileSync(path.join(state, 'release-exists'), '');
   writeFileSync(path.join(state, 'target'), currentTarget);
+  if (options.downloadFails)
+    writeFileSync(path.join(state, 'download-fails'), '');
   executable(
     path.join(bin, 'gh'),
     `#!/usr/bin/env bash
@@ -71,6 +73,9 @@ if [ "$1" = release ] && [ "$2" = download ]; then
       shift
     fi
   done
+  if [ -f "$MOCK_STATE/download-fails" ]; then
+    exit 1
+  fi
   cp "$MOCK_STATE/update.json" "$dir/update.json"
   exit
 fi
@@ -90,6 +95,8 @@ fi
   );
   return { assets, bin, log, root, state };
 }
+
+const shellTest = process.platform === 'win32' ? test.skip : test;
 
 function publish(
   fixtureData,
@@ -111,7 +118,7 @@ function publish(
   );
 }
 
-test('nightly feed refuses to replace a newer version', () => {
+shellTest('nightly feed refuses to replace a newer version', () => {
   const fixture = makeFixture('0.2.0-nightly.8', 'b'.repeat(40));
   const result = publish(fixture, {
     version: '0.2.0-nightly.7',
@@ -124,41 +131,69 @@ test('nightly feed refuses to replace a newer version', () => {
   assert.equal(calls.includes('gh release upload'), false);
 });
 
-test('nightly feed allows an idempotent retry for the same version and target', () => {
-  const target = 'a'.repeat(40);
-  const fixture = makeFixture('0.2.0-nightly.7', target);
-  const result = publish(fixture, { version: '0.2.0-nightly.7', target });
-  assert.equal(result.status, 0, result.stderr);
-  const uploads = readFileSync(fixture.log, 'utf8')
-    .split('\n')
-    .filter((line) => line.startsWith('gh release upload'));
-  assert.equal(uploads.length, 2);
-  assert.equal(uploads[0].includes('update.json'), false);
-  assert.equal(uploads[1].includes('update.json'), true);
-});
+shellTest(
+  'nightly feed allows an idempotent retry for the same version and target',
+  () => {
+    const target = 'a'.repeat(40);
+    const fixture = makeFixture('0.2.0-nightly.7', target);
+    const result = publish(fixture, { version: '0.2.0-nightly.7', target });
+    assert.equal(result.status, 0, result.stderr);
+    const uploads = readFileSync(fixture.log, 'utf8')
+      .split('\n')
+      .filter((line) => line.startsWith('gh release upload'));
+    assert.equal(uploads.length, 2);
+    assert.equal(uploads[0].includes('update.json'), false);
+    assert.equal(uploads[1].includes('update.json'), true);
+  },
+);
 
-test('nightly feed recovers an interrupted publication for the same target', () => {
-  const target = 'a'.repeat(40);
-  const fixture = makeFixture(null, target);
-  const result = publish(fixture, {
-    version: '0.2.0-nightly.7',
-    target,
-  });
-  assert.equal(result.status, 0, result.stderr);
-  const uploads = readFileSync(fixture.log, 'utf8')
-    .split('\n')
-    .filter((line) => line.startsWith('gh release upload'));
-  assert.equal(uploads.length, 2);
-  assert.equal(uploads[1].includes('update.json'), true);
-});
+shellTest(
+  'nightly feed recovers an interrupted publication for the same target',
+  () => {
+    const target = 'a'.repeat(40);
+    const fixture = makeFixture(null, target);
+    const result = publish(fixture, {
+      version: '0.2.0-nightly.7',
+      target,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const uploads = readFileSync(fixture.log, 'utf8')
+      .split('\n')
+      .filter((line) => line.startsWith('gh release upload'));
+    assert.equal(uploads.length, 2);
+    assert.equal(uploads[1].includes('update.json'), true);
+  },
+);
 
-test('nightly feed rejects the same version for a different target', () => {
-  const fixture = makeFixture('0.2.0-nightly.7', 'b'.repeat(40));
-  const result = publish(fixture, {
-    version: '0.2.0-nightly.7',
-    target: 'a'.repeat(40),
-  });
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /refusing to replace newer update feed/);
-  assert.equal(readFileSync(fixture.log, 'utf8').includes('git push'), false);
-});
+shellTest(
+  'nightly feed refuses to overwrite when the current manifest download fails',
+  () => {
+    const target = 'a'.repeat(40);
+    const fixture = makeFixture('0.2.0-nightly.7', target, {
+      downloadFails: true,
+    });
+    const result = publish(fixture, {
+      version: '0.2.0-nightly.7',
+      target,
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /could not be downloaded/);
+    const calls = readFileSync(fixture.log, 'utf8');
+    assert.equal(calls.includes('git push'), false);
+    assert.equal(calls.includes('gh release upload'), false);
+  },
+);
+
+shellTest(
+  'nightly feed rejects the same version for a different target',
+  () => {
+    const fixture = makeFixture('0.2.0-nightly.7', 'b'.repeat(40));
+    const result = publish(fixture, {
+      version: '0.2.0-nightly.7',
+      target: 'a'.repeat(40),
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /refusing to replace newer update feed/);
+    assert.equal(readFileSync(fixture.log, 'utf8').includes('git push'), false);
+  },
+);
