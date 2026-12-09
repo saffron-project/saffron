@@ -28,6 +28,7 @@ interface Tracked extends Doc {
   inFlight?: Promise<void>;
   isNew?: boolean;
   error?: SaffronError;
+  captureFailed?: boolean;
 }
 export type SaveStatus =
   | { kind: 'saved' | 'saving' | 'paused' }
@@ -46,7 +47,8 @@ export function createEditorHost(
     records = new Map<string, Tracked>();
   let active: Tracked | undefined,
     instance: EditorInstance | undefined,
-    container: HTMLElement | undefined;
+    container: HTMLElement | undefined,
+    renderedRecord: Tracked | undefined;
   let editorId = 'saffron.editor',
     editorIdentity = '',
     generation = 0,
@@ -106,8 +108,9 @@ export function createEditorHost(
       : null;
   };
   function emitContent() {
-    const article = content();
-    if (article) for (const cb of contentListeners) cb(article);
+    if (!active || captureBody(active)) return;
+    const article = { ...ref()!, meta: fullMeta(active), body: active.body };
+    for (const cb of contentListeners) cb(article);
   }
   function publish() {
     const r =
@@ -153,20 +156,23 @@ export function createEditorHost(
     clearTimeout(contentTimer);
     contentTimer = setTimeout(emitContent, 300);
   }
-  function captureBody(r: Tracked) {
-    if (active !== r || !instance) return;
+  function captureBody(r: Tracked): SaffronError | undefined {
+    if (!instance || renderedRecord !== r) return;
     try {
       r.body = instance.getBody();
-    } catch {}
+      r.captureFailed = false;
+    } catch (e) {
+      r.captureFailed = true;
+      return normalizeError(e);
+    }
   }
   function capture(r: Tracked) {
-    if (active !== r || !instance) return;
-    captureBody(r);
+    if (!instance || renderedRecord !== r || captureBody(r)) return;
     r.saveState = instance.saveState();
     r.cursor = instance.getCursor();
   }
   async function remember(r = active) {
-    if (!r || active !== r || !instance) return;
+    if (!r || active !== r || !instance || renderedRecord !== r) return;
     const path = r.path,
       cursor = instance.getCursor(),
       library = await b.workspace.current();
@@ -185,9 +191,19 @@ export function createEditorHost(
     }
     if (r.state === 'clean') return;
     if (r.state === 'paused' && !mine) fail('conflict');
-    captureBody(r);
+    const captureError = captureBody(r);
     clearTimeout(r.timer);
     r.timer = undefined;
+    if (captureError || r.captureFailed) {
+      r.error =
+        captureError ||
+        r.error ||
+        normalizeError(new Error('Editor serialization failed'));
+      r.state = 'failed';
+      schedule(r, [1000, 2000, 5000, 10000][Math.min(r.retry++, 3)]);
+      publish();
+      throw r.error;
+    }
     const revision = r.revision,
       externalVersion = r.externalVersion,
       ops = r.metaOps.slice(),
@@ -257,16 +273,22 @@ export function createEditorHost(
     if (failure?.status === 'rejected') throw failure.reason;
   }
   function load(r: Tracked) {
-    if (active !== r) return;
+    if (active !== r || !instance) return;
     try {
-      instance?.load(
+      instance.load(
         { path: r.path, body: r.body, meta: fullMeta(r) },
         r.saveState,
       );
-      if (r.cursor !== undefined) instance?.setCursor(r.cursor);
+      renderedRecord = r;
     } catch {
       /* protect reports the plugin error and retains the tracked document */
     }
+    if (renderedRecord === r && r.cursor !== undefined)
+      try {
+        instance.setCursor(r.cursor);
+      } catch {
+        /* reported */
+      }
     publish();
   }
   async function openArticle(
@@ -374,12 +396,13 @@ export function createEditorHost(
       /* reported */
     }
     instance = undefined;
+    renderedRecord = undefined;
     editorId = id;
     editorIdentity = identity;
     const host: EditorHost = {
       container,
       markDirty() {
-        if (active) changed(active);
+        if (active && renderedRecord === active) changed(active);
       },
       setMeta(key, value) {
         if (!active) return;
@@ -542,6 +565,7 @@ export function createEditorHost(
     if (active === r) {
       generation++;
       active = undefined;
+      renderedRecord = undefined;
       try {
         instance?.load({ path: '', body: '', meta: {} });
       } catch {
@@ -598,6 +622,7 @@ export function createEditorHost(
       }
       records.clear();
       active = undefined;
+      renderedRecord = undefined;
       try {
         instance?.load({ path: '', body: '', meta: {} });
       } catch {
@@ -607,7 +632,7 @@ export function createEditorHost(
       publish();
     },
     insertMarkdown(md: string) {
-      if (!instance || !active) return;
+      if (!instance || !active || renderedRecord !== active) return;
       instance.insertMarkdown(md);
       changed(active);
     },

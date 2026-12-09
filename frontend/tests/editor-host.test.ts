@@ -62,7 +62,7 @@ it('does not save untouched content and saves continuously after one second', as
   expect((await b.document.read('a.md')).body).toBe('changed');
   expect(get(h.status).kind).toBe('saved');
 });
-it('defers body serialization until the debounced save', async () => {
+it('defers body serialization out of the key input path', async () => {
   vi.useFakeTimers();
   const { b, init, edit, bodyReads } = setup();
   await init();
@@ -223,6 +223,136 @@ for (const mode of ['disk', 'external'] as const)
     expect(h.current()?.path).toBe('b.md');
     expect(h.getContent()?.body).toBe('second');
   });
+
+it('does not save a stale body when serialization fails during save', async () => {
+  vi.useFakeTimers();
+  const b = createMemoryBackend({
+    library: { path: '/writing', files: { 'a.md': 'original' } },
+  });
+  let callback!: EditorHost,
+    body = '',
+    failBody = false;
+  const h = createEditorHost(b, (host) => {
+    callback = host;
+    return {
+      load(d) {
+        body = d.body;
+      },
+      getBody() {
+        if (failBody) throw Error('getBody failed');
+        return body;
+      },
+      saveState: () => null,
+      getCursor: () => null,
+      setCursor() {},
+      focus() {},
+      updateMeta() {},
+      insertMarkdown() {},
+      destroy() {},
+    };
+  });
+  await h.attach({} as HTMLElement);
+  await h.openArticle('a.md');
+  body = 'changed';
+  callback.markDirty();
+  failBody = true;
+  await vi.advanceTimersByTimeAsync(1000);
+  expect((await b.document.read('a.md')).body).toBe('original');
+  expect(get(h.status).kind).toBe('failed');
+  failBody = false;
+  await vi.advanceTimersByTimeAsync(1000);
+  expect((await b.document.read('a.md')).body).toBe('changed');
+  expect(get(h.status).kind).toBe('saved');
+});
+
+it('does not overwrite or clean a document after switching with uncaptured content', async () => {
+  vi.useFakeTimers();
+  const b = createMemoryBackend({
+    library: {
+      path: '/writing',
+      files: { 'a.md': 'original', 'b.md': 'second' },
+    },
+  });
+  let callback!: EditorHost,
+    body = '',
+    failBody = false;
+  const h = createEditorHost(b, (host) => {
+    callback = host;
+    return {
+      load(d) {
+        body = d.body;
+      },
+      getBody() {
+        if (failBody) throw Error('getBody failed');
+        return body;
+      },
+      saveState: () => null,
+      getCursor: () => null,
+      setCursor() {},
+      focus() {},
+      updateMeta() {},
+      insertMarkdown() {},
+      destroy() {},
+    };
+  });
+  await h.attach({} as HTMLElement);
+  await h.openArticle('a.md');
+  body = 'partial';
+  callback.markDirty();
+  await vi.advanceTimersByTimeAsync(300);
+  body = 'latest';
+  callback.markDirty();
+  failBody = true;
+  await h.openArticle('b.md');
+  await vi.advanceTimersByTimeAsync(5000);
+  expect((await b.document.read('a.md')).body).toBe('original');
+  expect(get(h.status).kind).toBe('failed');
+});
+
+it('does not attribute stale editor content to an article that failed to load', async () => {
+  vi.useFakeTimers();
+  const b = createMemoryBackend({
+    library: {
+      path: '/writing',
+      files: { 'a.md': 'original', 'b.md': 'second' },
+    },
+  });
+  let callback!: EditorHost,
+    body = '';
+  const h = createEditorHost(b, (host) => {
+    callback = host;
+    return {
+      load(d) {
+        if (d.path === 'b.md') throw Error('load failed');
+        body = d.body;
+      },
+      getBody: () => body,
+      saveState: () => null,
+      getCursor: () => null,
+      setCursor() {},
+      focus() {},
+      updateMeta() {},
+      insertMarkdown() {},
+      destroy() {},
+    };
+  });
+  const notified: string[] = [];
+  h.onDidChangeContent((article) =>
+    notified.push(`${article.path}:${article.body}`),
+  );
+  await h.attach({} as HTMLElement);
+  await h.openArticle('a.md');
+  await h.openArticle('b.md');
+  expect(get(h.errors)?.error.message).toBe('load failed');
+  expect(h.current()?.path).toBe('b.md');
+  expect(h.getContent()?.body).toBe('second');
+  expect(notified.at(-1)).toBe('b.md:second');
+  body = 'stale editor content';
+  callback.markDirty();
+  await vi.advanceTimersByTimeAsync(2000);
+  expect((await b.document.read('b.md')).body).toBe('second');
+});
+
 it('settles ready and reports failed factories and runtime methods', async () => {
   const b = createMemoryBackend();
   const broken = createEditorHost(b, () => {
