@@ -167,9 +167,18 @@ export function createEditorHost(
     }
   }
   function capture(r: Tracked) {
-    if (!instance || renderedRecord !== r || captureBody(r)) return;
-    r.saveState = instance.saveState();
-    r.cursor = instance.getCursor();
+    if (!instance || renderedRecord !== r) return;
+    captureBody(r);
+    try {
+      r.saveState = instance.saveState();
+    } catch {
+      /* reported */
+    }
+    try {
+      r.cursor = instance.getCursor();
+    } catch {
+      /* reported */
+    }
   }
   async function remember(r = active) {
     if (!r || active !== r || !instance || renderedRecord !== r) return;
@@ -317,6 +326,7 @@ export function createEditorHost(
       capture(previous);
       await remember(previous);
       if (request !== generation) return;
+      if (previous.captureFailed && renderedRecord === previous) return;
     }
     if (request !== generation) return;
     let r = records.get(path);
@@ -390,6 +400,7 @@ export function createEditorHost(
     await flush().catch(() => {});
     if (request !== editorGeneration) return;
     if (active) capture(active);
+    if (active?.captureFailed && renderedRecord === active) return;
     const cursor = active?.cursor;
     try {
       instance?.destroy();
@@ -406,14 +417,14 @@ export function createEditorHost(
         if (active && renderedRecord === active) changed(active);
       },
       setMeta(key, value) {
-        if (!active) return;
+        if (!active || renderedRecord !== active) return;
         active.metaOps = active.metaOps.filter((op) => op.key !== key);
         active.metaOps.push({ op: 'set', key, value });
         changed(active);
       },
       titleCommitted(title) {
         const r = active;
-        if (!r?.isNew || !title.trim()) return;
+        if (!r || renderedRecord !== r || !r.isNew || !title.trim()) return;
         r.isNew = false;
         const clean = title
           // biome-ignore lint/suspicious/noControlCharactersInRegex: reject control characters in filesystem names.
@@ -427,7 +438,8 @@ export function createEditorHost(
       },
       resolveImage(value) {
         if (/^https?:|^data:/.test(value)) return value;
-        if (!active) return '';
+        const rendered = renderedRecord;
+        if (!rendered) return '';
         let decoded: string;
         try {
           decoded = decodeURIComponent(value);
@@ -436,7 +448,7 @@ export function createEditorHost(
         }
         // biome-ignore lint/suspicious/noControlCharactersInRegex: reject control characters in resource references.
         if (/^[a-z0-9]+:|^[/\\]|[\x00-\x1f\\]/i.test(decoded)) return '';
-        const parts = active.path.split('/').slice(0, -1);
+        const parts = rendered.path.split('/').slice(0, -1);
         for (const part of decoded.split('/')) {
           if (part === '..') {
             if (!parts.length) return '';
@@ -448,7 +460,7 @@ export function createEditorHost(
           : '';
       },
       async drop(files) {
-        const article = ref();
+        const article = active && renderedRecord === active ? ref() : null;
         if (!article) return;
         try {
           return await drop(files, article);

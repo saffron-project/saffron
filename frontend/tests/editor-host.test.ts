@@ -265,7 +265,7 @@ it('does not save a stale body when serialization fails during save', async () =
   expect(get(h.status).kind).toBe('saved');
 });
 
-it('does not overwrite or clean a document after switching with uncaptured content', async () => {
+it('keeps uncaptured content editable until serialization recovers', async () => {
   vi.useFakeTimers();
   const b = createMemoryBackend({
     library: {
@@ -304,9 +304,16 @@ it('does not overwrite or clean a document after switching with uncaptured conte
   callback.markDirty();
   failBody = true;
   await h.openArticle('b.md');
+  expect(h.current()?.path).toBe('a.md');
   await vi.advanceTimersByTimeAsync(5000);
   expect((await b.document.read('a.md')).body).toBe('original');
   expect(get(h.status).kind).toBe('failed');
+  failBody = false;
+  await h.flush();
+  expect((await b.document.read('a.md')).body).toBe('latest');
+  expect(get(h.status).kind).toBe('saved');
+  await h.openArticle('b.md');
+  expect(h.current()?.path).toBe('b.md');
 });
 
 it('does not attribute stale editor content to an article that failed to load', async () => {
@@ -349,6 +356,8 @@ it('does not attribute stale editor content to an article that failed to load', 
   expect(notified.at(-1)).toBe('b.md:second');
   body = 'stale editor content';
   callback.markDirty();
+  callback.setMeta('title', 'wrong title');
+  expect(h.getContent()?.meta.title).not.toBe('wrong title');
   await vi.advanceTimersByTimeAsync(2000);
   expect((await b.document.read('b.md')).body).toBe('second');
 });
