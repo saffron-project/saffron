@@ -33,14 +33,6 @@ export async function activateQuickPublish(ctx: PluginContext) {
         (accounts.get(t.id) ?? []).some((a) => a.id === card.accountId))
     );
   };
-  const participating = () =>
-    cards.filter(
-      (c) =>
-        target(c)?.mode === 'api' &&
-        available(c) &&
-        (!current ||
-          states.get(stateKey(c, current.path))?.kind !== 'publishing'),
-    );
   const persist = () => ctx.storage.set('cards', cards);
   async function refresh() {
     const g = ++generation,
@@ -172,27 +164,14 @@ export async function activateQuickPublish(ctx: PluginContext) {
       children: [
         { type: 'list', id: 'cards', sortable: true, items },
         {
-          type: 'row',
-          justify: 'between',
-          children: [
-            {
-              type: 'button',
-              id: 'add',
-              label: messages.addTarget,
-              variant: 'text',
-            },
-            {
-              type: 'button',
-              id: 'all',
-              label: messages.publishAllCount(participating().length),
-              variant: 'primary',
-              disabled: !article || !participating().length,
-            },
-          ],
+          type: 'button',
+          id: 'add',
+          label: messages.addTarget,
+          variant: 'text',
+          trailingIcon: 'plus',
         },
       ],
     });
-    allCommand.setEnabled(!!article && !!participating().length);
   }
   async function run(card: Card, path = current?.path) {
     if (!path || states.get(stateKey(card, path))?.kind === 'publishing')
@@ -221,43 +200,6 @@ export async function activateQuickPublish(ctx: PluginContext) {
       states.set(key, { kind: 'failed', text: (e as Error).message });
     }
     await refresh();
-  }
-  async function all(windowId = 'main') {
-    const article = current;
-    if (!article) return;
-    const eligible = participating().map((c) => ({
-      ...c,
-      options: { ...c.options },
-    }));
-    if (!eligible.length) return;
-    const result = await ctx.ui.showDialog(
-      {
-        title: messages.confirmPublish,
-        defaultButton: 'cancel',
-        dismissible: false,
-        view: {
-          type: 'stack',
-          gap: 10,
-          children: [
-            { type: 'text', text: article.title, tone: 'title' },
-            ...eligible.map(
-              (c) =>
-                ({
-                  type: 'text',
-                  text: `${target(c)?.name} · ${accounts.get(c.targetId)?.find((a) => a.id === c.accountId)?.label ?? ''} ${Object.values(c.options).join(' / ')}`,
-                }) as ViewNode,
-            ),
-          ],
-        },
-        buttons: [
-          { id: 'cancel', label: messages.cancel },
-          { id: 'publish', label: messages.publish, variant: 'primary' },
-        ],
-      },
-      { windowId },
-    );
-    if (result.button === 'publish')
-      await Promise.all(eligible.map((c) => run(c, article.path)));
   }
   async function choose(
     title: string,
@@ -360,10 +302,6 @@ export async function activateQuickPublish(ctx: PluginContext) {
       else ctx.ui.notify({ level: 'info', title: messages.selectCardFirst });
     },
   });
-  const allCommand = ctx.commands.register('saffron.quick-publish.publishAll', {
-    enabled: false,
-    run: () => all(),
-  });
   ctx.commands.register('saffron.quick-publish.addCard', { run: () => add() });
   ctx.workspace.onDidChangeCurrent((a) => {
     current = a;
@@ -386,10 +324,6 @@ export async function activateQuickPublish(ctx: PluginContext) {
     }
     if (a.nodeId === 'add') {
       await add(a.windowId);
-      return;
-    }
-    if (a.nodeId === 'all') {
-      await all(a.windowId);
       return;
     }
     if (

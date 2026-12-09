@@ -71,7 +71,7 @@ export type SettingDecl =
 export interface PublishTargetDecl {
   id: string; // 写入发布记录的 platform 字段；如 "wordpress"
   name: string; // 卡片与 D4 中显示的平台名
-  mode: 'api' | 'copy'; // PB-1；copy 不参与一键发布全部（PB-3）
+  mode: 'api' | 'copy'; // PB-1；copy 由用户粘贴发布（PB-1）
   needsAccount: boolean; // false 时 D4 跳过选账号（PB-2）
   options?: {
     key: string;
@@ -329,6 +329,7 @@ export type ViewNode =
       small?: boolean;
       disabled?: boolean;
       badge?: string;
+      trailingIcon?: string;
     }
   | { type: 'link'; id: string; label: string }
   | {
@@ -387,8 +388,8 @@ export interface DialogSpec {
     variant?: 'primary' | 'neutral';
     closes?: boolean;
   }[]; // closes 缺省 true；false 时点击不关闭，转为对话框视图操作
-  defaultButton?: string; // 默认焦点，如 D3 为「取消」
-  dismissible?: boolean; // false 时只能用按钮关闭（D3）
+  defaultButton?: string; // 默认焦点，如确认型对话框的「取消」
+  dismissible?: boolean; // false 时只能用按钮关闭
   busyButton?: string; // 点击后显示为忙碌并保持对话框打开
   onBusyClick?: (values: Record<string, unknown>) => void; // busyButton 点击时调用，values 为表单当前值
 }
