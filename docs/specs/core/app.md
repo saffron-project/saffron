@@ -107,7 +107,6 @@ type Notice struct {
 - Go 侧记录 updater 最近一次错误并体现在 `UpdateStatus.Error`；下载进度与生命周期事件直接使用 Wails updater 事件，见下表。前端启动后只在主窗口执行一次后台 `CheckUpdate`；用户也可在 E1 手动检查。更新通道或更新源改变后的重新检查行为见 `docs/specs/frontend/shell.md` §设置页。
 
 ## 外置插件窗口（UI-6）
-## 外置插件窗口（UI-6）
 
 - 每个 `(pluginID, viewID)` 最多一个窗口；窗口 id 为 `<pluginID>/<viewID>`，地址为 `/?window=plugin&plugin=<id>&view=<viewId>&windowId=<windowId>`，前端据此只渲染该插件视图并知道自己所在的窗口（`docs/specs/frontend/shell.md` §外置窗口）。
 - 默认尺寸 420 × 640，最小 320 × 400；位置与尺寸不保存。
