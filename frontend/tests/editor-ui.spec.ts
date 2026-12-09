@@ -68,7 +68,7 @@ test('splits paragraphs, converts links images tasks and list items, and selects
   await page.keyboard.type('next');
   await expect(pm.locator('li')).toHaveCount(2);
   expect(await call(page, 'return editor.getBody()')).toContain('- [ ] next');
-  for (const shortcut of ['Meta+k', 'Meta+Shift+i']) {
+  for (const shortcut of ['ControlOrMeta+k', 'ControlOrMeta+Shift+i']) {
     await call(
       page,
       "editor.load({path:'a.md',meta:{title:'Title'},body:''});editor.focus()",
