@@ -25,10 +25,10 @@ func Bypassed(noProxy string, target *url.URL) bool
 
 ## 行为
 
-- `inherit`：当前层不决定代理，继续看下一层；在全局设置中表示使用环境变量。
+- `inherit`：当前层不决定代理，继续看下一层；在全局设置中表示使用更低优先级的默认代理来源。
 - `direct`：当前层决定不使用代理，不再看更低优先级的来源。
 - `custom`：当前层决定使用 `URL` 作为代理；目标命中 `NoProxy` 时不使用代理。
-- `Choose` 按传入顺序检查各层，返回第一个非 `inherit` 层的决定；全部缺失或为 `inherit` 时 `decided` 为 `false`，调用方再使用 Go 的 `http.ProxyFromEnvironment` 环境变量规则。
+- `Choose` 按传入顺序检查各层，返回第一个非 `inherit` 层的决定；全部缺失或为 `inherit` 时 `decided` 为 `false`，调用方再按 `docs/specs/core/netproxy.md` §行为 的环境变量与系统代理规则处理。
 - 代理地址必须是绝对 URL，scheme 只支持 `http`、`https`、`socks5`、`socks5h`；必须有主机，不得带路径（`/` 除外）、query 或 fragment。userinfo 允许存在，但只用于代理认证，不得写入日志或错误详情。
 - `URL` 在任意 mode 下非空都必须合法；只有 `custom` 使用它。`NoProxy` 是逗号分隔规则，支持 `*`、主机名、后缀（如 `.example.com`）、IPv4 / IPv6、CIDR 与可选端口；空规则忽略。
 - 配置不是对象、mode 未知、代理地址或绕过规则非法时返回 `invalid`。

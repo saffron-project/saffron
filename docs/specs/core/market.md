@@ -145,7 +145,7 @@ func (b *Binding) Updates() ([]Update, error)                  // 上次检查�
 
 ### 下载、校验与解压
 
-1. 只允许 https；跟随重定向最多 10 次，重定向目标也必须是 https。代理由装配根注入的共享 transport 决定：全局代理设置 > 环境变量（NET-1，规则见 `docs/specs/core/netproxy.md`）。下载超时 120 秒。
+1. 只允许 https；跟随重定向最多 10 次，重定向目标也必须是 https。代理由装配根注入的共享 transport 决定（NET-1，规则见 `docs/specs/core/netproxy.md` §行为）。下载超时 120 秒。
 2. 边下载边计算 SHA-256 并计数；超过 50 MB 立即中止，返回 `invalid` 且 `params` 带 `{limitMB: 50}`（MK-10）。下载写入 `<配置目录>/market/staging/<随机名>.zip`。
 3. 来自索引的包：大小与 SHA-256 必须与 `IndexVersion` 一致，否则返回 `invalid`，`params` 带 `{reason: "checksum"}`。
 4. 用 `archive/zip` 解压到 `<配置目录>/market/staging/<随机名>/`：拒绝绝对路径、含 `\`、`..` 段、符号链接条目以及解压后越出暂存目录的条目；文件数超过 5000 或解压后累计超过 200 MB 立即中止（`invalid`，`params` 带 `{limitFiles: 5000}` 或 `{limitMB: 200}`）；根目录必须直接含 `saffron-plugin.json`，否则 `invalid`，`params` 带 `{reason: "layout"}`。
