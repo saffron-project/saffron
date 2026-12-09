@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createPrivateKey, createPublicKey } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
+import { nightlyPackageVersion } from './release-version.mjs';
 
 const env = process.env;
 const stableTagPattern = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -16,6 +17,40 @@ function writeOutput(name, value) {
   } else {
     console.log(`${name}=${value}`);
   }
+}
+
+async function latestStableTag() {
+  const repository = env.GITHUB_REPOSITORY;
+  const token = env.GH_TOKEN ?? env.GITHUB_TOKEN;
+  if (!repository || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) {
+    fail('GITHUB_REPOSITORY is missing or invalid');
+  }
+  if (!token) {
+    fail('GH_TOKEN or GITHUB_TOKEN is required to plan a rolling release');
+  }
+  const apiUrl = env.GITHUB_API_URL ?? 'https://api.github.com';
+  const response = await fetch(
+    `${apiUrl}/repos/${repository}/releases/latest`,
+    {
+      headers: {
+        accept: 'application/vnd.github+json',
+        authorization: `Bearer ${token}`,
+        connection: 'close',
+        'x-github-api-version': '2022-11-28',
+      },
+    },
+  );
+  if (response.status === 404) {
+    return 'v0.0.0';
+  }
+  if (!response.ok) {
+    fail(`unable to read latest stable release: HTTP ${response.status}`);
+  }
+  const release = await response.json();
+  if (!stableTagPattern.test(release.tag_name ?? '')) {
+    fail(`latest stable release has invalid tag: ${release.tag_name}`);
+  }
+  return release.tag_name;
 }
 
 const eventName = env.GITHUB_EVENT_NAME ?? '';
@@ -70,7 +105,7 @@ if (eventName === 'workflow_dispatch') {
   releaseTag = `main-${runNumber}-${shortSha}`;
   stable = false;
   target = sha;
-  packageVersion = `0.0.${runNumber}`;
+  packageVersion = nightlyPackageVersion(await latestStableTag(), runNumber);
   title = `Saffron main ${shortSha}`;
 } else {
   fail(`unsupported event/ref combination: ${eventName} ${ref}`);

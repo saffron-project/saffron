@@ -38,11 +38,25 @@ for file in "${expected[@]}"; do
   assets+=("$assets_dir/$file")
 done
 
+workdir=$(mktemp -d)
+trap 'rm -rf "$workdir"' EXIT
+notes=$workdir/notes.md
+
+if gh release view "$tag" >/dev/null 2>&1; then
+  if ! gh release download "$tag" --pattern update.json --dir "$workdir" --clobber >/dev/null 2>&1; then
+    echo "existing nightly release has no readable update.json; refusing to overwrite it" >&2
+    exit 1
+  fi
+  current_version=$(node -e 'const fs=require("fs");const m=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));if(typeof m.version!=="string")process.exit(2);process.stdout.write(m.version)' "$workdir/update.json")
+  current_target=$(git ls-remote origin "refs/tags/$tag" | cut -f1)
+  if [ "$current_version" != "$version" ] || [ "$current_target" != "$target" ]; then
+    node scripts/ci/assert-newer-version.mjs "$version" "$current_version"
+  fi
+fi
+
 echo "moving $tag tag to $target"
 git push --force origin "$target:refs/tags/$tag"
 
-notes=$(mktemp)
-trap 'rm -f "$notes"' EXIT
 cat > "$notes" <<EOF2
 Rolling prerelease update feed for Saffron $version.
 
