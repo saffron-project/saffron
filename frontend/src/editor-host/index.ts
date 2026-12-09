@@ -57,7 +57,9 @@ export function createEditorHost(
   ) => Promise<string | undefined> = async () => undefined;
   const currentListeners = new Set<(article: ArticleRef | null) => void>(),
     contentListeners = new Set<(article: Article) => void>();
-  let contentTimer: ReturnType<typeof setTimeout>;
+  let contentTimer: ReturnType<typeof setTimeout>,
+    publishedStatus: SaveStatus = { kind: 'saved' },
+    publishedConflict: string | null = null;
   const report = (error: unknown) => {
     errors.set({
       pluginId: editorId,
@@ -97,8 +99,12 @@ export function createEditorHost(
           ),
         }
       : null;
-  const content = (): Article | null =>
-    active ? { ...ref()!, meta: fullMeta(active), body: active.body } : null;
+  const content = (): Article | null => {
+    if (active) captureBody(active);
+    return active
+      ? { ...ref()!, meta: fullMeta(active), body: active.body }
+      : null;
+  };
   function emitContent() {
     const article = content();
     if (article) for (const cb of contentListeners) cb(article);
@@ -110,16 +116,27 @@ export function createEditorHost(
         : [...records.values()].find(
             (r) => r.state === 'failed' || r.state === 'paused',
           );
-    status.set(
-      !r
-        ? { kind: 'saved' }
-        : r.state === 'failed'
-          ? { kind: 'failed', error: r.error! }
-          : r.state === 'paused'
-            ? { kind: 'paused' }
-            : { kind: 'saving' },
-    );
-    conflict.set(active?.state === 'paused' ? { path: active.path } : null);
+    const nextStatus: SaveStatus = !r
+      ? { kind: 'saved' }
+      : r.state === 'failed'
+        ? { kind: 'failed', error: r.error! }
+        : r.state === 'paused'
+          ? { kind: 'paused' }
+          : { kind: 'saving' };
+    if (
+      nextStatus.kind !== publishedStatus.kind ||
+      (nextStatus.kind === 'failed' &&
+        (publishedStatus.kind !== 'failed' ||
+          nextStatus.error !== publishedStatus.error))
+    ) {
+      publishedStatus = nextStatus;
+      status.set(nextStatus);
+    }
+    const conflictPath = active?.state === 'paused' ? active.path : null;
+    if (conflictPath !== publishedConflict) {
+      publishedConflict = conflictPath;
+      conflict.set(conflictPath ? { path: conflictPath } : null);
+    }
   }
   function schedule(r: Tracked, ms = 1000) {
     if (r.timer || r.state === 'paused') return;
@@ -136,9 +153,15 @@ export function createEditorHost(
     clearTimeout(contentTimer);
     contentTimer = setTimeout(emitContent, 300);
   }
+  function captureBody(r: Tracked) {
+    if (active !== r || !instance) return;
+    try {
+      r.body = instance.getBody();
+    } catch {}
+  }
   function capture(r: Tracked) {
     if (active !== r || !instance) return;
-    r.body = instance.getBody();
+    captureBody(r);
     r.saveState = instance.saveState();
     r.cursor = instance.getCursor();
   }
@@ -162,6 +185,7 @@ export function createEditorHost(
     }
     if (r.state === 'clean') return;
     if (r.state === 'paused' && !mine) fail('conflict');
+    captureBody(r);
     clearTimeout(r.timer);
     r.timer = undefined;
     const revision = r.revision,
@@ -355,13 +379,7 @@ export function createEditorHost(
     const host: EditorHost = {
       container,
       markDirty() {
-        if (active && instance)
-          try {
-            active.body = instance.getBody();
-            changed(active);
-          } catch {
-            /* do not replace the last good body */
-          }
+        if (active) changed(active);
       },
       setMeta(key, value) {
         if (!active) return;
@@ -591,7 +609,6 @@ export function createEditorHost(
     insertMarkdown(md: string) {
       if (!instance || !active) return;
       instance.insertMarkdown(md);
-      active.body = instance.getBody();
       changed(active);
     },
     async resolveConflict(choice: 'disk' | 'mine') {

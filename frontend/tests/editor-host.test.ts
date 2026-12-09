@@ -13,14 +13,18 @@ function setup() {
     },
   });
   let callbacks: EditorHost,
-    body = '';
+    body = '',
+    bodyReads = 0;
   const h = createEditorHost(b, (host) => {
     callbacks = host;
     return {
       load(d) {
         body = d.body;
       },
-      getBody: () => body,
+      getBody: () => {
+        bodyReads++;
+        return body;
+      },
       updateMeta() {},
       insertMarkdown(md) {
         body += md;
@@ -35,6 +39,7 @@ function setup() {
   return {
     b,
     h,
+    bodyReads: () => bodyReads,
     async init() {
       await h.attach({} as HTMLElement);
       await h.openArticle('a.md');
@@ -56,6 +61,17 @@ it('does not save untouched content and saves continuously after one second', as
   await vi.advanceTimersByTimeAsync(1000);
   expect((await b.document.read('a.md')).body).toBe('changed');
   expect(get(h.status).kind).toBe('saved');
+});
+it('defers body serialization until the debounced save', async () => {
+  vi.useFakeTimers();
+  const { b, init, edit, bodyReads } = setup();
+  await init();
+  const before = bodyReads();
+  edit('changed');
+  expect(bodyReads()).toBe(before);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect((await b.document.read('a.md')).body).toBe('changed');
+  expect(bodyReads()).toBeGreaterThan(before);
 });
 it('pauses on external edits, refuses flush, and resolves both choices', async () => {
   vi.useFakeTimers();
