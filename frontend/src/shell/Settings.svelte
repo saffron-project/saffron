@@ -407,7 +407,7 @@ function versionLine(entry: MarketEntry) {
   <nav class="snav" style:width={$shellState.layout.articleList.width + 'px'}>
     <div class="search"><Icon name="search" /><input bind:value={search} placeholder={t('settings.search')} aria-label={t('settings.search')} /></div>
     <div class="grp">
-      {#if navMatch(t('settings.general'), '文章库', '主题', '编辑器插件', '显示底栏', '自动检查更新', '更新', '检查更新')}
+      {#if navMatch(t('settings.general'), '文章库', '主题', '编辑器插件', '显示底栏', '自动检查更新', '网络', '代理', '代理地址', '绕过代理', '更新', '检查更新')}
         <button class="row" class:sel={$shellState.settingsPage === 'general'} onclick={() => openSettingsPage()}>{t('settings.general')}</button>
       {/if}
       {#if navMatch(t('settings.plugins'))}
