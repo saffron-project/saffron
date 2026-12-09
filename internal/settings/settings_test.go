@@ -52,3 +52,52 @@ func TestSettings(t *testing.T) {
 		t.Fatal(string(v), ok, e)
 	}
 }
+
+func TestUpdateSourceSettings(t *testing.T) {
+	db, e := store.Open(filepath.Join(t.TempDir(), "db"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer db.DB.Close()
+	b := NewBinding(New(db.DB, nil))
+	m, e := b.GetAll("core")
+	if e != nil || string(m[UpdateSourceSettingKey]) != `{"channel":"stable","mode":"default"}` {
+		t.Fatal(m[UpdateSourceSettingKey], e)
+	}
+	for _, raw := range []string{
+		`{"channel":"beta","mode":"default"}`,
+		`{"channel":"stable","mode":"mirror"}`,
+		`{"channel":"stable","mode":"custom"}`,
+		`{"channel":"stable","mode":"custom","url":"ftp://example.com/update.json"}`,
+		`{"channel":"stable","mode":"custom","url":"https://user:pass@example.com/update.json"}`,
+		`{"channel":"stable","mode":"custom","url":"https://example.com/update.json#fragment"}`,
+		`{"channel":"stable","mode":"custom","url":"https://example.com/a b.json"}`,
+	} {
+		if e = b.Set("core", UpdateSourceSettingKey, json.RawMessage(raw)); e == nil {
+			t.Fatal("accepted invalid update source", raw)
+		}
+	}
+	valid := json.RawMessage(`{"channel":"nightly","mode":"custom","url":"https://example.com/{{channel}}/update.json"}`)
+	if e = b.Set("core", UpdateSourceSettingKey, valid); e != nil {
+		t.Fatal(e)
+	}
+	v, ok, e := New(db.DB, nil).Get("core", UpdateSourceSettingKey)
+	if e != nil || !ok || string(v) != string(valid) {
+		t.Fatal(string(v), ok, e)
+	}
+}
+
+func TestUpdateManifestURL(t *testing.T) {
+	for _, test := range []struct {
+		source UpdateSource
+		want   string
+	}{
+		{UpdateSource{Channel: UpdateChannelStable, Mode: UpdateSourceDefault}, StableUpdateManifestURL},
+		{UpdateSource{Channel: UpdateChannelNightly, Mode: UpdateSourceDefault}, NightlyUpdateManifestURL},
+		{UpdateSource{Channel: UpdateChannelNightly, Mode: UpdateSourceCustom, URL: "http://127.0.0.1/update.json"}, "http://127.0.0.1/update.json"},
+	} {
+		if got := UpdateManifestURL(test.source); got != test.want {
+			t.Fatalf("UpdateManifestURL(%+v) = %q, want %q", test.source, got, test.want)
+		}
+	}
+}

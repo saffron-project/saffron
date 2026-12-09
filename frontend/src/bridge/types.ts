@@ -118,6 +118,11 @@ export interface ProxyConfig {
   url?: string;
   noProxy?: string;
 }
+export interface UpdateSource {
+  channel: 'stable' | 'nightly';
+  mode: 'default' | 'custom';
+  url?: string;
+}
 export interface NetproxyRequest {
   pluginId: string;
   url: string;

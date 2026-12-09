@@ -112,7 +112,7 @@ func Run(frontend, builtin fs.FS, version string) error {
 	proxyTransport := netproxy.NewProxyTransport(settingsSvc, nil)
 	updateClient := &http.Client{Transport: proxyTransport, Timeout: 30 * time.Second}
 	marketClient := &http.Client{Transport: proxyTransport, Timeout: 120 * time.Second}
-	updates := newUpdateController(s.app, updateClient)
+	updates := newUpdateController(s.app, settingsSvc, updateClient)
 	s.app.RegisterService(application.NewService(&AppBinding{service: s, updates: updates}))
 	s.app.RegisterService(application.NewService(workspace.NewBinding(ws)))
 	s.app.RegisterService(application.NewService(document.NewBinding(docs)))

@@ -480,12 +480,17 @@ test('general settings write the global proxy object', async ({ page }) => {
   await expect(
     page.getByRole('heading', { name: '通用', exact: true }),
   ).toBeVisible();
-  await page.getByRole('button', { name: '自定义', exact: true }).click();
-  const url = page.getByRole('textbox', { name: '代理地址' });
+  const networkGroup = page.locator('.sgroup').filter({
+    has: page.getByRole('heading', { name: '网络', exact: true }),
+  });
+  await networkGroup
+    .getByRole('button', { name: '自定义', exact: true })
+    .click();
+  const url = networkGroup.getByRole('textbox', { name: '代理地址' });
   await expect(url).toBeVisible();
   await url.fill('http://127.0.0.1:7890');
   await url.press('Tab');
-  const bypass = page.getByRole('textbox', { name: '绕过代理' });
+  const bypass = networkGroup.getByRole('textbox', { name: '绕过代理' });
   await bypass.fill('localhost,.example.com');
   await bypass.press('Tab');
   await expect
@@ -616,6 +621,70 @@ test('application update is confirmed, downloaded and restarted from settings', 
   expect(
     await evalApp(page, "return backend.control.updateActions().join(',')"),
   ).toBe('check,download,restart');
+});
+test('application update channel and custom source are configurable', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect
+    .poll(() => evalApp(page, 'return backend.control.updateActions().length'))
+    .toBe(1);
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  const updateGroup = page
+    .locator('.sgroup')
+    .filter({ has: page.getByRole('heading', { name: '更新', exact: true }) });
+  await expect(updateGroup.getByRole('button', { name: '稳定版' })).toHaveClass(
+    /on/,
+  );
+  await expect(
+    updateGroup.getByRole('button', { name: '默认', exact: true }),
+  ).toHaveClass(/on/);
+
+  await updateGroup.getByRole('button', { name: '预发布版' }).click();
+  await expect
+    .poll(() =>
+      evalApp(
+        page,
+        "return backend.settings.getAll('core').then(s=>s['update.source']?.channel)",
+      ),
+    )
+    .toBe('nightly');
+  await expect
+    .poll(() => evalApp(page, 'return backend.control.updateActions().length'))
+    .toBe(2);
+
+  await updateGroup.getByRole('button', { name: '自定义' }).click();
+  const sourceUrl = updateGroup.getByRole('textbox', { name: '更新地址' });
+  await expect(sourceUrl).toBeVisible();
+  await sourceUrl.fill('https://updates.example.com/{{channel}}/update.json');
+  await sourceUrl.press('Tab');
+  await expect
+    .poll(() =>
+      evalApp(
+        page,
+        "return backend.settings.getAll('core').then(s=>JSON.stringify(s['update.source']))",
+      ),
+    )
+    .toBe(
+      JSON.stringify({
+        channel: 'nightly',
+        mode: 'custom',
+        url: 'https://updates.example.com/{{channel}}/update.json',
+      }),
+    );
+  await expect
+    .poll(() => evalApp(page, 'return backend.control.updateActions().length'))
+    .toBe(3);
+
+  await updateGroup.getByRole('button', { name: '默认', exact: true }).click();
+  await expect
+    .poll(() =>
+      evalApp(
+        page,
+        "return backend.settings.getAll('core').then(s=>s['update.source']?.mode)",
+      ),
+    )
+    .toBe('default');
 });
 test('Linux package installations only offer the release page', async ({
   page,
@@ -1502,6 +1571,14 @@ for (const theme of ['light', 'dark']) {
       page.getByRole('heading', { name: '通用', exact: true }),
     ).toBeVisible();
     await capture('E1-general-settings');
+    const updateGroup = page.locator('.sgroup').filter({
+      has: page.getByRole('heading', { name: '更新', exact: true }),
+    });
+    await updateGroup.getByRole('button', { name: '自定义' }).click();
+    await expect(
+      updateGroup.getByRole('textbox', { name: '更新地址' }),
+    ).toBeVisible();
+    await capture('E1-custom-update-source');
     await page
       .locator('.snav')
       .getByRole('button', { name: /已安装插件/ })

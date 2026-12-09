@@ -8,6 +8,8 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -21,6 +23,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/updater"
 	"github.com/wailsapp/wails/v3/pkg/updater/providers/endpoint"
+	"saffron/internal/settings"
 )
 
 func TestUpdateSupportFor(t *testing.T) {
@@ -273,5 +276,96 @@ func TestUpdateControllerRejectsTamperedPayload(t *testing.T) {
 	}
 	if !fixture.host.hasEvent(updater.EventError) {
 		t.Fatal("tampered payload did not emit updater error")
+	}
+}
+
+type staticUpdateSourceReader struct {
+	raw json.RawMessage
+}
+
+func (r *staticUpdateSourceReader) Get(scope, key string) (json.RawMessage, bool, error) {
+	if scope != "core" || key != settings.UpdateSourceSettingKey {
+		return nil, false, nil
+	}
+	return r.raw, true, nil
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func updateTestResponse(request *http.Request, body string) *http.Response {
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     make(http.Header),
+		Body:       io.NopCloser(strings.NewReader(body)),
+		Request:    request,
+	}
+}
+
+func TestDynamicUpdateProviderUsesCurrentSource(t *testing.T) {
+	reader := &staticUpdateSourceReader{raw: json.RawMessage(`{"channel":"stable","mode":"default"}`)}
+	provider := &dynamicUpdateProvider{reader: reader}
+	config, _, err := provider.config()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.URL != settings.StableUpdateManifestURL || config.Channel != "stable" {
+		t.Fatalf("unexpected stable config: %+v", config)
+	}
+
+	reader.raw = json.RawMessage(`{"channel":"nightly","mode":"default"}`)
+	config, _, err = provider.config()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.URL != settings.NightlyUpdateManifestURL || config.Channel != "nightly" {
+		t.Fatalf("unexpected nightly config: %+v", config)
+	}
+}
+
+func TestDynamicUpdateProviderRereadsCustomSourceAndRejectsStaleDownload(t *testing.T) {
+	payload := []byte("payload")
+	digest := sha256.Sum256(payload)
+	manifest := func(version string) string {
+		return fmt.Sprintf(`{"schemaVersion":1,"version":%q,"channel":"stable","artifacts":[{"platform":%q,"arch":%q,"url":"payload.bin","filename":"payload.bin","filetype":"bin","size":%d,"digestAlgo":"sha256","digest":%q}]}`,
+			version, runtime.GOOS, runtime.GOARCH, len(payload), base64.StdEncoding.EncodeToString(digest[:]))
+	}
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		switch r.URL.Path {
+		case "/one.json":
+			return updateTestResponse(r, manifest("2.0.0")), nil
+		case "/two.json":
+			return updateTestResponse(r, manifest("3.0.0")), nil
+		case "/payload.bin":
+			return updateTestResponse(r, string(payload)), nil
+		default:
+			return &http.Response{StatusCode: http.StatusNotFound, Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
+		}
+	})}
+	reader := &staticUpdateSourceReader{raw: json.RawMessage(`{"channel":"stable","mode":"custom","url":"http://updates.test/one.json"}`)}
+	provider := &dynamicUpdateProvider{reader: reader, client: client}
+	request := updater.CheckRequest{CurrentVersion: "1.0.0", Platform: runtime.GOOS, Arch: runtime.GOARCH}
+
+	release, err := provider.Check(context.Background(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if release == nil || release.Version != "2.0.0" {
+		t.Fatalf("unexpected first release: %+v", release)
+	}
+
+	reader.raw = json.RawMessage(`{"channel":"stable","mode":"custom","url":"http://updates.test/two.json"}`)
+	release, err = provider.Check(context.Background(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if release == nil || release.Version != "3.0.0" {
+		t.Fatalf("unexpected second release: %+v", release)
+	}
+
+	reader.raw = json.RawMessage(`{"channel":"stable","mode":"custom","url":"http://updates.test/one.json"}`)
+	if err = provider.Download(context.Background(), release, io.Discard, func(int64, int64) {}); err == nil || !strings.Contains(err.Error(), "update source changed") {
+		t.Fatalf("stale source download error = %v", err)
 	}
 }

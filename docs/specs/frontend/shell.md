@@ -1,6 +1,6 @@
 # shell Spec
 
-模块：`frontend/src/shell/` · 需求：WS-1 ~ WS-3、UI-1 ~ UI-7、PH-2、PL-3、PL-5、UPD-1 ~ UPD-3、MK-1 ~ MK-7、MK-11、MK-12 · 界面：`docs/design.md` §A1 ~ §A4、§B1、§B2、§B4、§C1、§C3、§D6 ~ §D9、§设置页、§E1 ~ §E5
+模块：`frontend/src/shell/` · 需求：WS-1 ~ WS-3、UI-1 ~ UI-7、PH-2、PL-3、PL-5、UPD-1 ~ UPD-4、MK-1 ~ MK-7、MK-11、MK-12 · 界面：`docs/design.md` §A1 ~ §A4、§B1、§B2、§B4、§C1、§C3、§D6 ~ §D9、§设置页、§E1 ~ §E5
 
 ## 职责
 
@@ -105,7 +105,8 @@ interface LayoutState {                        // 存于 appstate.layout
 
 - 主窗口中的独立视图，进入与返回按 `docs/design.md` §设置页。文章列表与设置导航共享 `files-pane` 视图过渡，两者位置与尺寸一致时左栏不得跳动。
 - 通用（E1）：当前文章库（`[更改…]` 执行 `core.openLibrary`）、主题、编辑器插件、显示底栏、自动检查更新、全局代理，分别读写 `settings` 的 `theme`、`editor`、`statusBar.visible`、`plugins.autoCheckUpdates`、`network.proxy`；主题与编辑器的选项不超过 3 个时用分段选择，超过时用下拉框（与插件设置项的规则一致）。代理模式的「跟随环境 / 不使用 / 自定义」整体写入一个对象；自定义地址与绕过列表修改后立即生效（NET-1）。
-- 应用更新（E1，UPD-1 ~ UPD-3）：通用页「更新」区域读取 `app.updateStatus()` 并订阅 updater 事件。主窗口启动后后台执行一次 `checkUpdate()`，失败只更新更新区域，不弹通知；发现新版本时底栏右侧显示「发现新版本 x.y.z」，点击进入设置页通用分类。用户在 E1 点击「下载并安装」才调用 `downloadUpdate()`；`ready` 后按钮调用 `restartUpdate()`。状态文案按 `docs/design.md` §E1；`unsupported` 且原因不是开发 / 未签名构建时显示「打开发布页」，点击调用 `platform.openExternal` 打开 latest Release。
+- 应用更新（E1，UPD-1 ~ UPD-4）：通用页「更新」区域读取 `app.updateStatus()` 并订阅 updater 事件。主窗口启动后后台执行一次 `checkUpdate()`，失败只更新更新区域，不弹通知；发现新版本时底栏右侧显示「发现新版本 x.y.z」，点击进入设置页通用分类。用户在 E1 点击「下载并安装」才调用 `downloadUpdate()`；`ready` 后按钮调用 `restartUpdate()`。状态文案按 `docs/design.md` §E1；`unsupported` 且原因不是开发 / 未签名构建时显示「打开发布页」，点击调用 `platform.openExternal` 打开 latest Release。
+- 更新通道与更新源读写 `settings` 的 `update.source`，结构见 `docs/specs/core/settings.md` §更新源。分段选择修改 `channel` 或 `mode`；只有 `mode` 为 `custom` 时显示地址输入。输入非法或保存失败时保留输入草稿并显示错误通知。修改保存成功后，如果 updater 处于 `idle`、`up-to-date`、`available` 或 `error`，立即重新 `checkUpdate()`；`checking`、下载、验证、安装或 `ready` 状态不自动打断。
 - 已安装插件（E2）：`plugin.list()` 的结果，「来源 · 版本」取 `origin.kind` 与 `version`（MK-1）；开关调用 `plugin.setEnabled`，返回 `locked` 时开关复原；`[卸载]` 调用 `plugin.uninstall`。`[安装 v]` 菜单中「从文件夹安装…」用 `platform.pickFolder` 后 `plugin.installFromDir`，「从 URL 安装…」执行 `core.installPluginFromUrl`。
 - 插件更新（E2，MK-6 ~ MK-8）：进入 E2 时用 `market.updates()` 渲染更新按钮，订阅 `market:updates` 刷新；`[检查更新]` 调用 `market.checkUpdates(false)`；`[更新到 x.y.z]` 调用 `market.update(id)`，`[全部更新]` 对每个可更新插件依次调用，单个失败只在该行显示原因（`i18n.errorText`，`params.context = "market"`）。导航中「已安装插件」的计数为当前可更新数量。
 - 插件市场（E4）：进入时先 `market.catalog(false)` 渲染，再 `market.catalog(true)` 刷新；结果 `stale` 且无条目时显示加载失败（E4-ERR）。分组（`Entry.official`）、类型（`Entry.type`）、搜索（名称、作者、id、简介）与状态（`Entry.state`）在前端计算，不再请求。`[从 URL 安装…]` 执行 `core.installPluginFromUrl`。`[安装]`（`state` 为 `none`）调用 `market.install(id)`；`[更新]`（`state` 为 `update`）调用 `market.update(id)`——已安装插件必须沿其来源更新（MK-8），不能经 `install` 把 URL 来源改写为市场来源。社区插件且 `state` 为 `none` 时先显示 D9，确认后才调用（MK-12）；完成后重新 `market.catalog(false)`。

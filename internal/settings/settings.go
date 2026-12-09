@@ -41,7 +41,7 @@ func (s *Service) Get(scope, key string) (json.RawMessage, bool, error) {
 
 var idPattern = regexp.MustCompile(`^[a-z0-9]+(\.[a-z0-9-]+)+$`)
 var themePattern = regexp.MustCompile(`^[a-z0-9]+(\.[a-z0-9-]+)+/[a-z0-9-]+$`)
-var defaults = map[string]json.RawMessage{"theme": json.RawMessage(`"system"`), "editor": json.RawMessage(`"saffron.editor"`), "statusBar.visible": json.RawMessage(`true`), "plugins.autoCheckUpdates": json.RawMessage(`true`), "network.proxy": json.RawMessage(`{"mode":"inherit"}`)}
+var defaults = map[string]json.RawMessage{"theme": json.RawMessage(`"system"`), "editor": json.RawMessage(`"saffron.editor"`), "statusBar.visible": json.RawMessage(`true`), "plugins.autoCheckUpdates": json.RawMessage(`true`), "network.proxy": json.RawMessage(`{"mode":"inherit"}`), "update.source": json.RawMessage(`{"channel":"stable","mode":"default"}`)}
 
 func (b *Binding) GetAll(scope string) (map[string]json.RawMessage, error) {
 	b.s.mu.Lock()
@@ -74,6 +74,10 @@ func (b *Binding) Set(scope, key string, v json.RawMessage) error {
 			}
 		case "network.proxy":
 			if _, e := proxyconfig.ParseJSON(v); e != nil {
+				return e
+			}
+		case UpdateSourceSettingKey:
+			if _, e := ParseUpdateSourceJSON(v); e != nil {
 				return e
 			}
 		default:

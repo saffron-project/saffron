@@ -45,7 +45,7 @@ $env:GOOS = 'windows'
 $env:GOARCH = 'amd64'
 $env:CGO_ENABLED = '0'
 if ($env:SAFFRON_REQUIRE_UPDATE_KEY -eq 'true' -and [string]::IsNullOrWhiteSpace($env:UPDATE_SIGNING_PUBLIC_KEY)) {
-    throw 'UPDATE_SIGNING_PUBLIC_KEY is required for stable releases'
+    throw 'UPDATE_SIGNING_PUBLIC_KEY is required for releases'
 }
 $updateKeyFlags = ''
 if (-not [string]::IsNullOrWhiteSpace($env:UPDATE_SIGNING_PUBLIC_KEY)) {

@@ -11,7 +11,6 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/updater"
-	"github.com/wailsapp/wails/v3/pkg/updater/providers/endpoint"
 	"saffron/internal/apperr"
 )
 
@@ -19,8 +18,6 @@ import (
 // updatePublicKey is the base64-encoded SPKI DER form of the Ed25519 key.
 var version = "dev"
 var updatePublicKey = ""
-
-const updateManifestURL = "https://github.com/saffron-project/saffron/releases/latest/download/update.json"
 
 type UpdateStatus struct {
 	Supported      bool            `json:"supported"`
@@ -64,7 +61,7 @@ func updateSupportFor(goos, current, publicKey, appimage string) (bool, string) 
 	return true, ""
 }
 
-func newUpdateController(a *application.App, clients ...*http.Client) *updateController {
+func newUpdateController(a *application.App, sourceReader updateSourceReader, clients ...*http.Client) *updateController {
 	c := &updateController{current: version}
 	c.supported, c.reason = updateSupportFor(runtime.GOOS, version, updatePublicKey, os.Getenv("APPIMAGE"))
 	if !c.supported {
@@ -75,20 +72,14 @@ func newUpdateController(a *application.App, clients ...*http.Client) *updateCon
 		c.supported, c.reason = false, "unsigned-build"
 		return c
 	}
-	config := endpoint.Config{URL: updateManifestURL, Channel: "stable"}
+	provider := &dynamicUpdateProvider{reader: sourceReader}
 	if len(clients) > 0 {
-		config.HTTPClient = clients[0]
-	}
-	provider, err := endpoint.New(config)
-	if err != nil {
-		c.supported, c.reason = false, "unsigned-build"
-		return c
+		provider.client = clients[0]
 	}
 	if err = a.Updater.Init(updater.Config{
 		CurrentVersion: version,
 		Providers:      []updater.Provider{provider},
 		PublicKey:      key,
-		Channel:        "stable",
 		Window:         updater.WindowNone,
 	}); err != nil {
 		c.supported, c.reason = false, "unsigned-build"

@@ -3,13 +3,18 @@ import { createHash, createPrivateKey, sign } from 'node:crypto';
 import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-if (process.argv.length !== 4) {
+if (process.argv.length < 4 || process.argv.length > 6) {
   console.error(
-    'usage: node scripts/ci/build-update-manifest.mjs <assets-dir> <version>',
+    'usage: node scripts/ci/build-update-manifest.mjs <assets-dir> <version> [channel] [artifact-version]',
   );
   process.exit(2);
 }
-const [assetsDir, version] = process.argv.slice(2);
+const [assetsDir, version, channel = 'stable', artifactVersion = version] =
+  process.argv.slice(2);
+if (!['stable', 'nightly'].includes(channel)) {
+  console.error(`unsupported update channel: ${channel}`);
+  process.exit(2);
+}
 const secret = process.env.UPDATE_SIGNING_PRIVATE_KEY?.trim();
 if (!secret) {
   console.error(
@@ -35,10 +40,10 @@ try {
 }
 
 const entries = [
-  ['windows', 'amd64', `saffron_${version}_windows_x86_64-update.zip`],
-  ['darwin', 'arm64', `saffron_${version}_macos_arm64-update.zip`],
-  ['linux', 'amd64', `saffron_${version}_linux_x86_64.AppImage`],
-  ['linux', 'arm64', `saffron_${version}_linux_arm64.AppImage`],
+  ['windows', 'amd64', `saffron_${artifactVersion}_windows_x86_64-update.zip`],
+  ['darwin', 'arm64', `saffron_${artifactVersion}_macos_arm64-update.zip`],
+  ['linux', 'amd64', `saffron_${artifactVersion}_linux_x86_64.AppImage`],
+  ['linux', 'arm64', `saffron_${artifactVersion}_linux_arm64.AppImage`],
 ];
 const artifacts = entries.map(([platform, arch, filename]) => {
   const file = path.join(assetsDir, filename);
@@ -66,7 +71,7 @@ const artifacts = entries.map(([platform, arch, filename]) => {
 const manifest = {
   schemaVersion: 1,
   version,
-  channel: 'stable',
+  channel,
   name: `Saffron ${version}`,
   publishedAt: new Date().toISOString(),
   artifacts,
@@ -75,4 +80,4 @@ writeFileSync(
   path.join(assetsDir, 'update.json'),
   JSON.stringify(manifest, null, 2) + '\n',
 );
-console.log('created update.json');
+console.log(`created ${channel} update.json`);
