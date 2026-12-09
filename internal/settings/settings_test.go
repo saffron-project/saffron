@@ -32,4 +32,20 @@ func TestSettings(t *testing.T) {
 	if string(m["statusBar.visible"]) != "true" || events != 2 {
 		t.Fatal(m, events)
 	}
+	if string(m["network.proxy"]) != `{"mode":"inherit"}` {
+		t.Fatal(m["network.proxy"])
+	}
+	for _, raw := range []string{`{"mode":"bad"}`, `{"mode":"custom","url":"ftp://proxy"}`, `{"mode":"custom","url":"http://proxy","noProxy":"bad rule"}`} {
+		if e = b.Set("core", "network.proxy", json.RawMessage(raw)); e == nil {
+			t.Fatal("accepted invalid proxy", raw)
+		}
+	}
+	valid := json.RawMessage(`{"mode":"custom","url":"http://127.0.0.1:7890","noProxy":"localhost"}`)
+	if e = b.Set("core", "network.proxy", valid); e != nil {
+		t.Fatal(e)
+	}
+	v, ok, e := New(db.DB, nil).Get("core", "network.proxy")
+	if e != nil || !ok || string(v) != string(valid) {
+		t.Fatal(string(v), ok, e)
+	}
 }

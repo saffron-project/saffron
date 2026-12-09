@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"net/textproto"
 	"net/url"
 	"saffron/internal/apperr"
+	"saffron/internal/proxyconfig"
 	"strings"
 	"time"
 )
@@ -25,15 +27,16 @@ type Part struct {
 	Base64      string `json:"base64,omitempty"`
 }
 type Request struct {
-	PluginID     string            `json:"pluginId"`
-	URL          string            `json:"url"`
-	Method       string            `json:"method"`
-	Headers      map[string]string `json:"headers,omitempty"`
-	BodyText     string            `json:"bodyText,omitempty"`
-	BodyBase64   string            `json:"bodyBase64,omitempty"`
-	Multipart    []Part            `json:"multipart,omitempty"`
-	TimeoutMs    int               `json:"timeoutMs,omitempty"`
-	ResponseType string            `json:"responseType,omitempty"`
+	PluginID     string              `json:"pluginId"`
+	URL          string              `json:"url"`
+	Method       string              `json:"method"`
+	Headers      map[string]string   `json:"headers,omitempty"`
+	BodyText     string              `json:"bodyText,omitempty"`
+	BodyBase64   string              `json:"bodyBase64,omitempty"`
+	Multipart    []Part              `json:"multipart,omitempty"`
+	TimeoutMs    int                 `json:"timeoutMs,omitempty"`
+	ResponseType string              `json:"responseType,omitempty"`
+	Proxy        *proxyconfig.Config `json:"proxy,omitempty"`
 }
 type Response struct {
 	Status  int               `json:"status"`
@@ -43,6 +46,12 @@ type Response struct {
 type Service struct{ transport http.RoundTripper }
 type Binding struct{ s *Service }
 
+type SettingsReader interface {
+	Get(scope, key string) (json.RawMessage, bool, error)
+}
+
+type proxyContextKey struct{}
+
 func New(transport http.RoundTripper) *Service {
 	if transport == nil {
 		transport = http.DefaultTransport
@@ -50,6 +59,38 @@ func New(transport http.RoundTripper) *Service {
 	return &Service{transport}
 }
 func NewBinding(s *Service) *Binding { return &Binding{s} }
+
+func NewProxyTransport(settings SettingsReader, base *http.Transport) *http.Transport {
+	if base == nil {
+		base = http.DefaultTransport.(*http.Transport)
+	}
+	t := base.Clone()
+	fallback := t.Proxy
+	if fallback == nil {
+		fallback = http.ProxyFromEnvironment
+	}
+	t.Proxy = func(req *http.Request) (*url.URL, error) {
+		var explicit *proxyconfig.Config
+		if v, ok := req.Context().Value(proxyContextKey{}).(*proxyconfig.Config); ok {
+			explicit = v
+		}
+		var global *proxyconfig.Config
+		if settings != nil {
+			raw, ok, e := settings.Get("core", proxyconfig.SettingKey)
+			if e == nil && ok {
+				if c, e := proxyconfig.ParseJSON(raw); e == nil {
+					global = &c
+				}
+			}
+		}
+		proxy, decided, e := proxyconfig.Choose(req.URL, explicit, global)
+		if e != nil || decided {
+			return proxy, e
+		}
+		return fallback(req)
+	}
+	return t
+}
 
 const limit = 50 * 1024 * 1024
 
@@ -140,8 +181,14 @@ func (b *Binding) Fetch(r Request) (Response, error) {
 	if method == "" {
 		method = "GET"
 	}
+	if r.Proxy != nil {
+		if e := proxyconfig.Validate(*r.Proxy); e != nil {
+			return out, e
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(ms)*time.Millisecond)
 	defer cancel()
+	ctx = context.WithValue(ctx, proxyContextKey{}, r.Proxy)
 	req, e := http.NewRequestWithContext(ctx, method, r.URL, bytes.NewReader(data))
 	if e != nil {
 		return out, invalid("invalid HTTP request")
