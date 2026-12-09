@@ -890,6 +890,31 @@ test('library tree text shares one baseline within each level', async ({
   ).toBeLessThanOrEqual(0.6);
 });
 
+test('renaming a collapsed folder does not expand it', async ({ page }) => {
+  await page.goto('/');
+  await evalApp(
+    page,
+    "await backend.workspace.createDir('', 'folder');await backend.workspace.createArticle('folder')",
+  );
+  const folder = page.getByRole('button', { name: 'folder', exact: true });
+  await expect(folder).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: '未命名', exact: true }),
+  ).toHaveCount(0);
+  await folder.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: '重命名', exact: true }).click();
+  const rename = page.getByRole('textbox', { name: '新名称' });
+  await expect(rename).toHaveValue('folder');
+  await expect(
+    page.getByRole('button', { name: '未命名', exact: true }),
+  ).toHaveCount(0);
+  await rename.press('Escape');
+  await expect(folder).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: '未命名', exact: true }),
+  ).toHaveCount(0);
+});
+
 test('creating folders assigns unique default names inside the selection', async ({
   page,
 }) => {

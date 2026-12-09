@@ -1,7 +1,7 @@
 <script lang="ts">
  import Tree from './Tree.svelte';import type {TreeNode} from '../bridge';import {state as shellState,mutate,openArticle,report,articleMenu,commitRename} from './index';import Icon from '../ui-kit/Icon.svelte';
  let {nodes,depth=0}:{nodes:TreeNode[];depth?:number}=$props();let expanded=$state<Record<string,boolean>>({});
- $effect(()=>{const rename=$shellState.rename;if(rename?.path)for(const node of nodes)if(rename.path===node.path||rename.path.startsWith(node.path+'/'))expanded[node.path]=true});
+ $effect(()=>{const rename=$shellState.rename;if(rename?.path)for(const node of nodes)if(rename.path.startsWith(node.path+'/'))expanded[node.path]=true});
  function navigate(event:KeyboardEvent){if(event.key!=='ArrowDown'&&event.key!=='ArrowUp')return;const rows=Array.from((event.currentTarget as HTMLElement).closest('.files')?.querySelectorAll<HTMLButtonElement>('button.row')??[]);const i=rows.indexOf(event.currentTarget as HTMLButtonElement);const next=rows[i+(event.key==='ArrowDown'?1:-1)];if(next){event.preventDefault();event.stopPropagation();next.focus()}}
  function focus(input:HTMLInputElement){input.focus();input.select()}
  function key(event:KeyboardEvent){if(event.key==='Enter'){event.preventDefault();void commitRename((event.currentTarget as HTMLInputElement).value)}else if(event.key==='Escape'){event.stopPropagation();mutate(s=>{s.rename=null})}}
