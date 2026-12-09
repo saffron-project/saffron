@@ -351,6 +351,7 @@ async function launch(info: PluginInfo) {
       headers: init.headers,
       timeoutMs: Math.min(init.timeoutMs ?? 30000, 120000),
       responseType: init.responseType === 'bytes' ? 'base64' : 'text',
+      proxy: init.proxy,
       ...(typeof body === 'string'
         ? { bodyText: body }
         : body instanceof Uint8Array

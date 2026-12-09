@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"saffron/internal/apperr"
+	"saffron/internal/proxyconfig"
 	"saffron/internal/store"
 	"strings"
 	"sync"
@@ -25,9 +26,22 @@ func New(db *store.DB, emit func(string, any)) *Service {
 }
 func NewBinding(s *Service) *Binding { return &Binding{s} }
 
+func (s *Service) Get(scope, key string) (json.RawMessage, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v, ok, e := s.kv.Get(context.Background(), scope, key)
+	if e != nil || ok || scope != "core" {
+		return v, ok, e
+	}
+	if v, ok = defaults[key]; ok {
+		return append(json.RawMessage(nil), v...), true, nil
+	}
+	return nil, false, nil
+}
+
 var idPattern = regexp.MustCompile(`^[a-z0-9]+(\.[a-z0-9-]+)+$`)
 var themePattern = regexp.MustCompile(`^[a-z0-9]+(\.[a-z0-9-]+)+/[a-z0-9-]+$`)
-var defaults = map[string]json.RawMessage{"theme": json.RawMessage(`"system"`), "editor": json.RawMessage(`"saffron.editor"`), "statusBar.visible": json.RawMessage(`true`)}
+var defaults = map[string]json.RawMessage{"theme": json.RawMessage(`"system"`), "editor": json.RawMessage(`"saffron.editor"`), "statusBar.visible": json.RawMessage(`true`), "plugins.autoCheckUpdates": json.RawMessage(`true`), "network.proxy": json.RawMessage(`{"mode":"inherit"}`)}
 
 func (b *Binding) GetAll(scope string) (map[string]json.RawMessage, error) {
 	b.s.mu.Lock()
@@ -53,11 +67,16 @@ func (b *Binding) Set(scope, key string, v json.RawMessage) error {
 		if json.Unmarshal(v, &x) != nil {
 			return apperr.New(apperr.Invalid, "invalid setting")
 		}
-		if key == "statusBar.visible" {
+		switch key {
+		case "statusBar.visible", "plugins.autoCheckUpdates":
 			if _, ok := x.(bool); !ok {
 				return apperr.New(apperr.Invalid, "expected boolean")
 			}
-		} else {
+		case "network.proxy":
+			if _, e := proxyconfig.ParseJSON(v); e != nil {
+				return e
+			}
+		default:
 			s, ok := x.(string)
 			if !ok || strings.TrimSpace(s) == "" || ((key == "theme" && s != "system" && !themePattern.MatchString(s)) || (key == "editor" && !idPattern.MatchString(s))) {
 				return apperr.New(apperr.Invalid, "invalid setting string")

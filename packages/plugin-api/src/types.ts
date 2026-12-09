@@ -231,6 +231,12 @@ export interface PublishRecord {
 }
 // 字段含义见 docs/specs/core/history.md §记录格式
 
+export interface ProxyConfig {
+  mode: 'inherit' | 'direct' | 'custom';
+  url?: string;
+  noProxy?: string;
+}
+
 export interface FetchInit {
   method?: string;
   headers?: Record<string, string>;
@@ -247,6 +253,7 @@ export interface FetchInit {
       };
   timeoutMs?: number;
   responseType?: 'text' | 'json' | 'bytes';
+  proxy?: ProxyConfig;
 }
 export interface FetchResponse {
   status: number;

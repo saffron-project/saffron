@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/base64"
+	"net/http"
 	"os"
 	"runtime"
 	"strings"
@@ -63,7 +64,7 @@ func updateSupportFor(goos, current, publicKey, appimage string) (bool, string) 
 	return true, ""
 }
 
-func newUpdateController(a *application.App) *updateController {
+func newUpdateController(a *application.App, clients ...*http.Client) *updateController {
 	c := &updateController{current: version}
 	c.supported, c.reason = updateSupportFor(runtime.GOOS, version, updatePublicKey, os.Getenv("APPIMAGE"))
 	if !c.supported {
@@ -74,7 +75,11 @@ func newUpdateController(a *application.App) *updateController {
 		c.supported, c.reason = false, "unsigned-build"
 		return c
 	}
-	provider, err := endpoint.New(endpoint.Config{URL: updateManifestURL, Channel: "stable"})
+	config := endpoint.Config{URL: updateManifestURL, Channel: "stable"}
+	if len(clients) > 0 {
+		config.HTTPClient = clients[0]
+	}
+	provider, err := endpoint.New(config)
 	if err != nil {
 		c.supported, c.reason = false, "unsigned-build"
 		return c

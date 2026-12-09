@@ -113,6 +113,11 @@ export interface MarketCheckResult {
   checkedAt: string;
   skipped: boolean;
 }
+export interface ProxyConfig {
+  mode: 'inherit' | 'direct' | 'custom';
+  url?: string;
+  noProxy?: string;
+}
 export interface NetproxyRequest {
   pluginId: string;
   url: string;
@@ -129,6 +134,7 @@ export interface NetproxyRequest {
   }[];
   timeoutMs?: number;
   responseType?: 'text' | 'base64';
+  proxy?: ProxyConfig;
 }
 export interface NetproxyResponse {
   status: number;

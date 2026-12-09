@@ -1,6 +1,6 @@
 # plugin-host Spec
 
-模块：`frontend/src/plugin-host/` · 需求：PL-1 ~ PL-5、PB-1 ~ PB-3、UI-6、MK-7 · 界面：`docs/design.md` §D7、§E2 · 架构：`docs/architecture.md` §故障隔离、`docs/assets/architecture/modules.html` 图 3、图 6、图 7（修改模块边界、插件机制或数据流时必读）
+模块：`frontend/src/plugin-host/` · 需求：PL-1 ~ PL-5、PB-1 ~ PB-3、UI-6、MK-7、NET-2 · 界面：`docs/design.md` §D7、§E2 · 架构：`docs/architecture.md` §故障隔离、`docs/assets/architecture/modules.html` 图 3、图 6、图 7（修改模块边界、插件机制或数据流时必读）
 
 ## 职责
 
@@ -89,6 +89,7 @@ Worker 与宿主之间以 `postMessage` 传递结构化克隆消息：
 | `responseType: 'bytes'` | `ResponseType: "base64"`，宿主解码为 `Uint8Array` 返回 |
 | `responseType: 'json'` | `ResponseType: "text"`，宿主 `JSON.parse`；解析失败以 `invalid` 错误拒绝 |
 | `timeoutMs` | `TimeoutMs`（超过 120000 按 120000） |
+| `proxy` | `Proxy`（原样传递，代理解析与优先级见 `docs/specs/core/netproxy.md`） |
 
 ### 故障隔离（PL-4）
 
@@ -167,5 +168,5 @@ Worker 与宿主之间以 `postMessage` 传递结构化克隆消息：
 - 插件 A 无法通过 `ctx` 读取插件 B 的 `storage` / `secrets`。
 - 回调引用：双向调用、释放后调用被拒绝、Worker 终止时未完成的调用以错误返回；带 `code` / `detail` 的错误重建为 `SaffronError`。
 - 发布前文章已保存（含非当前的背景文章），发布内容与磁盘一致；保存失败或冲突时发布中止。
-- `net.fetch` 的 `json` / `bytes` / multipart 转换与 `netproxy` 的契约一致。
+- `net.fetch` 的 `json` / `bytes` / multipart / proxy 转换与 `netproxy` 的契约一致。
 - 外置窗口对话框：`view:dialog` 载荷不含函数且可序列化；`busyButton` 的 `kind: 'busy'` 能调回插件的 `onBusyClick`；用户关闭与 `closeDialog` 的 `kind: 'result'` 方向正确。

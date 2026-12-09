@@ -19,6 +19,7 @@
 | `docs/specs/core/app.md` | `app` 装配、窗口、生命周期 | 修改启动 / 退出流程、窗口、资源路由或配置目录时 |
 | `docs/specs/core/store.md` | `store` SQLite 与迁移 | 修改表结构、新增迁移或访问数据库时 |
 | `docs/specs/core/settings.md` | `settings` 设置 | 新增核心设置项或修改设置读写时 |
+| `docs/specs/core/proxyconfig.md` | `proxyconfig` 代理配置解析 | 修改代理配置格式、优先级或绕过规则时 |
 | `docs/specs/core/appstate.md` | `appstate` 界面状态 | 新增需在重启后保持的状态时 |
 | `docs/specs/core/workspace.md` | `workspace` 文章库、`libpath` 路径校验 | 修改文章库打开、目录树、文件操作、监听、标题索引或路径校验时 |
 | `docs/specs/core/document.md` | `document` 文章读写 | 修改文章读取、保存、front matter 合成或冲突处理时 |

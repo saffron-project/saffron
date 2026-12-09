@@ -27,11 +27,12 @@
 | `workspace` | `docs/specs/core/workspace.md` | `platform`（回收站、在文件管理器中显示）、`document`（根目录、标题提取、文章库变更锁、路径变化、删除通知）、`libpath` | 读取、监听文章库目录并执行文件 / 文件夹操作；写入非文章资源；向前端发出 `workspace:*` 事件 |
 | `document` | `docs/specs/core/document.md` | `libpath` | 读取文章；作为唯一写入者原子写入文章文件；向前端发出 `document:*` 事件 |
 | `history` | `docs/specs/core/history.md` | `document` | 无 |
-| `settings` | `docs/specs/core/settings.md` | `store` | 向前端发出 `settings:*` 事件 |
+| `settings` | `docs/specs/core/settings.md` | `store`、`proxyconfig` | 向前端发出 `settings:*` 事件 |
 | `appstate` | `docs/specs/core/appstate.md` | `store` | 无 |
 | `plugin` | `docs/specs/core/plugin.md` | `store` | 内置插件嵌入资源与用户配置目录下的插件文件；向前端发出 `plugin:*` 事件；不得发网络请求，不得依赖 `market` |
 | `market` | `docs/specs/core/market.md` | `plugin`（服务方法只限 `List`、`InstallStaged`、`SetOrigin`、`APIVersion`；另可使用纯函数 `ValidateManifest` 在下载边界预检清单） | 向插件索引、GitHub API 与插件包地址发 HTTPS 请求；读写 `<配置目录>/market/`；向前端发出 `market:*` 事件；不得直接写插件目录、`plugins` 表或调用 `store` |
-| `netproxy` | `docs/specs/core/netproxy.md` | 无核心服务依赖 | 向平台 API 发 HTTP 请求 |
+| `netproxy` | `docs/specs/core/netproxy.md` | `proxyconfig`；`settings` 只以装配根注入的 `SettingsReader` 接口读取当前代理设置 | 向平台 API 发 HTTP 请求 |
+| `proxyconfig` | `docs/specs/core/proxyconfig.md` | 无 | 无；纯代理配置解析与匹配 |
 | `platform` | `docs/specs/core/platform.md` | 无核心服务依赖 | 钥匙串、回收站、剪贴板、浏览器、文件选择框、文件管理器、WebView 开发者工具等系统 API |
 | `store` | `docs/specs/core/store.md` | 无核心服务依赖 | SQLite |
 | `apperr` | `docs/specs/core/apperr.md` | 无 | 错误类型与错误码定义；全部 Go 模块都可以 import |
@@ -46,7 +47,7 @@
 - `document` 独立于 `workspace`：文章内容的解析与写入规则（ED-3、ED-4、SV-1、WS-5）是系统中最容易出错的部分，单独成模块并只对 `document` 写入文章文件，其它模块（包括 `history`）都经它写。
 - `platform` 集中全部系统 API 调用，其他模块不直接调用操作系统，便于测试替换与三平台核对。
 - `store` 是唯一依赖 SQLite 的模块。
-- `market` 独立于 `plugin`：联网、下载、校验与解压是不可信输入的处理边界，放在单独模块中；`plugin` 保持离线，仍是插件目录与 `plugins` 表的唯一写入者，市场安装与文件夹安装共用同一套校验与原子切换（§插件市场）。`market` 也不复用 `netproxy`：`netproxy` 是插件 `ctx.net.fetch` 的后端，按插件归属记录日志、不限制目标地址；市场请求属于核心，目标只有插件索引、GitHub 与插件包地址，并且需要流式校验大小与 SHA-256。
+- `market` 独立于 `plugin`：联网、下载、校验与解压是不可信输入的处理边界，放在单独模块中；`plugin` 保持离线，仍是插件目录与 `plugins` 表的唯一写入者，市场安装与文件夹安装共用同一套校验与原子切换（§插件市场）。`market` 不复用 `netproxy` 的请求执行服务：`netproxy` 是插件 `ctx.net.fetch` 的后端，按插件归属记录日志、不限制目标地址；市场请求属于核心，目标只有插件索引、GitHub 与插件包地址，并且需要流式校验大小与 SHA-256。装配根只把 `netproxy` 构造的动态代理 transport 注入 `market` 与应用 updater，使核心网络请求共享全局代理解析，不共享市场以外的请求逻辑。
 
 ## 前端模块
 
@@ -182,7 +183,7 @@ saffron/
 ├── build/                    # Wails 打包配置与图标
 ├── internal/
 │   ├── app/  workspace/  libpath/  document/  history/  settings/  appstate/
-│   ├── plugin/  market/  netproxy/  apperr/
+│   ├── plugin/  market/  netproxy/  proxyconfig/  apperr/
 │   ├── platform/             # *_darwin.go / *_windows.go / *_linux.go
 │   └── store/                # 含 migrations/
 ├── frontend/                 # 主窗口与外置窗口

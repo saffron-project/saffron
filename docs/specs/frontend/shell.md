@@ -104,7 +104,7 @@ interface LayoutState {                        // 存于 appstate.layout
 ## 设置页（UI-7）
 
 - 主窗口中的独立视图，进入与返回按 `docs/design.md` §设置页。文章列表与设置导航共享 `files-pane` 视图过渡，两者位置与尺寸一致时左栏不得跳动。
-- 通用（E1）：当前文章库（`[更改…]` 执行 `core.openLibrary`）、主题、编辑器插件、显示底栏、自动检查更新，分别读写 `settings` 的 `theme`、`editor`、`statusBar.visible`、`plugins.autoCheckUpdates`；主题与编辑器的选项不超过 3 个时用分段选择，超过时用下拉框（与插件设置项的规则一致）。
+- 通用（E1）：当前文章库（`[更改…]` 执行 `core.openLibrary`）、主题、编辑器插件、显示底栏、自动检查更新、全局代理，分别读写 `settings` 的 `theme`、`editor`、`statusBar.visible`、`plugins.autoCheckUpdates`、`network.proxy`；主题与编辑器的选项不超过 3 个时用分段选择，超过时用下拉框（与插件设置项的规则一致）。代理模式的「跟随环境 / 不使用 / 自定义」整体写入一个对象；自定义地址与绕过列表修改后立即生效（NET-1）。
 - 应用更新（E1，UPD-1 ~ UPD-3）：通用页「更新」区域读取 `app.updateStatus()` 并订阅 updater 事件。主窗口启动后后台执行一次 `checkUpdate()`，失败只更新更新区域，不弹通知；发现新版本时底栏右侧显示「发现新版本 x.y.z」，点击进入设置页通用分类。用户在 E1 点击「下载并安装」才调用 `downloadUpdate()`；`ready` 后按钮调用 `restartUpdate()`。状态文案按 `docs/design.md` §E1；`unsupported` 且原因不是开发 / 未签名构建时显示「打开发布页」，点击调用 `platform.openExternal` 打开 latest Release。
 - 已安装插件（E2）：`plugin.list()` 的结果，「来源 · 版本」取 `origin.kind` 与 `version`（MK-1）；开关调用 `plugin.setEnabled`，返回 `locked` 时开关复原；`[卸载]` 调用 `plugin.uninstall`。`[安装 v]` 菜单中「从文件夹安装…」用 `platform.pickFolder` 后 `plugin.installFromDir`，「从 URL 安装…」执行 `core.installPluginFromUrl`。
 - 插件更新（E2，MK-6 ~ MK-8）：进入 E2 时用 `market.updates()` 渲染更新按钮，订阅 `market:updates` 刷新；`[检查更新]` 调用 `market.checkUpdates(false)`；`[更新到 x.y.z]` 调用 `market.update(id)`，`[全部更新]` 对每个可更新插件依次调用，单个失败只在该行显示原因（`i18n.errorText`，`params.context = "market"`）。导航中「已安装插件」的计数为当前可更新数量。
@@ -112,7 +112,7 @@ interface LayoutState {                        // 存于 appstate.layout
 - 插件详情（E5）：数据取自同一份 `Catalog`；`[安装]` / `[更新]` 与风险提示规则同 E4（更新走 `market.update`）；`[卸载]` 调用 `plugin.uninstall`；「仓库」调用 `platform.openExternal`。README：进入详情后调用 `market.readme(id)`，空字符串时不显示该分组；非空时以 `@saffron/markdown` 的 `parse` 与 `toHtml(tree, { untrusted: true })` 渲染（MK-3），渲染容器拦截链接点击改为 `platform.openExternal`，不在 WebView 内导航；失败显示 E5-ERR 并可重试。返回 E4 时恢复分组、搜索词与滚动位置（只在本次运行内保存，不写 `appstate`）。
 - 从 URL 安装（D8）：`[获取]` 调用 `market.resolve(url)`；第二步显示风险提示句（MK-12），`[安装]` 调用 `market.installPreview(token)`；对话框以取消、Esc 或背景点击关闭时调用 `market.discardPreview(token)`。
 - 插件设置（E3）：先渲染清单声明的设置项，再渲染插件的 `settingsPage` 视图。清单声明式设置项由 `shell` 按 `SettingDecl` 校验类型、枚举与数值范围后才调用 `settings.set`；非法值不写入并显示原因。
-- 搜索：匹配核心设置项名称、插件清单中 `settings[].title` 与 `settingsPage.keywords`；只保留含匹配项的分类（UI-7）。
+- 搜索：匹配核心设置项名称（含代理、代理地址与绕过代理）、插件清单中 `settings[].title` 与 `settingsPage.keywords`；只保留含匹配项的分类（UI-7）。
 - 修改即写入 `settings`，各窗口收到 `settings:changed` 后生效，无需重启。
 
 ## 主题（PL-5）

@@ -24,7 +24,7 @@ Wails v3 会注册服务上的**全部导出方法**，且方法签名必须可�
 
 1. 单实例：使用 Wails 的单实例选项；再次启动时聚焦已有主窗口，不启动第二个进程（避免两个进程同时写同一文章与数据库）。
 2. 打开 `store`；失败按 `docs/specs/core/store.md` §行为 处理。`OpenResult.Reset` 为 `true` 时把「数据库已损坏，设置与应用状态已重置」作为 `error` 级别 `Notice` 排队；`reason: "newer_version"` 是致命启动错误，提示「数据由更新版本的 Saffron 创建」并退出，不继续创建窗口。
-3. 构造服务：`settings`、`appstate`、`plugin`（执行启动扫描）、`platform`、`workspace`、`document`、`history`、`netproxy`、`market`（清理暂存残留），注入依赖与应用版本号（§版本）（依赖方向见 `docs/architecture.md` §Go 核心模块）。
+3. 构造服务：`settings`、`appstate`、`plugin`（执行启动扫描）、`platform`、`workspace`、`document`、`history`、`netproxy`、`market`（清理暂存残留），注入依赖与应用版本号（§版本）（依赖方向见 `docs/architecture.md` §Go 核心模块）。`netproxy` 的动态代理 transport 同时注入 `netproxy`、`market` 与 updater，保证核心网络请求遵循 NET-1。
 4. 注册资源路由：`/plugins/` → `plugin.Service.Handler()`，`/library/` → `workspace.Service.Handler()`；其余为前端构建产物。
 5. 创建主窗口并加载 `/`。文章库的恢复由前端读取 `appstate` 后调用 `workspace.Open` 完成。
 6. 启动耗时打点（NF-2）：进程启动、窗口创建、前端报告「文章可输入」（前端调用 `MarkReady`）三个时刻写入日志。
@@ -101,7 +101,7 @@ type Notice struct {
 
 - 构建时通过 `-X saffron/internal/app.version=<版本>` 注入不含 `v` 前缀的版本，通过 `-X saffron/internal/app.updatePublicKey=<base64>` 注入 Ed25519 更新公钥（SPKI DER 的 Base64）。未注入版本、开发版本或未注入公钥时不启用 updater，`UpdateStatus.Supported` 为 `false`。
 - 启用条件：Windows 与 macOS 的正式发布构建；Linux 仅在 `APPIMAGE` 环境变量存在时启用。Linux 其他形态返回 `Reason: "linux-package"`，前端只提供打开发布页（UPD-3）。
-- updater 使用 Wails v3.1.0 `endpoint` provider 读取 `https://github.com/saffron-project/saffron/releases/latest/download/update.json`，channel 为 `stable`，`Window` 为 `updater.WindowNone`。应用使用 Saffron 自己的设置页界面，不打开 Wails 默认更新窗口。
+- updater 使用 Wails v3.1.0 `endpoint` provider 读取 `https://github.com/saffron-project/saffron/releases/latest/download/update.json`，channel 为 `stable`，`Window` 为 `updater.WindowNone`。provider 使用装配根注入的代理 transport，manifest 与更新载荷下载都遵循全局代理 > 环境变量（NET-1）。应用使用 Saffron 自己的设置页界面，不打开 Wails 默认更新窗口。
 - `CheckUpdate` 只检查并记录待更新版本，不下载；`DownloadUpdate` 对上一次检查发现的版本执行下载、digest 与签名验证、解包和暂存；`RestartUpdate` 调用 updater 的 `Restart`。`Restart` 内部触发应用退出，因此必须经过 §退出 的 `app:flush` 状态机，不能绕过保存。
 - Go 侧记录 updater 最近一次错误并体现在 `UpdateStatus.Error`；下载进度与生命周期事件直接使用 Wails updater 事件，见下表。前端启动后只在主窗口执行一次后台 `CheckUpdate`；用户也可在 E1 手动检查。
 

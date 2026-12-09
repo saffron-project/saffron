@@ -32,7 +32,7 @@
     files: true, history: true, publish: true, sample: false, detached: false, focus: false, settings: null,
     library: true, article: true, newDoc: null, save: 'saved', words: 1024, conflict: false,
     tableFocus: false, theme: 'system', statusbar: true,
-    autoCheck: true, upd: 'avail', updErr: false, mTab: 'official', mType: '全部', mQuery: '', readme: 'ok', mState: 'ok', mDetail: null,
+    autoCheck: true, proxyMode: 'inherit', proxyUrl: 'http://127.0.0.1:7890', proxyBypass: 'localhost,127.0.0.1', upd: 'avail', updErr: false, mTab: 'official', mType: '全部', mQuery: '', readme: 'ok', mState: 'ok', mDetail: null,
   };
 
   const tree = [
@@ -523,7 +523,7 @@
 
   function renderSettings(filter = '') {
     if ((S.settings === 'wordpress' && !enabled('WordPress')) || (S.settings === 'urlpublish' && !enabled('url 发布'))) S.settings = 'plugins';
-    const nav = [['general', '通用', ['文章库', '主题', '编辑器插件', '显示底栏', '自动检查更新', '检查更新']], ['plugins', '已安装插件', pluginList.map(p => p.name)], ['market', '插件市场', []], null, ...(enabled('WordPress') ? [['wordpress', 'WordPress', ['账号', '添加账号']]] : []), ...(enabled('url 发布') ? [['urlpublish', 'url 发布', ['网页 URL']]] : [])];
+    const nav = [['general', '通用', ['文章库', '主题', '编辑器插件', '显示底栏', '自动检查更新', '代理', '代理地址', '绕过代理', '检查更新']], ['plugins', '已安装插件', pluginList.map(p => p.name)], ['market', '插件市场', []], null, ...(enabled('WordPress') ? [['wordpress', 'WordPress', ['账号', '添加账号']]] : []), ...(enabled('url 发布') ? [['urlpublish', 'url 发布', ['网页 URL']]] : [])];
     const match = item => !filter || item[1].includes(filter) || item[2].some(k => k.includes(filter));
     const count = id => id === 'plugins' && updatesCount() ? `<span class="n">${updatesCount()}</span>` : '';
     const grp = items => items.filter(match).map(([id, label]) => `<div class="row${S.settings === id ? ' sel' : ''}" data-page="${id}">${label}${count(id)}</div>`).join('');
@@ -539,6 +539,8 @@
         <div class="sgroup"><h2>编辑器</h2><div class="srow"><span class="lbl">编辑器插件</span><button class="select">内置编辑器${icon('angle-down')}</button></div></div>
         <div class="sgroup"><h2>界面</h2><div class="srow"><span class="lbl">显示底栏</span><button class="switch${S.statusbar ? ' on' : ''}" data-statusbar role="switch" aria-checked="${S.statusbar}"></button></div></div>
         <div class="sgroup"><h2>插件</h2><div class="srow"><span class="lbl">自动检查更新</span><button class="switch${S.autoCheck ? ' on' : ''}" data-autocheck role="switch" aria-checked="${S.autoCheck}"></button></div></div>
+        <div class="sgroup"><h2>网络</h2><div class="srow"><span class="lbl">代理</span><div class="seg">${[['inherit', '跟随环境'], ['direct', '不使用'], ['custom', '自定义']].map(([k, l]) => `<button class="${S.proxyMode === k ? 'on' : ''}" data-proxy-mode="${k}">${l}</button>`).join('')}</div></div>
+          ${S.proxyMode === 'custom' ? `<div class="srow"><span class="lbl">代理地址</span><input class="input setting-input" value="${esc(S.proxyUrl)}" aria-label="代理地址" data-proxy-url></div><div class="srow"><span class="lbl">绕过代理</span><input class="input setting-input" value="${esc(S.proxyBypass)}" aria-label="绕过代理" data-proxy-bypass></div>` : ''}</div>
         <div class="sgroup"><h2>更新</h2><div class="srow"><span class="lbl">当前版本</span><span class="val">1.2.3</span><button class="btn">检查更新</button></div></div>`,
       plugins: `<div class="top"><h1>已安装插件</h1><button class="btn sm text" data-check>检查更新</button><button class="btn sm" data-install-menu>安装${icon('angle-down')}</button></div>
         ${updateLine()}
@@ -571,6 +573,11 @@
     const f = $('#sfind'); f.focus(); f.setSelectionRange(v.length, v.length);
   });
 
+  $('#settings').addEventListener('change', e => {
+    if (e.target.matches('[data-proxy-url]')) S.proxyUrl = e.target.value;
+    if (e.target.matches('[data-proxy-bypass]')) S.proxyBypass = e.target.value;
+  });
+
   $('#settings').addEventListener('click', e => {
     const t = e.target;
     const page = t.closest('[data-page]');
@@ -579,6 +586,8 @@
     if (th) { S.theme = th.dataset.setTheme; setTheme(); return renderSettings(); }
     if (t.closest('[data-statusbar]')) { S.statusbar = !S.statusbar; apply(); return renderSettings(); }
     if (t.closest('[data-autocheck]')) { S.autoCheck = !S.autoCheck; return renderSettings(); }
+    const proxyMode = t.closest('[data-proxy-mode]');
+    if (proxyMode) { S.proxyMode = proxyMode.dataset.proxyMode; return renderSettings(); }
     if (t.closest('[data-check]')) return checkUpdates();
     if (t.closest('[data-update-all]')) return pluginList.filter(p => p.update && !p.updating).forEach(updatePlugin);
     const up = t.closest('[data-update]');

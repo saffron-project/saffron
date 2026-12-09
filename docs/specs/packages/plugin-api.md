@@ -1,6 +1,6 @@
 # plugin-api Spec
 
-模块：`packages/plugin-api/`（npm 包 `@saffron/plugin-api`） · 需求：PL-1 ~ PL-5、PB-1、PH-3、UI-6、UI-7 · 架构：`docs/architecture.md` §插件机制
+模块：`packages/plugin-api/`（npm 包 `@saffron/plugin-api`） · 需求：PL-1 ~ PL-5、PB-1、PH-3、UI-6、UI-7、NET-2 · 架构：`docs/architecture.md` §插件机制
 
 ## 职责
 
@@ -231,12 +231,19 @@ interface Article { path: string; title: string; meta: Record<string, unknown>; 
 interface PublishRecord { platform: string; account: string; at?: string; url: string; id?: string; status?: string }
 // 字段含义见 docs/specs/core/history.md §记录格式
 
+interface ProxyConfig {
+  mode: 'inherit' | 'direct' | 'custom'; // custom 使用 url；direct 不使用代理；inherit 继续看全局设置与环境变量
+  url?: string;
+  noProxy?: string;
+}
+
 interface FetchInit {
   method?: string;
   headers?: Record<string, string>;
   body?: string | Uint8Array | { multipart: { name: string; fileName?: string; contentType?: string; data: string | Uint8Array }[] };
   timeoutMs?: number;
   responseType?: 'text' | 'json' | 'bytes';
+  proxy?: ProxyConfig; // 本次请求的代理；优先级为这里 > Saffron 全局代理 > 环境变量（NET-2）
 }
 interface FetchResponse { status: number; headers: Record<string, string>; body: unknown } // text 为 string，bytes 为 Uint8Array，json 为解析后的 JSON 值；调用方按请求的 responseType 收窄
 ```
@@ -254,7 +261,7 @@ interface FetchResponse { status: number; headers: Record<string, string>; body:
 
 - 同一插件同一时间最多一个对话框；上一个未关闭时 `showDialog` 排队等待。因此 `updateDialog` / `closeDialog` 不需要对话框 id，总是作用于本插件当前打开的对话框。
 - 命令可用状态采用推送模型：注册时的 `enabled` 缺省为 `true`；插件在依赖状态变化后调用 `CommandHandle.setEnabled`，宿主缓存最近一次推送值并同步提供给命令系统。注册或推送丢失时按注册时的初始值处理。
-- `net.fetch` 的错误：无法完成请求时 Promise 以 `SaffronError`（§共享错误）拒绝（`code` 为 `network` / `timeout` / `invalid`）；HTTP 错误状态码不拒绝，由插件判断。
+- `net.fetch` 的错误：无法完成请求时 Promise 以 `SaffronError`（§共享错误）拒绝（`code` 为 `network` / `timeout` / `invalid`）；HTTP 错误状态码不拒绝，由插件判断。代理字段格式与绕过规则见 `docs/specs/core/proxyconfig.md`；插件如需让用户配置代理，按 §设置项 自己声明设置并在调用 `net.fetch` 时传入。
 - 长耗时任务（解析、哈希、图片处理）必须分片让出事件循环；阻塞超过 5 秒会被看门狗判定为卡死（`docs/specs/frontend/plugin-host.md` §故障隔离）。
 
 ### 拖放

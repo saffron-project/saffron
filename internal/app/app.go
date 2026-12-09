@@ -65,7 +65,6 @@ func Run(frontend, builtin fs.FS, version string) error {
 			}
 		},
 	})
-	updates := newUpdateController(s.app)
 	result, err := store.Open(filepath.Join(config, "saffron.db"))
 	if err != nil {
 		return startupFailure(s, err)
@@ -109,19 +108,24 @@ func Run(frontend, builtin fs.FS, version string) error {
 	mux.Handle("/library/", ws.Handler())
 	mux.Handle("/plugins/", plugins.Handler())
 	mux.Handle("/", application.AssetFileServerFS(frontend))
+	settingsSvc := settings.New(result.DB, emit)
+	proxyTransport := netproxy.NewProxyTransport(settingsSvc, nil)
+	updateClient := &http.Client{Transport: proxyTransport, Timeout: 30 * time.Second}
+	marketClient := &http.Client{Transport: proxyTransport, Timeout: 120 * time.Second}
+	updates := newUpdateController(s.app, updateClient)
 	s.app.RegisterService(application.NewService(&AppBinding{service: s, updates: updates}))
 	s.app.RegisterService(application.NewService(workspace.NewBinding(ws)))
 	s.app.RegisterService(application.NewService(document.NewBinding(docs)))
 	s.app.RegisterService(application.NewService(history.NewBinding(history.New(docs))))
-	s.app.RegisterService(application.NewService(settings.NewBinding(settings.New(result.DB, emit))))
+	s.app.RegisterService(application.NewService(settings.NewBinding(settingsSvc)))
 	s.app.RegisterService(application.NewService(appstate.NewBinding(appstate.New(result.DB))))
 	s.app.RegisterService(application.NewService(plugin.NewBinding(plugins)))
-	marketSvc, err := market.New(plugins, version, plugins.APIVersion(), config, nil, emit)
+	marketSvc, err := market.New(plugins, version, plugins.APIVersion(), config, marketClient, emit)
 	if err != nil {
 		return err
 	}
 	s.app.RegisterService(application.NewService(market.NewBinding(marketSvc)))
-	s.app.RegisterService(application.NewService(netproxy.NewBinding(netproxy.New(nil))))
+	s.app.RegisterService(application.NewService(netproxy.NewBinding(netproxy.New(proxyTransport))))
 	s.app.RegisterService(application.NewService(platform.NewBinding(native)))
 	options := application.WebviewWindowOptions{Name: "main", Title: "Saffron", URL: "/", Width: 1440, Height: 900, MinWidth: 800, MinHeight: 600, BackgroundColour: application.NewRGB(241, 242, 244)}
 	switch runtime.GOOS {
