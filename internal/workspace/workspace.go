@@ -417,30 +417,46 @@ func (b *Binding) CreateArticle(dir string) (string, error) {
 	}
 }
 func (b *Binding) CreateDir(parent, name string) (string, error) {
-	if e := libpath.ValidName(name); e != nil {
-		return "", e
+	name = strings.TrimSpace(name)
+	auto := name == ""
+	if !auto {
+		if e := libpath.ValidName(name); e != nil {
+			return "", e
+		}
 	}
 	s := b.s
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	u := s.doc.BeginLibraryMutation()
 	defer u()
-	rel := path.Join(parent, strings.TrimSpace(name))
 	if _, e := libpath.Resolve(s.root, parent); e != nil {
 		return "", e
 	}
-	abs, e := libpath.Resolve(s.root, rel)
-	if e != nil {
-		return "", e
-	}
-	if e = os.Mkdir(abs, 0755); e != nil {
-		if os.IsExist(e) {
-			return "", apperr.New(apperr.AlreadyExists, "directory exists")
+	for i := 1; ; i++ {
+		leaf := name
+		if auto {
+			leaf = "未命名"
+			if i > 1 {
+				leaf += " " + strconv.Itoa(i)
+			}
 		}
-		return "", apperr.File(e)
+		rel := path.Join(parent, leaf)
+		abs, e := libpath.Resolve(s.root, rel)
+		if e != nil {
+			return "", e
+		}
+		if e = os.Mkdir(abs, 0755); e != nil {
+			if os.IsExist(e) {
+				if auto {
+					continue
+				}
+				return "", apperr.New(apperr.AlreadyExists, "directory exists")
+			}
+			return "", apperr.File(e)
+		}
+		s.changed()
+		return rel, nil
 	}
-	s.changed()
-	return rel, nil
 }
 func (b *Binding) Rename(rel, newName string, uniquify bool) (string, error) {
 	if rel == "" {

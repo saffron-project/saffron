@@ -20,11 +20,6 @@
         "title": "发布当前卡片"
       },
       {
-        "id": "saffron.quick-publish.publishAll",
-        "title": "一键发布全部",
-        "keybinding": "Mod+Shift+Enter"
-      },
-      {
         "id": "saffron.quick-publish.addCard",
         "title": "添加平台账号"
       }

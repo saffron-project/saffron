@@ -88,7 +88,7 @@ func ValidName(name string) error
 5. 解锁后再发出 `workspace` 事件。
 
 - `CreateArticle(dir)` 在 `dir` 中创建空文件 `未命名.md`，重名时依次尝试 `未命名 2.md`、`未命名 3.md`……
-- `CreateDir(parent, name)` 按 `ValidName` 校验；重名返回 `already_exists`，不自动编号。创建成功后发出目录树变化事件。
+- `CreateDir(parent, name)`：`name` 非空时按 `ValidName` 校验，重名返回 `already_exists`，不自动编号；`name` 为空或全是空白时在 `parent` 中创建 `未命名`，重名时依次尝试 `未命名 2`、`未命名 3`……创建成功后发出目录树变化事件。
 - `Rename` 只改名，不移动到其他文件夹；`newName` 按 `ValidName` 校验，文章的 `newName` 不含 `.md` 时自动补上。`uniquify` 为 `false` 时重名返回 `already_exists`，为 `true` 时按上一条规则加序号。
 - 改名后在同一变更锁内调用 `document.Moved(旧路径, 新路径)`；对文件夹同样调用，由 document 按前缀处理。
 

@@ -350,9 +350,11 @@ export function createMemoryBackend(
         check(d);
         if (!dirs.has(d)) fail('not_found');
         let p = '',
-          i = 0;
+          i = 1;
         do {
-          p = [d, `未命名${i ? '-' + i : ''}.md`].filter(Boolean).join('/');
+          p = [d, `未命名${i === 1 ? '' : ' ' + i}.md`]
+            .filter(Boolean)
+            .join('/');
           i++;
         } while (files.has(p));
         files.set(p, enc.encode(''));
@@ -361,8 +363,14 @@ export function createMemoryBackend(
       },
       createDir: async (p, n) => {
         check(p);
-        const dest = [p, name(n)].filter(Boolean).join('/');
-        if (dirs.has(dest) || files.has(dest)) fail('already_exists');
+        const explicit = n.trim() ? name(n) : '';
+        let dest = '';
+        for (let i = 1; ; i++) {
+          const leaf = explicit || (i === 1 ? '未命名' : `未命名 ${i}`);
+          dest = [p, leaf].filter(Boolean).join('/');
+          if (!dirs.has(dest) && !files.has(dest)) break;
+          if (explicit) fail('already_exists');
+        }
         dirs.add(dest);
         changed();
         return dest;
@@ -372,10 +380,10 @@ export function createMemoryBackend(
         let next = [...p.split('/').slice(0, -1), name(n)].join('/');
         if (files.has(p) && !next.endsWith('.md')) next += '.md';
         const orig = next;
-        let i = 1;
+        let i = 2;
         while (next !== p && (files.has(next) || dirs.has(next))) {
           if (!u) fail('already_exists');
-          next = orig.replace(/(\.md)?$/, (_, ext) => `-${i++}${ext || ''}`);
+          next = orig.replace(/(\.md)?$/, (_, ext) => ` ${i++}${ext || ''}`);
         }
         for (const key of [...files.keys()])
           if (key === p || key.startsWith(p + '/')) {

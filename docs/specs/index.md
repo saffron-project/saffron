@@ -56,5 +56,5 @@
 | `docs/specs/plugins/themes.md` | 浅色主题、深色主题 | 修改主题取值或字体打包时 |
 | `docs/specs/plugins/image.md` | 图片 | 修改图片插入与保存时 |
 | `docs/specs/plugins/word-count.md` | 字数统计 | 修改字数显示时 |
-| `docs/specs/plugins/quick-publish.md` | 便捷发布 | 修改发布卡片、一键发布或外置窗口切换时 |
+| `docs/specs/plugins/quick-publish.md` | 便捷发布 | 修改发布卡片或外置窗口切换时 |
 | `docs/specs/plugins/copy-rich-text.md` | url 发布 | 修改富文本复制或发布 URL 时 |

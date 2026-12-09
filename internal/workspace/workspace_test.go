@@ -70,6 +70,31 @@ func TestLibrarySafetyAndConcurrency(t *testing.T) {
 		t.Fatal("old path revived")
 	}
 }
+func TestCreateDirDefaultUnique(t *testing.T) {
+	root := t.TempDir()
+	d := document.New(nil)
+	s := New(d, nil, nil)
+	defer s.Close()
+	b := NewBinding(s)
+	if _, e := b.Open(root); e != nil {
+		t.Fatal(e)
+	}
+	first, e := b.CreateDir("", "")
+	if e != nil || first != "未命名" {
+		t.Fatal(first, e)
+	}
+	second, e := b.CreateDir("", "  ")
+	if e != nil || second != "未命名 2" {
+		t.Fatal(second, e)
+	}
+	if _, e = b.CreateDir("", "未命名"); apperr.CodeOf(e) != apperr.AlreadyExists {
+		t.Fatal(e)
+	}
+	nested, e := b.CreateDir(first, "")
+	if e != nil || nested != "未命名/未命名" {
+		t.Fatal(nested, e)
+	}
+}
 func TestWatcherExternalChange(t *testing.T) {
 	root := t.TempDir()
 	os.WriteFile(filepath.Join(root, "a.md"), []byte("old"), 0600)

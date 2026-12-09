@@ -53,7 +53,7 @@ export function setScope(scope: 'articleList', active: boolean): void;
 
 各命令的快捷键分配以 `docs/design.md` §全局交互 的快捷键表为唯一权威（含 `core.rename` 在文章列表焦点下的 `F2`），本节不复述；`core.toggleFocus` 在专注模式中另可由 Esc 触发。
 
-「插入图片」「发布当前卡片」「一键发布全部」由对应的内置插件注册（`docs/specs/plugins/image.md`、`docs/specs/plugins/quick-publish.md`）。
+「插入图片」「发布当前卡片」由对应的内置插件注册（`docs/specs/plugins/image.md`、`docs/specs/plugins/quick-publish.md`）。
 
 - `core.rename`、`core.delete` 作用于文章列表中的选中项；文章列表没有焦点时作用于当前文章。
 - `core.newArticle` / `core.newFolder` 在文章列表的选中文件夹中创建；没有选中时在当前文章所在文件夹，再没有则在根目录。

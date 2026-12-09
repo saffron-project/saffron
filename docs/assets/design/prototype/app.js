@@ -38,7 +38,7 @@
   const tree = [
     { name: '随笔', open: true, kids: [{ name: '春天的第一篇', sel: true }, { name: '夏日随想' }] },
     { name: '技术', open: false, kids: [{ name: '用应用密码发布到 WordPress' }] },
-    { name: '草稿', open: false, kids: [{ name: '未命名-1' }] },
+    { name: '草稿', open: false, kids: [{ name: '未命名 2' }] },
     { name: '旅行札记' },
   ];
 
@@ -427,9 +427,8 @@
 
   function renderPublish(target = $('#publish')) {
     const vis = cards.filter(c => enabled(c.platform));
-    const n = vis.filter(c => !c.copy && c.acct).length;
     target.innerHTML = `<div class="cards">${vis.map(cardHTML).join('')}</div>
-      <div class="pfoot"><button class="add" data-add-card>${icon('plus')}添加平台账号</button><button class="btn primary publish-all" data-cmd="一键发布全部"><span>一键发布</span><span>${n}</span></button></div>`;
+      <div class="pfoot"><button class="add" data-add-card>添加${icon('plus')}</button></div>`;
     hydrate(target);
   }
 
@@ -439,14 +438,14 @@
     if (mode) {
       const c = cards.find(x => x.id === +mode.closest('[data-card]').dataset.card);
       c.mode = mode.dataset.mode;
-      return renderPublishAll();
+      return refreshPublish();
     }
     const pub = t.closest('[data-publish]');
     if (pub) return publishCard(+pub.dataset.publish);
     const more = t.closest('[data-card-menu]');
     if (more) {
       const r = more.getBoundingClientRect();
-      return openMenu([{ label: '账号设置', act: () => openSettings('wordpress') }, { label: '删除卡片', act: () => { cards = cards.filter(c => c.id !== +more.dataset.cardMenu); renderPublishAll(); } }], r.right - 216, r.bottom + 6);
+      return openMenu([{ label: '账号设置', act: () => openSettings('wordpress') }, { label: '删除卡片', act: () => { cards = cards.filter(c => c.id !== +more.dataset.cardMenu); refreshPublish(); } }], r.right - 216, r.bottom + 6);
     }
     if (t.closest('[data-add-card]')) return dialogAddCard();
     const cmd = t.closest('[data-cmd]');
@@ -462,7 +461,7 @@
     if (act) return toggle(act.dataset.toggle);
   });
 
-  function renderPublishAll() { if ($('#publish')) renderPublish(); }
+  function refreshPublish() { if ($('#publish')) renderPublish(); }
 
   // ---------------------------------------------------------------- detached publish window (C3)
   //
@@ -475,11 +474,11 @@
     if (m.saffron === 'hello') return e.source.postMessage({ saffron: 'cards', cards }, '*');
     if (m.saffron === 'theme') { applyThemeValue(m.theme); return; }
     if (m.saffron === 'settings') { window.focus(); return openSettings(m.page); }
-    if (m.saffron === 'cards') { cards = m.cards; return renderPublishAll(); }
+    if (m.saffron === 'cards') { cards = m.cards; return refreshPublish(); }
     if (m.saffron === 'dock' || m.saffron === 'closed') {
       cards = m.cards; S.detached = false; pubWin = null;
       if (m.saffron === 'dock') { S.publish = true; if (S.settings) S.settings = null; }
-      renderPublishAll(); apply();
+      refreshPublish(); apply();
     }
   });
   addEventListener('pagehide', () => { if (pubWin && !pubWin.closed) pubWin.close(); });
@@ -487,11 +486,11 @@
   function publishCard(id) {
     const c = cards.find(x => x.id === id);
     if (c.state === 'config') return openSettings('wordpress');
-    if (c.copy) { c.state = 'copied'; return renderPublishAll(); }
+    if (c.copy) { c.state = 'copied'; return refreshPublish(); }
     Object.assign(c, { state: 'publishing', progress: '图片 0/2' });
-    renderPublishAll();
-    setTimeout(() => { c.progress = '图片 2/2'; renderPublishAll(); }, 700);
-    setTimeout(() => { Object.assign(c, { state: 'idle', last: '刚刚', link: c.link || `${c.acct}/2026/spring` }); renderPublishAll(); }, 1500);
+    refreshPublish();
+    setTimeout(() => { c.progress = '图片 2/2'; refreshPublish(); }, 700);
+    setTimeout(() => { Object.assign(c, { state: 'idle', last: '刚刚', link: c.link || `${c.acct}/2026/spring` }); refreshPublish(); }, 1500);
   }
 
   // ---------------------------------------------------------------- status bar
@@ -715,7 +714,7 @@
   // Disabling a plugin removes all of its UI at once (PL-3).
   function pluginsChanged() {
     if (S.theme !== 'system' && !enabled(S.theme === 'dark' ? '深色主题' : '浅色主题')) { S.theme = 'system'; setTheme(); }
-    renderPublishAll();
+    refreshPublish();
     apply();
     if (S.settings) renderSettings();
   }
@@ -761,7 +760,6 @@
 
   const commands = [
     ['发布当前卡片', '便捷发布', ''],
-    ['一键发布全部', '便捷发布', '⌘⇧↵'],
     ['打开文章库', '核心', '⌘O'],
     ['快速打开文章', '核心', '⌘P'],
     ['新建文章', '核心', '⌘N'],
@@ -840,16 +838,6 @@
       <span class="n">${x.html}</span><span class="p">${x.sub}</span>${x.c ? `<span class="key">${x.c[2]}</span>` : ''}</li>`).join('');
   }
 
-  function dialogConfirm() {
-    const list = cards.filter(c => !c.copy && c.acct);
-    showLayer(`<div class="dialog" role="alertdialog"><h2>一键发布「春天的第一篇」</h2>
-      <ul class="list">${list.map(c => `<li><span class="grow">${c.platform} · ${c.acct}</span><span class="m">${c.mode === 'draft' ? '草稿' : '公开'}</span></li>`).join('')}</ul>
-      <div class="foot"><button class="btn" id="d-cancel">取消</button><button class="btn primary" id="d-ok">发布</button></div></div>`, { locked: true });
-    $('#d-cancel').onclick = hideLayer;
-    $('#d-ok').onclick = () => { hideLayer(); list.forEach(c => publishCard(c.id)); };
-    $('#d-cancel').focus();
-  }
-
   function dialogAddCard(step = 1, pick = accounts[0]) {
     const body = step === 1
       ? `<h2>选择平台</h2><ul class="list pick"><li data-pick="wp" class="sel"><span class="grow">WordPress</span>${icon('angle-right')}</li><li data-pick="copy"><span class="grow">url 发布</span></li></ul>
@@ -866,14 +854,14 @@
       if (t.closest('[data-new]')) return dialogAccount({ from: 'card' });
       const pick = t.closest('[data-pick]');
       if (pick) {
-        if (pick.dataset.pick === 'copy') { cards.push({ id: Date.now(), platform: 'url 发布', copy: true, state: 'idle' }); renderPublishAll(); return hideLayer(); }
+        if (pick.dataset.pick === 'copy') { cards.push({ id: Date.now(), platform: 'url 发布', copy: true, state: 'idle' }); refreshPublish(); return hideLayer(); }
         return dialogAddCard(2);
       }
       const ac = t.closest('[data-acct]');
       if (ac) { $$('[data-acct]', d).forEach(li => { li.classList.toggle('sel', li === ac); const ic = li.querySelector('.ico'); if (ic) ic.remove(); }); ac.insertAdjacentHTML('beforeend', icon('check')); }
       if (t.closest('[data-ok]')) {
         cards.push({ id: Date.now(), platform: 'WordPress', acct: $('[data-acct].sel', d).dataset.acct, mode: 'public', state: 'idle' });
-        renderPublishAll();
+        refreshPublish();
         hideLayer();
       }
     });
@@ -975,15 +963,14 @@
 
   function run(name) {
     const map = {
-      '一键发布全部': () => { S.publish = true; apply(); dialogConfirm(); },
       '发布当前卡片': () => { const c = cards.find(x => enabled(x.platform)); if (c) publishCard(c.id); },
       '打开文章库': () => { S.library = true; S.article = true; S.files = true; renderAll(); },
       '快速打开文章': () => palette(''),
       '新建文章': () => {
         if (!S.library) return;
         let i = 2;
-        while (findNode('未命名-' + i)) i++;
-        const name = '未命名-' + i, folder = findNode('随笔');
+        while (findNode('未命名 ' + i)) i++;
+        const name = '未命名 ' + i, folder = findNode('随笔');
         selectFile(null);
         folder.kids.push({ name, sel: true });
         folder.open = true;
@@ -1024,7 +1011,6 @@
     hit(k === ',', () => openSettings('general'));
     hit(!e.shiftKey && k === 'o', () => run('打开文章库'));
     hit(!e.shiftKey && k === 'n', () => run('新建文章'));
-    hit(e.shiftKey && e.key === 'Enter', () => run('一键发布全部'));
   });
 
   // ---------------------------------------------------------------- tooltips
@@ -1128,7 +1114,7 @@
     const ids = $$('.card').map(x => +x.dataset.card);
     const at = c => { const i = ids.indexOf(c.id); return i < 0 ? Infinity : i; };
     cards.sort((a, b) => at(a) - at(b));
-    renderPublishAll();
+    refreshPublish();
   });
 
   // ---------------------------------------------------------------- multi-level menus (desktop)
@@ -1318,7 +1304,6 @@
     C3() { cards = allCards.map(c => ({ ...c })); return detach; },
     D1() { return () => palette('>发布'); },
     D2() { return () => palette('春天'); },
-    D3() { S.history = false; cards = allCards.slice(0, 3).map(c => ({ ...c, state: 'idle' })); return dialogConfirm; },
     D4() { return () => dialogAddCard(1); },
     'D4-2'() { return () => dialogAddCard(2); },
     D5() { return () => dialogAccount({ error: true, vals: ['https://baba.blog', 'baba', BAD_PASSWORD] }); },

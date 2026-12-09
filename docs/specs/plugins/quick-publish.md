@@ -1,10 +1,10 @@
 # 便捷发布 Spec
 
-插件：`plugins/quick-publish/`，id `saffron.quick-publish`，类型 `publish` · 需求：PB-2 ~ PB-5、UI-6、CMD-3 · 界面：`docs/design.md` §C2、§C3、§D3、§D4 · 架构：`docs/assets/architecture/modules.html` 图 6、图 7（修改发布或外置窗口流程时必读）
+插件：`plugins/quick-publish/`，id `saffron.quick-publish`，类型 `publish` · 需求：PB-2 ~ PB-5、UI-6、CMD-3 · 界面：`docs/design.md` §C2、§C3、§D4 · 架构：`docs/assets/architecture/modules.html` 图 6、图 7（修改发布或外置窗口流程时必读）
 
 ## 职责
 
-以卡片调度各平台发布插件：添加 / 删除 / 排序卡片，单张发布与一键发布全部，显示每张卡片在当前文章上的状态。本插件不知道任何具体平台，只经 `ctx.publish` 调用发布目标（`docs/specs/packages/plugin-api.md` §发布目标实现）。
+以卡片调度各平台发布插件：添加 / 删除 / 排序卡片、单张发布，显示每张卡片在当前文章上的状态。不提供一键发布全部功能（PB-4）。本插件不知道任何具体平台，只经 `ctx.publish` 调用发布目标（`docs/specs/packages/plugin-api.md` §发布目标实现）。
 
 ## 清单
 
@@ -15,12 +15,9 @@
     "panels": [{ "id": "cards", "title": "便捷发布", "icon": "reicon:send", "window": true }],
     "commands": [
       { "id": "saffron.quick-publish.publishCard", "title": "发布当前卡片" },
-      { "id": "saffron.quick-publish.publishAll", "title": "一键发布全部", "keybinding": "Mod+Shift+Enter" },
       { "id": "saffron.quick-publish.addCard", "title": "添加平台账号" }
     ] } }
 ```
-
-清单中的 `keybinding` 取自 `docs/design.md` §全局交互 的快捷键表。
 
 ## 数据
 
@@ -53,7 +50,7 @@ interface Card {
 
 1. 对话框列出 `ctx.publish.list()` 的全部目标。
 2. 选中 `needsAccount` 为 `false` 的目标：直接添加卡片。
-3. 否则列出 `listAccounts(targetId)`，外加「添加新账号」。点击「添加新账号」时先关闭 D4 并在内存中保存向导状态与触发操作的 `windowId`，再调用 `ctx.publish.addAccount(targetId, { windowId })`；账号流程结束（成功、取消或失败）后重新打开 D4 并恢复到账号选择步骤，成功时选中新账号。这样可以避免跨插件对话框在全局单对话框队列中相互等待。D3 / D4 本身的 `showDialog` 也必须传入触发操作的 `windowId`；命令触发时使用 `'main'`。
+3. 否则列出 `listAccounts(targetId)`，外加「添加新账号」。点击「添加新账号」时先关闭 D4 并在内存中保存向导状态与触发操作的 `windowId`，再调用 `ctx.publish.addAccount(targetId, { windowId })`；账号流程结束（成功、取消或失败）后重新打开 D4 并恢复到账号选择步骤，成功时选中新账号。这样可以避免跨插件对话框在全局单对话框队列中相互等待。D4 本身的 `showDialog` 也必须传入触发操作的 `windowId`；命令触发时使用 `'main'`。
 4. 选中账号后添加卡片，`options` 取各选项的默认值。
 5. 同一目标与账号可以重复添加（PB-2 允许同一平台多个账号；完全相同的卡片也不阻止）。
 
@@ -61,13 +58,10 @@ interface Card {
 
 - 单张（PB-3、PB-4）：点击发布按钮即调用 `ctx.publish.run(targetId, { path: 当前文章, accountId, options }, 进度回调)`，不确认。按钮为「配置」时改为打开账号设置；卡片处于 `publishing` 时禁用该卡片的发布 / 重试按钮，避免用户重复触发。宿主仍按 `(targetId, accountId, path)` 串行化，不能完全依赖界面禁用。
 - `saffron.quick-publish.publishCard`：发布面板中有焦点（或最后点击过）的卡片；没有时通知「请先选中一张卡片」。
-- 一键发布全部（PB-3、PB-4）：
-  1. 参与的卡片：目标 `mode` 为 `api`，且不处于「需要配置账号」。没有参与的卡片时按钮不可用。
-  2. 弹出 D3：列出文章标题，以及每张参与卡片的平台 · 账号与发布选项；默认焦点「取消」，`dismissible: false`。
-  3. 确认后同时发布全部参与卡片，每张独立处理结果；取消则不发出任何请求。
+- 不注册一键发布命令，也不在卡片列表视图或命令面板中提供一键发布入口（PB-4）。
 - 结果：`published` → 清除该卡片在该文章上的运行时状态，按发布记录显示成功；`copied` → 状态 `copied`；抛错 → `failed` 并显示原因，按钮为「重试」。
 - 发布进行中切换文章：发布照常完成，结果记在原文章上（PH-1），卡片显示当前文章的状态。
-- 一键发布按钮上的数字为参与卡片数（`docs/design.md` §C2）。
+- 卡片列表下方的添加操作按 `docs/design.md` §C2；实现时使用 `variant: 'text'` 与 `trailingIcon: 'plus'`，面板级左边界由宿主视图样式处理。
 
 ### 外置窗口（UI-6、C3）
 
@@ -77,7 +71,7 @@ interface Card {
 ## 测试
 
 - PB-2：添加两张同平台不同账号的卡片、删除、拖动排序，重启后顺序保留；安装测试插件 `cap-publish-copy` 后无需修改本插件即可添加其卡片。
-- PB-3：安装 WordPress 独立插件后，WordPress 卡片 + 复制卡片，一键发布全部只有 WordPress 卡片产生结果，剪贴板保持原内容、不打开编辑页；一张失败不影响另一张。核心界面回归使用平台无关的 API 测试替身，不依赖具体平台；`cap-publish-api` 是端到端能力验收样本。
-- PB-4：确认框只列出参与卡片；取消后无任何网络请求。
+- PB-3：安装 WordPress 独立插件后，WordPress 卡片单独发布产生结果；复制卡片单独发布会写入剪贴板并打开编辑页；一张失败不影响另一张。核心界面回归使用平台无关的 API 测试替身，不依赖具体平台；`cap-publish-api` 是端到端能力验收样本。
+- PB-4：界面、命令清单与快捷键中没有一键发布；单张卡片点击后立即发出该卡片的发布请求。
 - PB-5：A、B 两篇文章在同一账号下各有一条记录，按 A → B → A 切换，每步卡片显示当前文章的链接；重启后相同。
 - UI-6：面板与外置窗口之间切换后卡片与状态一致；外置窗口可独立移动、缩放、关闭，主窗口关闭时一并关闭（端到端）。

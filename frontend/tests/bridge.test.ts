@@ -24,6 +24,13 @@ describe('backend contract', () => {
     });
     expect((await b.document.read('a.md')).meta.title).toBe('hello');
   });
+  it('uses core-style unique names for new articles and folders', async () => {
+    const b = createMemoryBackend({ library: { path: '/writing', files: {} } });
+    expect(await b.workspace.createArticle('')).toBe('未命名.md');
+    expect(await b.workspace.createArticle('')).toBe('未命名 2.md');
+    expect(await b.workspace.createDir('', '')).toBe('未命名');
+    expect(await b.workspace.createDir('', '  ')).toBe('未命名 2');
+  });
   it('migrates identity on rename and rejects a replaced path', async () => {
     const b = createMemoryBackend({
       library: { path: '/writing', files: { 'a.md': 'a', 'b.md': 'b' } },
@@ -33,7 +40,7 @@ describe('backend contract', () => {
       code: 'already_exists',
     });
     const to = await b.workspace.rename('a.md', 'b', true);
-    expect(to).toBe('b-1.md');
+    expect(to).toBe('b 2.md');
     expect((await b.document.open(to)).writeToken).toBe(d.writeToken);
     await b.workspace.trash(to);
     await expect(
