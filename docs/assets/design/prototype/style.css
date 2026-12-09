@@ -133,6 +133,8 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .files .head, .snav .search { flex: none; height: 32px; margin-bottom: 10px; }
 
+.files .head { padding-left: 35px; }
+
 .head { display: flex; align-items: center; height: 32px; padding: 0 0 0 10px; gap: 5px; }
 
 .head h2 { margin: 0; font-size: 15px; line-height: 21px; font-weight: 600; color: var(--title); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -151,7 +153,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .tree li { list-style: none; }
 
-.tree-empty { padding: 10px; }
+.tree-empty { padding: 10px 10px 10px 35px; }
 
 .tree ul { margin: 0; padding: 0; }
 
@@ -161,7 +163,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .row.sel { background: var(--hover); color: var(--title); }
 
-.row .ico { color: var(--muted); margin-left: -3px; }
+.row .ico { color: var(--muted); margin-left: -4px; }
 
 .row .leaf { width: 20px; flex: none; }
 
@@ -329,11 +331,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .pfoot { display: flex; align-items: center; gap: 10px; margin-top: 15px; }
 
-.pfoot .add { flex: 1; width: auto; margin-top: 0; }
-
-.publish-all { height: 40px; gap: 10px; padding: 0 20px; }
-
-.publish-all span:last-child { opacity: .72; }
+.pfoot .add { width: auto; height: 36px; padding: 0 10px; margin-top: 0; margin-left: -10px; }
 
 .cards { display: flex; flex-direction: column; gap: 15px; }
 

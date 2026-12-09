@@ -53,7 +53,7 @@ export function restorePanel(panelKey: string): void;        // 外置窗口关�
 
 ## 核心命令的实现
 
-`commands` 只提供注册表、快捷键分发与弹出框。`core.*` 命令全部由 `shell` 在启动时注册并实现；需要打开或保存文章时调用 `editor-host` 的公开接口，需要文件操作时调用 `bridge.workspace`，需要布局时直接修改自身状态。`core.openLibrary` 的流程为：先 `platform.pickFolder`，取消时完全中止；选中新目录后 `editorHost.flushAll()`，有保存失败或冲突时中止并通知；成功后 `editorHost.closeLibrary()`、`workspace.open`、写入 `appstate.library`，写作区进入未打开文章状态。`core.newArticle` / `core.newFolder` 按 `commands` Spec 的目录规则调用 `workspace`，新建文章后 `editorHost.openArticle(path, { isNew: true })`。
+`commands` 只提供注册表、快捷键分发与弹出框。`core.*` 命令全部由 `shell` 在启动时注册并实现；需要打开或保存文章时调用 `editor-host` 的公开接口，需要文件操作时调用 `bridge.workspace`，需要布局时直接修改自身状态。`core.openLibrary` 的流程为：先 `platform.pickFolder`，取消时完全中止；选中新目录后 `editorHost.flushAll()`，有保存失败或冲突时中止并通知；成功后 `editorHost.closeLibrary()`、`workspace.open`、写入 `appstate.library`，写作区进入未打开文章状态。`core.newArticle` / `core.newFolder` 按 `commands` Spec 的目录规则调用 `workspace`，新建文章后 `editorHost.openArticle(path, { isNew: true })`；新建文件夹时以空名称调用 `workspace.createDir`，由 workspace 生成唯一的「未命名」名称，随后选中新文件夹并进入内联重命名，输入框预填该默认名称并全选。
 
 ## 布局状态（UI-1、UI-2）
 
@@ -78,7 +78,7 @@ interface LayoutState {                        // 存于 appstate.layout
 
 ## 文章列表（WS-2、WS-3）
 
-- 数据来自 `workspace.tree()`，收到 `workspace:tree-changed` 时重新获取并保留展开状态与选中项；展开状态只保存在内存中。
+- 数据来自 `workspace.tree()`，收到 `workspace:tree-changed` 时重新获取并保留展开状态与选中项；展开状态只保存在内存中。条目文字左侧按 B2 对齐，展开图标或叶子占位只占据固定图标槽位。
 - 新建、重命名（内联输入）、删除、在文件管理器中显示都执行对应的核心命令（`docs/specs/frontend/commands.md` §核心命令）；右键菜单按 B2。
 - 删除当前文章：`editorHost` 收到 `document:removed` 后关闭文章。
 
@@ -125,7 +125,7 @@ interface LayoutState {                        // 存于 appstate.layout
 ## 通知与对话框
 
 - 通知（D7 等）从右下角叠放，不抢焦点；启动时若收到 `app:notice`（如数据库损坏后重置）也按通知显示。插件出错的通知带「详情」「停用插件」（`docs/specs/frontend/plugin-host.md` §故障隔离）。布局连续过渡期间，通知保持原位，不受过渡画面的交叉淡化影响，并显示在过渡画面之上。
-- 对话框宿主：同一时间只显示一个对话框，后来的排队；核心对话框（D3 等）与插件对话框共用。
+- 对话框宿主：同一时间只显示一个对话框，后来的排队；核心对话框与插件对话框共用。
 - 收到 `market:updates` 且 `notify` 非空时显示一条更新通知（`docs/design.md` §D7 末条）；「查看」打开 E2。
 
 ## 外置窗口（UI-6、C3）

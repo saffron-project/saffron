@@ -423,6 +423,32 @@ test('Windows caption buttons invoke main window actions', async ({ page }) => {
     caption: 'caption',
     buttons: ['minimize', 'maximize', 'close'],
   });
+  const geometry = await page.evaluate(() =>
+    [...document.querySelectorAll('.window-controls svg')].map((svg) => {
+      const r = svg.getBoundingClientRect();
+      return {
+        x: r.x,
+        y: r.y,
+        width: r.width,
+        height: r.height,
+        viewBox: svg.getAttribute('viewBox'),
+      };
+    }),
+  );
+  expect(geometry).toHaveLength(3);
+  for (const icon of geometry) {
+    expect(icon).toMatchObject({
+      width: 10,
+      height: 10,
+      viewBox: '0 0 10 10',
+    });
+    expect(Number.isInteger(icon.x)).toBe(true);
+    expect(Number.isInteger(icon.y)).toBe(true);
+  }
+  await page.mouse.move(0, 0);
+  await expect(page.locator('.window-controls')).toHaveScreenshot(
+    'windows-caption-buttons.png',
+  );
 });
 test('settings navigation preserves the article list layout position', async ({
   page,
@@ -669,7 +695,7 @@ test('copy publishing cards and dark theme remain usable', async ({
     )
     .toBe(configuredUrl);
   await page.getByRole('button', { name: '设置', exact: true }).click();
-  await page.getByRole('button', { name: '添加平台账号', exact: true }).click();
+  await page.getByRole('button', { name: '添加', exact: true }).click();
   await page
     .getByRole('dialog')
     .getByRole('button', { name: 'url 发布', exact: true })
@@ -679,9 +705,7 @@ test('copy publishing cards and dark theme remain usable', async ({
   await card.getByRole('button', { name: '复制', exact: true }).click();
   await expect(card).toContainText('已复制');
   expect(await evalApp(page, 'return window.opened')).toEqual([configuredUrl]);
-  await expect(
-    page.getByRole('button', { name: '一键发布 0', exact: true }),
-  ).toBeDisabled();
+  await expect(page.getByRole('button', { name: /一键发布/ })).toHaveCount(0);
   await expect(page).toHaveScreenshot('publish-cards-light.png', {
     maxDiffPixelRatio: 0.001,
   });
@@ -758,11 +782,9 @@ test('external view synchronization and bottom return restore the panel', async 
     '/?window=plugin&plugin=saffron.quick-publish&view=cards&windowId=saffron.quick-publish/cards',
   );
   await expect(
-    external.getByRole('button', { name: '添加平台账号', exact: true }),
+    external.getByRole('button', { name: '添加', exact: true }),
   ).toBeVisible();
-  await external
-    .getByRole('button', { name: '添加平台账号', exact: true })
-    .click();
+  await external.getByRole('button', { name: '添加', exact: true }).click();
   await expect(external.getByRole('dialog')).toBeVisible();
   await external
     .getByRole('dialog')
@@ -792,7 +814,7 @@ test('API publish target publishes the saved article and records history through
     page,
     `await backend.plugin.storageSet('test.publish-api','accounts',[{id:'account',label:'测试账号'}]);window.posts=[];backend.control.setFetchHandler(req=>{if(req.url.includes('posts')){window.posts.push(JSON.parse(req.bodyText));window.proxyRequest=req.proxy;return {status:201,headers:{},body:JSON.stringify({id:101,url:'https://api.example.test/spring'})}}return {status:200,headers:{},body:'[]'}});`,
   );
-  await page.getByRole('button', { name: '添加平台账号', exact: true }).click();
+  await page.getByRole('button', { name: '添加', exact: true }).click();
   await page
     .getByRole('dialog')
     .getByRole('button', { name: '测试 API', exact: true })
@@ -821,7 +843,7 @@ test('API publish target publishes the saved article and records history through
   ).toBe('101');
 });
 
-test('selection follows a renamed directory when creating inside it', async ({
+test('creating folders assigns unique default names inside the selection', async ({
   page,
 }) => {
   await page.goto('/');
@@ -840,8 +862,13 @@ test('selection follows a renamed directory when creating inside it', async ({
   await expect(renamed).toBeVisible();
   await expect(renamed).toHaveClass(/sel/);
   await page.getByRole('button', { name: '新建文件夹', exact: true }).click();
-  const create = page.getByRole('textbox', { name: '文件夹名称' });
+  const create = page.getByRole('textbox', { name: '新名称' });
   await expect(create).toBeVisible();
+  await expect(create).toHaveValue('未命名');
+  await create.press('Escape');
+  await renamed.click();
+  await page.getByRole('button', { name: '新建文件夹', exact: true }).click();
+  await expect(create).toHaveValue('未命名 2');
   await create.fill('inside');
   await create.press('Enter');
   await expect
@@ -1288,6 +1315,38 @@ for (const theme of ['light', 'dark']) {
       'href',
       new RegExp('theme-' + theme),
     );
+    const textAlignment = await page.evaluate(() => {
+      const textLeft = (element: Element) => {
+        const node = [...element.childNodes].find(
+          (child) =>
+            child.nodeType === Node.TEXT_NODE && child.textContent?.trim(),
+        );
+        if (!node) return null;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return range.getBoundingClientRect().left;
+      };
+      const panel = [...document.querySelectorAll('.panel')].find(
+        (p) => p.querySelector('.head h2')?.textContent === '便捷发布',
+      );
+      const add = panel?.querySelector('.btn.text');
+      return {
+        library: textLeft(document.querySelector('.files .head h2')!),
+        row: textLeft(document.querySelector('.tree .row .name')!),
+        panel: panel ? textLeft(panel.querySelector('.head h2')!) : null,
+        add: add ? textLeft(add) : null,
+      };
+    });
+    expect(textAlignment.library).not.toBeNull();
+    expect(textAlignment.row).not.toBeNull();
+    expect(textAlignment.panel).not.toBeNull();
+    expect(textAlignment.add).not.toBeNull();
+    expect(
+      Math.abs(textAlignment.row! - textAlignment.library!),
+    ).toBeLessThanOrEqual(0.6);
+    expect(
+      Math.abs(textAlignment.add! - textAlignment.panel!),
+    ).toBeLessThanOrEqual(0.6);
     await capture('A1-main-B1-sidebar');
     await page.getByRole('button', { name: '文章列表', exact: true }).click();
     await page.getByRole('button', { name: '发布历史', exact: true }).click();
@@ -1344,9 +1403,7 @@ for (const theme of ['light', 'dark']) {
     await expect(
       page.getByRole('dialog', { name: '命令面板', exact: true }),
     ).toHaveCount(0);
-    await page
-      .getByRole('button', { name: '添加平台账号', exact: true })
-      .click();
+    await page.getByRole('button', { name: '添加', exact: true }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await capture('D4-platform-picker');
     await page
@@ -1365,13 +1422,7 @@ for (const theme of ['light', 'dark']) {
     await page.getByRole('button', { name: '选择新账号', exact: true }).click();
     await expect(page.locator('.card')).toContainText('测试 API');
     await capture('C2-api-publish-card');
-    await page.getByRole('button', { name: '一键发布 1', exact: true }).click();
-    await expect(page.getByRole('dialog', { name: '确认发布' })).toBeVisible();
-    await capture('D3-publish-confirmation');
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: '取消', exact: true })
-      .click();
+    await expect(page.getByRole('button', { name: /一键发布/ })).toHaveCount(0);
     await page.getByRole('button', { name: '设置', exact: true }).click();
     await expect(
       page.getByRole('heading', { name: '通用', exact: true }),

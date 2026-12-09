@@ -38,7 +38,7 @@
   const tree = [
     { name: '随笔', open: true, kids: [{ name: '春天的第一篇', sel: true }, { name: '夏日随想' }] },
     { name: '技术', open: false, kids: [{ name: '用应用密码发布到 WordPress' }] },
-    { name: '草稿', open: false, kids: [{ name: '未命名-1' }] },
+    { name: '草稿', open: false, kids: [{ name: '未命名 2' }] },
     { name: '旅行札记' },
   ];
 
@@ -427,9 +427,8 @@
 
   function renderPublish(target = $('#publish')) {
     const vis = cards.filter(c => enabled(c.platform));
-    const n = vis.filter(c => !c.copy && c.acct).length;
     target.innerHTML = `<div class="cards">${vis.map(cardHTML).join('')}</div>
-      <div class="pfoot"><button class="add" data-add-card>${icon('plus')}添加平台账号</button><button class="btn primary publish-all" data-cmd="一键发布全部"><span>一键发布</span><span>${n}</span></button></div>`;
+      <div class="pfoot"><button class="add" data-add-card>添加${icon('plus')}</button></div>`;
     hydrate(target);
   }
 
@@ -761,7 +760,6 @@
 
   const commands = [
     ['发布当前卡片', '便捷发布', ''],
-    ['一键发布全部', '便捷发布', '⌘⇧↵'],
     ['打开文章库', '核心', '⌘O'],
     ['快速打开文章', '核心', '⌘P'],
     ['新建文章', '核心', '⌘N'],
@@ -838,16 +836,6 @@
     const firstOther = items.findIndex(x => !x.recent);
     $('#pl').innerHTML = items.map((x, i) => `<li data-i="${i}" class="${i === pal.sel ? 'sel' : ''}${isCmd && i === firstOther && i > 0 ? ' gap' : ''}">
       <span class="n">${x.html}</span><span class="p">${x.sub}</span>${x.c ? `<span class="key">${x.c[2]}</span>` : ''}</li>`).join('');
-  }
-
-  function dialogConfirm() {
-    const list = cards.filter(c => !c.copy && c.acct);
-    showLayer(`<div class="dialog" role="alertdialog"><h2>一键发布「春天的第一篇」</h2>
-      <ul class="list">${list.map(c => `<li><span class="grow">${c.platform} · ${c.acct}</span><span class="m">${c.mode === 'draft' ? '草稿' : '公开'}</span></li>`).join('')}</ul>
-      <div class="foot"><button class="btn" id="d-cancel">取消</button><button class="btn primary" id="d-ok">发布</button></div></div>`, { locked: true });
-    $('#d-cancel').onclick = hideLayer;
-    $('#d-ok').onclick = () => { hideLayer(); list.forEach(c => publishCard(c.id)); };
-    $('#d-cancel').focus();
   }
 
   function dialogAddCard(step = 1, pick = accounts[0]) {
@@ -975,15 +963,14 @@
 
   function run(name) {
     const map = {
-      '一键发布全部': () => { S.publish = true; apply(); dialogConfirm(); },
       '发布当前卡片': () => { const c = cards.find(x => enabled(x.platform)); if (c) publishCard(c.id); },
       '打开文章库': () => { S.library = true; S.article = true; S.files = true; renderAll(); },
       '快速打开文章': () => palette(''),
       '新建文章': () => {
         if (!S.library) return;
         let i = 2;
-        while (findNode('未命名-' + i)) i++;
-        const name = '未命名-' + i, folder = findNode('随笔');
+        while (findNode('未命名 ' + i)) i++;
+        const name = '未命名 ' + i, folder = findNode('随笔');
         selectFile(null);
         folder.kids.push({ name, sel: true });
         folder.open = true;
@@ -1024,7 +1011,6 @@
     hit(k === ',', () => openSettings('general'));
     hit(!e.shiftKey && k === 'o', () => run('打开文章库'));
     hit(!e.shiftKey && k === 'n', () => run('新建文章'));
-    hit(e.shiftKey && e.key === 'Enter', () => run('一键发布全部'));
   });
 
   // ---------------------------------------------------------------- tooltips
@@ -1318,7 +1304,6 @@
     C3() { cards = allCards.map(c => ({ ...c })); return detach; },
     D1() { return () => palette('>发布'); },
     D2() { return () => palette('春天'); },
-    D3() { S.history = false; cards = allCards.slice(0, 3).map(c => ({ ...c, state: 'idle' })); return dialogConfirm; },
     D4() { return () => dialogAddCard(1); },
     'D4-2'() { return () => dialogAddCard(2); },
     D5() { return () => dialogAccount({ error: true, vals: ['https://baba.blog', 'baba', BAD_PASSWORD] }); },
