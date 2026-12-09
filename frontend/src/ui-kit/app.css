@@ -197,10 +197,26 @@
 .window-controls {
   display: flex;
   justify-content: flex-end;
+  justify-self: end;
   height: 44px;
 }
 .window-controls button {
   width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--text);
+}
+
+.window-controls button:hover {
+  background: var(--hover);
+  color: var(--title);
+}
+
+.window-controls svg {
+  width: 10px;
+  height: 10px;
+  display: block;
 }
 .topbar button {
   --wails-draggable: no-drag;
@@ -237,6 +253,11 @@
 }
 .vr-stack > .btn {
   align-self: flex-start;
+}
+
+.panel .scroll > .vr-stack > .btn.text,
+.panel > .vr-stack > .btn.text {
+  margin-left: -10px;
 }
 .dialog .field {
   margin: 0;
