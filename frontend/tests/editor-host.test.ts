@@ -353,6 +353,36 @@ it('does not attribute stale editor content to an article that failed to load', 
   expect((await b.document.read('b.md')).body).toBe('second');
 });
 
+it('does not recapture the prior rendering when reloading that article fails', async () => {
+  const b = createMemoryBackend({
+    library: { path: '/writing', files: { 'a.md': 'original' } },
+  });
+  let body = '',
+    loads = 0;
+  const h = createEditorHost(b, () => ({
+    load(d) {
+      loads++;
+      if (loads === 2) throw Error('reload failed');
+      body = d.body;
+    },
+    getBody: () => body,
+    saveState: () => null,
+    getCursor: () => null,
+    setCursor() {},
+    focus() {},
+    updateMeta() {},
+    insertMarkdown() {},
+    destroy() {},
+  }));
+  await h.attach({} as HTMLElement);
+  await h.openArticle('a.md');
+  b.control.writeExternal('a.md', 'external');
+  await vi.waitFor(() =>
+    expect(get(h.errors)?.error.message).toBe('reload failed'),
+  );
+  expect(h.getContent()?.body).toBe('external');
+});
+
 it('settles ready and reports failed factories and runtime methods', async () => {
   const b = createMemoryBackend();
   const broken = createEditorHost(b, () => {

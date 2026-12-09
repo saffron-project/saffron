@@ -274,6 +274,7 @@ export function createEditorHost(
   }
   function load(r: Tracked) {
     if (active !== r || !instance) return;
+    renderedRecord = undefined;
     try {
       instance.load(
         { path: r.path, body: r.body, meta: fullMeta(r) },
