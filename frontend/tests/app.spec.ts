@@ -320,7 +320,7 @@ onmessage=async({data:m})=>{
     }
     if(m.method==='cb.publish'){
       const req=m.args[0];
-      const response=await request('net.fetch',['https://api.example.test/posts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:req.article.title,content:req.article.body,status:req.options.status}),responseType:'json'}]);
+      const response=await request('net.fetch',['https://api.example.test/posts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:req.article.title,content:req.article.body,status:req.options.status}),responseType:'json',proxy:{mode:'custom',url:'http://127.0.0.1:7890',noProxy:'localhost'}}]);
       if(response.status<200||response.status>=300)throw Error('测试 API 返回 '+response.status);
       const url=response.body.url||'https://api.example.test/posts/1';
       const record={platform:'test-api',account:req.account.id,url,id:String(response.body.id||1),status:req.options.status==='draft'?'草稿':'公开',at:new Date().toISOString()};
@@ -442,6 +442,43 @@ test('settings navigation preserves the article list layout position', async ({
     .evaluate((el) => el.getBoundingClientRect().left);
   expect(Math.abs(settingsLeft - writingLeft)).toBeLessThanOrEqual(1);
 });
+test('general settings write the global proxy object', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: '通用', exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: '自定义', exact: true }).click();
+  const url = page.getByRole('textbox', { name: '代理地址' });
+  await expect(url).toBeVisible();
+  await url.fill('http://127.0.0.1:7890');
+  await url.press('Tab');
+  const bypass = page.getByRole('textbox', { name: '绕过代理' });
+  await bypass.fill('localhost,.example.com');
+  await bypass.press('Tab');
+  await expect
+    .poll(() =>
+      evalApp(
+        page,
+        "return backend.settings.getAll('core').then(s=>s['network.proxy'])",
+      ),
+    )
+    .toEqual({
+      mode: 'custom',
+      url: 'http://127.0.0.1:7890',
+      noProxy: 'localhost,.example.com',
+    });
+  await page.getByRole('button', { name: '不使用', exact: true }).click();
+  await expect
+    .poll(() =>
+      evalApp(
+        page,
+        "return backend.settings.getAll('core').then(s=>s['network.proxy']?.mode)",
+      ),
+    )
+    .toBe('direct');
+});
+
 test('commands, article creation, settings and focus mode', async ({
   page,
 }, info) => {
@@ -747,7 +784,7 @@ test('API publish target publishes the saved article and records history through
   await page.goto('/');
   await evalApp(
     page,
-    `await backend.plugin.storageSet('test.publish-api','accounts',[{id:'account',label:'测试账号'}]);window.posts=[];backend.control.setFetchHandler(req=>{if(req.url.includes('posts')){window.posts.push(JSON.parse(req.bodyText));return {status:201,headers:{},body:JSON.stringify({id:101,url:'https://api.example.test/spring'})}}return {status:200,headers:{},body:'[]'}});`,
+    `await backend.plugin.storageSet('test.publish-api','accounts',[{id:'account',label:'测试账号'}]);window.posts=[];backend.control.setFetchHandler(req=>{if(req.url.includes('posts')){window.posts.push(JSON.parse(req.bodyText));window.proxyRequest=req.proxy;return {status:201,headers:{},body:JSON.stringify({id:101,url:'https://api.example.test/spring'})}}return {status:200,headers:{},body:'[]'}});`,
   );
   await page.getByRole('button', { name: '添加平台账号', exact: true }).click();
   await page
@@ -768,6 +805,11 @@ test('API publish target publishes the saved article and records history through
   expect(await page.evaluate('window.posts[0].content')).toContain(
     'fresh edit before publish',
   );
+  expect(await page.evaluate('window.proxyRequest')).toEqual({
+    mode: 'custom',
+    url: 'http://127.0.0.1:7890',
+    noProxy: 'localhost',
+  });
   expect(
     await evalApp(page, "return (await backend.history.list('春天.md'))[0].id"),
   ).toBe('101');

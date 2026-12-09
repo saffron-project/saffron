@@ -2,7 +2,7 @@
 import { parse, toHtml } from '@saffron/markdown';
 import { tick } from 'svelte';
 import type { SettingDecl } from '@saffron/plugin-api';
-import { backend, normalizeError, type MarketCatalog, type MarketEntry, type UpdateStatus } from '../bridge';
+import { backend, normalizeError, type MarketCatalog, type MarketEntry, type ProxyConfig, type UpdateStatus } from '../bridge';
 import * as commands from '../commands';
 import { errorText, formatDateTime, t } from '../i18n';
 import Choice from '../ui-kit/Choice.svelte';
@@ -50,10 +50,25 @@ let readmeLoading = $state(false);
 let readmeRequest = 0;
 let marketScroll = 0;
 let spage = $state<HTMLDivElement>();
+let proxyDraft = $state<ProxyConfig | null>(null);
 
 const page = $derived(
   $settingsPages.find((p) => p.pluginId === $shellState.settingsPage),
 );
+const normalizeProxy = (value: unknown): ProxyConfig => {
+  const raw =
+    value && typeof value === 'object'
+      ? (value as Partial<ProxyConfig>)
+      : {};
+  return {
+    mode:
+      raw.mode === 'direct' || raw.mode === 'custom' ? raw.mode : 'inherit',
+    url: typeof raw.url === 'string' ? raw.url : '',
+    noProxy: typeof raw.noProxy === 'string' ? raw.noProxy : '',
+  };
+};
+const savedProxy = $derived(normalizeProxy($shellState.settings['network.proxy']));
+const proxy = $derived(proxyDraft ?? savedProxy);
 const themes = $derived(
   $shellState.plugins
     .filter((p) => p.enabled)
@@ -156,6 +171,20 @@ async function set(key: string, value: unknown, decl?: SettingDecl) {
   } catch (e) {
     report(e);
   }
+}
+function setProxyMode(mode: ProxyConfig['mode']) {
+  const next = { ...proxy, mode };
+  if (mode === 'custom' && !next.url?.trim()) {
+    proxyDraft = next;
+    return;
+  }
+  proxyDraft = null;
+  void set('network.proxy', next);
+}
+function updateProxyField(field: 'url' | 'noProxy', value: string) {
+  const next = { ...proxy, mode: 'custom' as const, [field]: value };
+  proxyDraft = next;
+  void set('network.proxy', next);
 }
 const updateText = (u: UpdateStatus | null) => {
   if (!u) return '';
@@ -417,6 +446,13 @@ function versionLine(entry: MarketEntry) {
       <section class="sgroup"><h2>编辑器</h2><div class="srow"><span class="lbl">{t('settings.editor')}</span><Choice label="编辑器插件" value={String($shellState.settings.editor || 'saffron.editor')} options={editors} onChange={(value) => { void set('editor', value); }} /></div></section>
       <section class="sgroup"><h2>界面</h2><div class="srow"><span class="lbl">{t('settings.status')}</span><button class="switch" class:on={$shellState.settings['statusBar.visible'] !== false} role="switch" aria-label="显示底栏" aria-checked={$shellState.settings['statusBar.visible'] !== false} onclick={() => set('statusBar.visible', $shellState.settings['statusBar.visible'] === false)}></button></div></section>
       <section class="sgroup"><h2>插件</h2><div class="srow"><span class="lbl">{t('settings.autoCheckUpdates')}</span><button class="switch" class:on={$shellState.settings['plugins.autoCheckUpdates'] !== false} role="switch" aria-label={t('settings.autoCheckUpdates')} aria-checked={$shellState.settings['plugins.autoCheckUpdates'] !== false} onclick={() => set('plugins.autoCheckUpdates', $shellState.settings['plugins.autoCheckUpdates'] === false)}></button></div></section>
+      <section class="sgroup"><h2>网络</h2>
+        <div class="srow"><span class="lbl">代理</span><div class="seg">{#each [{ value: 'inherit', label: '跟随环境' }, { value: 'direct', label: '不使用' }, { value: 'custom', label: '自定义' }] as item}<button class:on={proxy.mode === item.value} onclick={() => setProxyMode(item.value as ProxyConfig['mode'])}>{item.label}</button>{/each}</div></div>
+        {#if proxy.mode === 'custom'}
+          <div class="srow"><span class="lbl">代理地址</span><input class="input setting-input" aria-label="代理地址" value={proxy.url || ''} placeholder="http://127.0.0.1:7890" onchange={(e) => updateProxyField('url', e.currentTarget.value)} /></div>
+          <div class="srow"><span class="lbl">绕过代理</span><input class="input setting-input" aria-label="绕过代理" value={proxy.noProxy || ''} placeholder="localhost, 127.0.0.1, .example.com" onchange={(e) => updateProxyField('noProxy', e.currentTarget.value)} /></div>
+        {/if}
+      </section>
       <section class="sgroup"><h2>{t('settings.update')}</h2><div class="srow"><span class="lbl">{t('settings.currentVersion')}</span><span class="val">{$shellState.update?.currentVersion || ''}{#if updateText($shellState.update)} · {updateText($shellState.update)}{/if}</span>{#if $shellState.update}{#if !$shellState.update.supported}{#if $shellState.update.reason === 'linux-package'}<button class="btn text sm" onclick={openReleasePage}>{t('settings.openReleasePage')}</button>{/if}{:else if $shellState.update.state === 'available'}<button class="btn text sm" onclick={() => downloadAndInstallUpdate()}>{t('settings.downloadUpdate')}</button>{:else if $shellState.update.state === 'ready'}<button class="btn text sm" onclick={() => restartForUpdate().catch(report)}>{t('settings.restartUpdate')}</button>{:else}<button class="btn text sm" disabled={updateBusy($shellState.update)} onclick={() => checkForUpdates()}>{t('settings.checkUpdate')}</button>{/if}{/if}</div></section>
 
     {:else if $shellState.settingsPage === 'plugins'}
