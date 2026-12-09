@@ -361,8 +361,14 @@ export function createMemoryBackend(
       },
       createDir: async (p, n) => {
         check(p);
-        const dest = [p, name(n)].filter(Boolean).join('/');
-        if (dirs.has(dest) || files.has(dest)) fail('already_exists');
+        const explicit = n.trim() ? name(n) : '';
+        let dest = '';
+        for (let i = 1; ; i++) {
+          const leaf = explicit || (i === 1 ? '未命名' : `未命名 ${i}`);
+          dest = [p, leaf].filter(Boolean).join('/');
+          if (!dirs.has(dest) && !files.has(dest)) break;
+          if (explicit) fail('already_exists');
+        }
         dirs.add(dest);
         changed();
         return dest;

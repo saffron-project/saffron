@@ -63,7 +63,7 @@ export const state = writable({
   settingsPage: null as string | null,
   selected: '',
   selectionKind: 'article' as string,
-  rename: null as { path: string; name: string; create?: boolean } | null,
+  rename: null as { path: string; name: string } | null,
   history: [] as PublishRecord[],
   updates: [] as MarketUpdate[],
   os: 'darwin',
@@ -507,11 +507,8 @@ export async function commitRename(value: string) {
     s.rename = null;
   });
   try {
-    if (item.create) await backend.workspace.createDir(item.path, value);
-    else {
-      const moved = await backend.workspace.rename(item.path, value, false);
-      moveSelection(item.path, moved);
-    }
+    const moved = await backend.workspace.rename(item.path, value, false);
+    moveSelection(item.path, moved);
   } catch (e) {
     report(e);
   }
@@ -967,12 +964,18 @@ export async function initialize() {
   add(
     'newFolder',
     t('shell.newFolder'),
-    (explicit) => {
+    async (explicit) => {
+      const created = await backend.workspace.createDir(
+        typeof explicit === 'string' ? explicit : parentDir(),
+        '',
+      );
+      await tree();
       mutate((s) => {
+        s.selected = created;
+        s.selectionKind = 'dir';
         s.rename = {
-          path: typeof explicit === 'string' ? explicit : parentDir(),
-          name: '',
-          create: true,
+          path: created,
+          name: created.split('/').pop() || created,
         };
       });
     },
