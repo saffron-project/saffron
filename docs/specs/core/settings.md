@@ -1,6 +1,6 @@
 # settings Spec
 
-模块：`internal/settings` · 需求：UI-5、UI-7、ED-7、PL-5、MK-6 · 界面：`docs/design.md` §E1、§E3
+模块：`internal/settings` · 需求：UI-5、UI-7、ED-7、PL-5、MK-6、NET-1 · 界面：`docs/design.md` §E1、§E3
 
 ## 职责
 
@@ -14,6 +14,7 @@
 | `editor` | string | `"saffron.editor"` | 当前编辑器插件 id（ED-7） |
 | `statusBar.visible` | bool | `true` | 是否显示底栏（UI-5） |
 | `plugins.autoCheckUpdates` | bool | `true` | 启动后自动检查插件更新（MK-6，E1「自动检查更新」） |
+| `network.proxy` | object | `{"mode":"inherit"}` | 全局代理（NET-1）；结构与规则见 `docs/specs/core/proxyconfig.md` |
 
 「当前文章库」显示在 E1 中，但属于界面状态，存于 `appstate`（`docs/specs/core/appstate.md`）。E1 的「更新」区域不是设置项：更新状态由 `app` 模块的 updater 提供，不写入 `settings`。
 
@@ -24,6 +25,7 @@
 ```go
 type Service struct{ /* store.KV */ }
 
+func (s *Service) Get(scope, key string) (json.RawMessage, bool, error)    // 非绑定服务方法；装配根可注入给需要读取当前设置的服务
 func (b *Binding) GetAll(scope string) (map[string]json.RawMessage, error) // scope: "core" 或插件 id；core 补齐默认值
 func (b *Binding) Set(scope, key string, value json.RawMessage) error
 func (b *Binding) Reset(scope, key string) error                          // 删除，回到默认值
@@ -37,7 +39,7 @@ func (b *Binding) Reset(scope, key string) error                          // 删
 
 ## 行为
 
-- `scope` 为 `core` 时校验 key 属于上表、值类型匹配，否则返回 `invalid`；`theme` 与 `editor` 的值是否对应已启用插件由前端校验，Go 只校验格式。
+- `scope` 为 `core` 时校验 key 属于上表、值类型匹配，否则返回 `invalid`；`theme` 与 `editor` 的值是否对应已启用插件由前端校验，Go 只校验格式；`network.proxy` 按 `docs/specs/core/proxyconfig.md` 校验。
 - 插件 scope 不校验 key 与值类型，只校验 JSON 合法。
 - 插件卸载时不删除其设置，重新安装后恢复（`docs/specs/core/plugin.md` §卸载）。
 
@@ -45,5 +47,5 @@ func (b *Binding) Reset(scope, key string) error                          // 删
 
 - 未写入时 `GetAll("core")` 返回全部默认值。
 - `Set` 后 `GetAll` 返回新值并发出 `settings:changed`。
-- core scope 的未知 key、错误类型被拒绝。
+- core scope 的未知 key、错误类型被拒绝；`network.proxy` 的非法 mode、非法代理地址与非法绕过列表被拒绝。
 - `Reset` 后回到默认值并发出事件。
