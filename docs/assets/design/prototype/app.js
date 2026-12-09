@@ -438,14 +438,14 @@
     if (mode) {
       const c = cards.find(x => x.id === +mode.closest('[data-card]').dataset.card);
       c.mode = mode.dataset.mode;
-      return renderPublishAll();
+      return refreshPublish();
     }
     const pub = t.closest('[data-publish]');
     if (pub) return publishCard(+pub.dataset.publish);
     const more = t.closest('[data-card-menu]');
     if (more) {
       const r = more.getBoundingClientRect();
-      return openMenu([{ label: '账号设置', act: () => openSettings('wordpress') }, { label: '删除卡片', act: () => { cards = cards.filter(c => c.id !== +more.dataset.cardMenu); renderPublishAll(); } }], r.right - 216, r.bottom + 6);
+      return openMenu([{ label: '账号设置', act: () => openSettings('wordpress') }, { label: '删除卡片', act: () => { cards = cards.filter(c => c.id !== +more.dataset.cardMenu); refreshPublish(); } }], r.right - 216, r.bottom + 6);
     }
     if (t.closest('[data-add-card]')) return dialogAddCard();
     const cmd = t.closest('[data-cmd]');
@@ -461,7 +461,7 @@
     if (act) return toggle(act.dataset.toggle);
   });
 
-  function renderPublishAll() { if ($('#publish')) renderPublish(); }
+  function refreshPublish() { if ($('#publish')) renderPublish(); }
 
   // ---------------------------------------------------------------- detached publish window (C3)
   //
@@ -474,11 +474,11 @@
     if (m.saffron === 'hello') return e.source.postMessage({ saffron: 'cards', cards }, '*');
     if (m.saffron === 'theme') { applyThemeValue(m.theme); return; }
     if (m.saffron === 'settings') { window.focus(); return openSettings(m.page); }
-    if (m.saffron === 'cards') { cards = m.cards; return renderPublishAll(); }
+    if (m.saffron === 'cards') { cards = m.cards; return refreshPublish(); }
     if (m.saffron === 'dock' || m.saffron === 'closed') {
       cards = m.cards; S.detached = false; pubWin = null;
       if (m.saffron === 'dock') { S.publish = true; if (S.settings) S.settings = null; }
-      renderPublishAll(); apply();
+      refreshPublish(); apply();
     }
   });
   addEventListener('pagehide', () => { if (pubWin && !pubWin.closed) pubWin.close(); });
@@ -486,11 +486,11 @@
   function publishCard(id) {
     const c = cards.find(x => x.id === id);
     if (c.state === 'config') return openSettings('wordpress');
-    if (c.copy) { c.state = 'copied'; return renderPublishAll(); }
+    if (c.copy) { c.state = 'copied'; return refreshPublish(); }
     Object.assign(c, { state: 'publishing', progress: '图片 0/2' });
-    renderPublishAll();
-    setTimeout(() => { c.progress = '图片 2/2'; renderPublishAll(); }, 700);
-    setTimeout(() => { Object.assign(c, { state: 'idle', last: '刚刚', link: c.link || `${c.acct}/2026/spring` }); renderPublishAll(); }, 1500);
+    refreshPublish();
+    setTimeout(() => { c.progress = '图片 2/2'; refreshPublish(); }, 700);
+    setTimeout(() => { Object.assign(c, { state: 'idle', last: '刚刚', link: c.link || `${c.acct}/2026/spring` }); refreshPublish(); }, 1500);
   }
 
   // ---------------------------------------------------------------- status bar
@@ -714,7 +714,7 @@
   // Disabling a plugin removes all of its UI at once (PL-3).
   function pluginsChanged() {
     if (S.theme !== 'system' && !enabled(S.theme === 'dark' ? '深色主题' : '浅色主题')) { S.theme = 'system'; setTheme(); }
-    renderPublishAll();
+    refreshPublish();
     apply();
     if (S.settings) renderSettings();
   }
@@ -854,14 +854,14 @@
       if (t.closest('[data-new]')) return dialogAccount({ from: 'card' });
       const pick = t.closest('[data-pick]');
       if (pick) {
-        if (pick.dataset.pick === 'copy') { cards.push({ id: Date.now(), platform: 'url 发布', copy: true, state: 'idle' }); renderPublishAll(); return hideLayer(); }
+        if (pick.dataset.pick === 'copy') { cards.push({ id: Date.now(), platform: 'url 发布', copy: true, state: 'idle' }); refreshPublish(); return hideLayer(); }
         return dialogAddCard(2);
       }
       const ac = t.closest('[data-acct]');
       if (ac) { $$('[data-acct]', d).forEach(li => { li.classList.toggle('sel', li === ac); const ic = li.querySelector('.ico'); if (ic) ic.remove(); }); ac.insertAdjacentHTML('beforeend', icon('check')); }
       if (t.closest('[data-ok]')) {
         cards.push({ id: Date.now(), platform: 'WordPress', acct: $('[data-acct].sel', d).dataset.acct, mode: 'public', state: 'idle' });
-        renderPublishAll();
+        refreshPublish();
         hideLayer();
       }
     });
@@ -1114,7 +1114,7 @@
     const ids = $$('.card').map(x => +x.dataset.card);
     const at = c => { const i = ids.indexOf(c.id); return i < 0 ? Infinity : i; };
     cards.sort((a, b) => at(a) - at(b));
-    renderPublishAll();
+    refreshPublish();
   });
 
   // ---------------------------------------------------------------- multi-level menus (desktop)

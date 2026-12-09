@@ -528,6 +528,8 @@ test('commands, article creation, settings and focus mode', async ({
   await expect(
     page.getByRole('textbox', { name: '搜索命令或文章' }),
   ).toBeFocused();
+  await page.getByRole('textbox', { name: '搜索命令或文章' }).fill('>一键发布');
+  await expect(page.locator('.palette-result')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await page.keyboard.press('ControlOrMeta+Shift+P');
   await page.getByRole('textbox', { name: '搜索命令或文章' }).fill('>新建文章');

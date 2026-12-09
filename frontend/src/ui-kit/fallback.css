@@ -872,19 +872,6 @@ button {
   color: var(--faint);
 }
 
-.pfoot {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 15px;
-}
-
-.pfoot .add {
-  flex: 1;
-  width: auto;
-  margin-top: 0;
-}
-
 .cards {
   display: flex;
   flex-direction: column;
