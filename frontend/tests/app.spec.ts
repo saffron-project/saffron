@@ -36,6 +36,12 @@ async function seed(page: any, extras: any[] = []) {
       (window as any).__SAFFRON_SEED__ = seed;
     },
     {
+      os:
+        process.platform === 'darwin'
+          ? 'darwin'
+          : process.platform === 'win32'
+            ? 'windows'
+            : 'linux',
       library: {
         path: '/writing',
         files: { '春天.md': article, '第二篇.md': '第二篇正文' },
@@ -490,14 +496,14 @@ test('commands, article creation, settings and focus mode', async ({
   await expect(page.getByRole('textbox', { name: '文章标题' })).toHaveText(
     '春天的第一篇',
   );
-  await page.keyboard.press('Meta+Shift+P');
+  await page.keyboard.press('ControlOrMeta+Shift+P');
   await page.keyboard.press('Escape');
-  await page.keyboard.press('Meta+Shift+P');
+  await page.keyboard.press('ControlOrMeta+Shift+P');
   await expect(
     page.getByRole('textbox', { name: '搜索命令或文章' }),
   ).toBeFocused();
   await page.keyboard.press('Escape');
-  await page.keyboard.press('Meta+Shift+P');
+  await page.keyboard.press('ControlOrMeta+Shift+P');
   await page.getByRole('textbox', { name: '搜索命令或文章' }).fill('>新建文章');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('textbox', { name: '文章标题' })).toHaveText('');
@@ -544,7 +550,7 @@ test('commands, article creation, settings and focus mode', async ({
   await expect(
     page.getByRole('heading', { name: '通用', exact: true }),
   ).toHaveCount(0);
-  await page.keyboard.press('Meta+Shift+F');
+  await page.keyboard.press('ControlOrMeta+Shift+F');
   await expect(page.locator('.window')).toHaveClass(/focus/);
   await page.screenshot({
     path: `/tmp/saffron-${info.project.name}-focus.png`,
@@ -553,7 +559,7 @@ test('commands, article creation, settings and focus mode', async ({
   await expect(
     page.getByRole('button', { name: '文章列表', exact: true }),
   ).toBeVisible();
-  await page.keyboard.press('Meta+p');
+  await page.keyboard.press('ControlOrMeta+p');
   await page.getByRole('textbox', { name: '搜索命令或文章' }).fill('第二');
   await page.keyboard.press('Enter');
   await expect(page.locator('.ProseMirror')).toContainText('第二篇正文');
@@ -611,11 +617,11 @@ test('editor undo, shortcuts, table controls and untouched round trip', async ({
   );
   expect(await evalApp(page, 'return editorHost.getContent().body')).toBe(body);
   await page.locator('.ProseMirror').click();
-  await page.keyboard.press('Meta+End');
+  await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.press('Enter');
   await page.keyboard.type('A new paragraph');
-  await page.keyboard.press('Meta+z');
-  await page.keyboard.press('Meta+Alt+t');
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.press('ControlOrMeta+Alt+t');
   await expect(page.locator('.ProseMirror table')).toBeVisible();
   await page.locator('.ProseMirror td').first().click();
   await expect(page.getByRole('button', { name: '下方插入行' })).toBeVisible();
@@ -1287,7 +1293,7 @@ for (const theme of ['light', 'dark']) {
     await page.getByRole('button', { name: '发布历史', exact: true }).click();
     await page.getByRole('button', { name: '便捷发布', exact: true }).click();
     await capture('A2-writing-only');
-    await page.keyboard.press('Meta+Shift+F');
+    await page.keyboard.press('ControlOrMeta+Shift+F');
     for (const selector of [
       '.topbar',
       '.activity',
@@ -1326,13 +1332,13 @@ for (const theme of ['light', 'dark']) {
     );
     await expect(page.locator('.records')).toContainText('wp.example');
     await capture('C1-publish-history');
-    await page.keyboard.press('Meta+Shift+P');
+    await page.keyboard.press('ControlOrMeta+Shift+P');
     await capture('D1-command-palette');
     await page.keyboard.press('Escape');
     await expect(
       page.getByRole('dialog', { name: '命令面板', exact: true }),
     ).toHaveCount(0);
-    await page.keyboard.press('Meta+p');
+    await page.keyboard.press('ControlOrMeta+p');
     await capture('D2-quick-open');
     await page.keyboard.press('Escape');
     await expect(
@@ -1555,7 +1561,7 @@ test('sidebar transitions keep the writing surface bottom stable', async ({
     const windowShell = page.locator('.window');
     for (const focus of [true, false]) {
       expect((await writingSurfacePixels(page)).cornerIsSurface).toBe(!focus);
-      await page.keyboard.press('Meta+Shift+F');
+      await page.keyboard.press('ControlOrMeta+Shift+F');
       expect(await seekLayoutTransition(page, 0)).toBe(true);
       expect((await writingSurfacePixels(page, true)).cornerIsSurface).toBe(
         !focus,

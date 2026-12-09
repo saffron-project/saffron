@@ -22,4 +22,4 @@
 
 ## 性能用例
 
-`app.spec.ts` 的 `full host 100k-character input` 使用实际外壳、编辑器宿主、内置 Worker 和内存后端：输入会经过 `markDirty`、正文序列化、状态更新和自动保存。分别在中部和末尾输入，断言 p95 与正文落盘，并将样本附到 Playwright 测试报告。回归环境和发布前原生核验的区别见 `docs/develop.md` §测试。
+`app.spec.ts` 的 `full host 100k-character input` 使用实际外壳、编辑器宿主、内置 Worker 和内存后端：输入会经过 `markDirty`、状态更新、300 ms 内容通知与自动保存；正文序列化在内容通知或保存快照需要时执行。分别在中部和末尾输入，断言 p95 与正文落盘，并将样本附到 Playwright 测试报告。Linux CI 在 Xvfb 中设置 `SAFFRON_HEADED_WEBKIT=1`，只让 Playwright WebKit 项目以 headed 模式获得可靠帧调度；其他平台和 Chromium 不受影响。回归环境和发布前原生核验的区别见 `docs/develop.md` §测试。

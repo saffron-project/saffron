@@ -1,4 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
+
+const headedWebkit = process.env.SAFFRON_HEADED_WEBKIT === '1';
 export default defineConfig({
   testDir: 'tests',
   testMatch: '**/*.spec.ts',
@@ -23,6 +25,7 @@ export default defineConfig({
       use: {
         ...devices['Desktop Safari'],
         viewport: { width: 1440, height: 960 },
+        headless: !headedWebkit,
       },
     },
   ],

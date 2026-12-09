@@ -21,7 +21,7 @@ jobs:
           cache: pnpm
       - name: Install Linux WebView dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev xvfb
       - name: Install tools
         shell: bash
         run: |
@@ -31,5 +31,10 @@ jobs:
       - run: task check
       - run: task build
       - run: pnpm --filter @saffron/frontend exec playwright install --with-deps chromium webkit
-      - run: task e2e
+      - name: Run browser tests
+        if: runner.os != 'Linux'
+        run: task e2e
+      - name: Run browser tests with virtual display
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" env SAFFRON_HEADED_WEBKIT=1 task e2e
       - run: task e2e:server

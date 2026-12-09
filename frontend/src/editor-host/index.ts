@@ -28,6 +28,7 @@ interface Tracked extends Doc {
   inFlight?: Promise<void>;
   isNew?: boolean;
   error?: SaffronError;
+  captureFailed?: boolean;
 }
 export type SaveStatus =
   | { kind: 'saved' | 'saving' | 'paused' }
@@ -46,7 +47,8 @@ export function createEditorHost(
     records = new Map<string, Tracked>();
   let active: Tracked | undefined,
     instance: EditorInstance | undefined,
-    container: HTMLElement | undefined;
+    container: HTMLElement | undefined,
+    renderedRecord: Tracked | undefined;
   let editorId = 'saffron.editor',
     editorIdentity = '',
     generation = 0,
@@ -57,7 +59,9 @@ export function createEditorHost(
   ) => Promise<string | undefined> = async () => undefined;
   const currentListeners = new Set<(article: ArticleRef | null) => void>(),
     contentListeners = new Set<(article: Article) => void>();
-  let contentTimer: ReturnType<typeof setTimeout>;
+  let contentTimer: ReturnType<typeof setTimeout>,
+    publishedStatus: SaveStatus = { kind: 'saved' },
+    publishedConflict: string | null = null;
   const report = (error: unknown) => {
     errors.set({
       pluginId: editorId,
@@ -97,11 +101,16 @@ export function createEditorHost(
           ),
         }
       : null;
-  const content = (): Article | null =>
-    active ? { ...ref()!, meta: fullMeta(active), body: active.body } : null;
+  const content = (): Article | null => {
+    if (active) captureBody(active);
+    return active
+      ? { ...ref()!, meta: fullMeta(active), body: active.body }
+      : null;
+  };
   function emitContent() {
-    const article = content();
-    if (article) for (const cb of contentListeners) cb(article);
+    if (!active || captureBody(active)) return;
+    const article = { ...ref()!, meta: fullMeta(active), body: active.body };
+    for (const cb of contentListeners) cb(article);
   }
   function publish() {
     const r =
@@ -110,16 +119,27 @@ export function createEditorHost(
         : [...records.values()].find(
             (r) => r.state === 'failed' || r.state === 'paused',
           );
-    status.set(
-      !r
-        ? { kind: 'saved' }
-        : r.state === 'failed'
-          ? { kind: 'failed', error: r.error! }
-          : r.state === 'paused'
-            ? { kind: 'paused' }
-            : { kind: 'saving' },
-    );
-    conflict.set(active?.state === 'paused' ? { path: active.path } : null);
+    const nextStatus: SaveStatus = !r
+      ? { kind: 'saved' }
+      : r.state === 'failed'
+        ? { kind: 'failed', error: r.error! }
+        : r.state === 'paused'
+          ? { kind: 'paused' }
+          : { kind: 'saving' };
+    if (
+      nextStatus.kind !== publishedStatus.kind ||
+      (nextStatus.kind === 'failed' &&
+        (publishedStatus.kind !== 'failed' ||
+          nextStatus.error !== publishedStatus.error))
+    ) {
+      publishedStatus = nextStatus;
+      status.set(nextStatus);
+    }
+    const conflictPath = active?.state === 'paused' ? active.path : null;
+    if (conflictPath !== publishedConflict) {
+      publishedConflict = conflictPath;
+      conflict.set(conflictPath ? { path: conflictPath } : null);
+    }
   }
   function schedule(r: Tracked, ms = 1000) {
     if (r.timer || r.state === 'paused') return;
@@ -136,14 +156,32 @@ export function createEditorHost(
     clearTimeout(contentTimer);
     contentTimer = setTimeout(emitContent, 300);
   }
+  function captureBody(r: Tracked): SaffronError | undefined {
+    if (!instance || renderedRecord !== r) return;
+    try {
+      r.body = instance.getBody();
+      r.captureFailed = false;
+    } catch (e) {
+      r.captureFailed = true;
+      return normalizeError(e);
+    }
+  }
   function capture(r: Tracked) {
-    if (active !== r || !instance) return;
-    r.body = instance.getBody();
-    r.saveState = instance.saveState();
-    r.cursor = instance.getCursor();
+    if (!instance || renderedRecord !== r) return;
+    captureBody(r);
+    try {
+      r.saveState = instance.saveState();
+    } catch {
+      /* reported */
+    }
+    try {
+      r.cursor = instance.getCursor();
+    } catch {
+      /* reported */
+    }
   }
   async function remember(r = active) {
-    if (!r || active !== r || !instance) return;
+    if (!r || active !== r || !instance || renderedRecord !== r) return;
     const path = r.path,
       cursor = instance.getCursor(),
       library = await b.workspace.current();
@@ -162,8 +200,19 @@ export function createEditorHost(
     }
     if (r.state === 'clean') return;
     if (r.state === 'paused' && !mine) fail('conflict');
+    const captureError = captureBody(r);
     clearTimeout(r.timer);
     r.timer = undefined;
+    if (captureError || r.captureFailed) {
+      r.error =
+        captureError ||
+        r.error ||
+        normalizeError(new Error('Editor serialization failed'));
+      r.state = 'failed';
+      schedule(r, [1000, 2000, 5000, 10000][Math.min(r.retry++, 3)]);
+      publish();
+      throw r.error;
+    }
     const revision = r.revision,
       externalVersion = r.externalVersion,
       ops = r.metaOps.slice(),
@@ -233,16 +282,23 @@ export function createEditorHost(
     if (failure?.status === 'rejected') throw failure.reason;
   }
   function load(r: Tracked) {
-    if (active !== r) return;
+    if (active !== r || !instance) return;
+    renderedRecord = undefined;
     try {
-      instance?.load(
+      instance.load(
         { path: r.path, body: r.body, meta: fullMeta(r) },
         r.saveState,
       );
-      if (r.cursor !== undefined) instance?.setCursor(r.cursor);
+      renderedRecord = r;
     } catch {
       /* protect reports the plugin error and retains the tracked document */
     }
+    if (renderedRecord === r && r.cursor !== undefined)
+      try {
+        instance.setCursor(r.cursor);
+      } catch {
+        /* reported */
+      }
     publish();
   }
   async function openArticle(
@@ -270,6 +326,7 @@ export function createEditorHost(
       capture(previous);
       await remember(previous);
       if (request !== generation) return;
+      if (previous.captureFailed && renderedRecord === previous) return;
     }
     if (request !== generation) return;
     let r = records.get(path);
@@ -343,6 +400,7 @@ export function createEditorHost(
     await flush().catch(() => {});
     if (request !== editorGeneration) return;
     if (active) capture(active);
+    if (active?.captureFailed && renderedRecord === active) return;
     const cursor = active?.cursor;
     try {
       instance?.destroy();
@@ -350,28 +408,23 @@ export function createEditorHost(
       /* reported */
     }
     instance = undefined;
+    renderedRecord = undefined;
     editorId = id;
     editorIdentity = identity;
     const host: EditorHost = {
       container,
       markDirty() {
-        if (active && instance)
-          try {
-            active.body = instance.getBody();
-            changed(active);
-          } catch {
-            /* do not replace the last good body */
-          }
+        if (active && renderedRecord === active) changed(active);
       },
       setMeta(key, value) {
-        if (!active) return;
+        if (!active || renderedRecord !== active) return;
         active.metaOps = active.metaOps.filter((op) => op.key !== key);
         active.metaOps.push({ op: 'set', key, value });
         changed(active);
       },
       titleCommitted(title) {
         const r = active;
-        if (!r?.isNew || !title.trim()) return;
+        if (!r || renderedRecord !== r || !r.isNew || !title.trim()) return;
         r.isNew = false;
         const clean = title
           // biome-ignore lint/suspicious/noControlCharactersInRegex: reject control characters in filesystem names.
@@ -385,7 +438,8 @@ export function createEditorHost(
       },
       resolveImage(value) {
         if (/^https?:|^data:/.test(value)) return value;
-        if (!active) return '';
+        const rendered = renderedRecord;
+        if (!rendered) return '';
         let decoded: string;
         try {
           decoded = decodeURIComponent(value);
@@ -394,7 +448,7 @@ export function createEditorHost(
         }
         // biome-ignore lint/suspicious/noControlCharactersInRegex: reject control characters in resource references.
         if (/^[a-z0-9]+:|^[/\\]|[\x00-\x1f\\]/i.test(decoded)) return '';
-        const parts = active.path.split('/').slice(0, -1);
+        const parts = rendered.path.split('/').slice(0, -1);
         for (const part of decoded.split('/')) {
           if (part === '..') {
             if (!parts.length) return '';
@@ -406,7 +460,7 @@ export function createEditorHost(
           : '';
       },
       async drop(files) {
-        const article = ref();
+        const article = active && renderedRecord === active ? ref() : null;
         if (!article) return;
         try {
           return await drop(files, article);
@@ -524,6 +578,7 @@ export function createEditorHost(
     if (active === r) {
       generation++;
       active = undefined;
+      renderedRecord = undefined;
       try {
         instance?.load({ path: '', body: '', meta: {} });
       } catch {
@@ -580,6 +635,7 @@ export function createEditorHost(
       }
       records.clear();
       active = undefined;
+      renderedRecord = undefined;
       try {
         instance?.load({ path: '', body: '', meta: {} });
       } catch {
@@ -589,9 +645,8 @@ export function createEditorHost(
       publish();
     },
     insertMarkdown(md: string) {
-      if (!instance || !active) return;
+      if (!instance || !active || renderedRecord !== active) return;
       instance.insertMarkdown(md);
-      active.body = instance.getBody();
       changed(active);
     },
     async resolveConflict(choice: 'disk' | 'mine') {

@@ -16,7 +16,7 @@ interface Tracked {
   rootEpoch: number;         // 打开时的文章库代际
   writeToken: string;        // 打开时取得的文件身份令牌，随 document:moved 迁移
   baseHash: string;          // 编辑器内容所基于的磁盘版本，随保存成功与 meta-changed 更新
-  body: string;              // 最新正文（含未保存改动）
+  body: string;              // 最近一次成功捕获的正文（含已捕获的未保存改动）
   baseMeta: Record<string, unknown>; // baseHash 对应磁盘版本的完整 meta；FullMeta 由它应用 metaOps 得到
   metaOps: MetaOp[];         // 尚未写入的元数据操作
   revision: number;          // 正文或元数据每次变脏时递增
@@ -35,6 +35,7 @@ interface Tracked {
 }
 ```
 
+- 当前编辑器可能延迟到 300 ms 内容通知、保存快照、切换或显式读取时才序列化正文，以减少每次按键的全量序列化；这些消费边界必须捕获当时正文。编辑器插件 `load()` 未成功前，宿主不得把仍显示的旧文档内容、元数据、标题或拖放结果归属到新文章记录。正文序列化失败时保留最近一次成功捕获的正文并报告插件错误；若当前编辑器仍渲染该文章，切换文章或替换编辑器必须推迟到捕获成功，避免销毁唯一可见副本。
 - 文章切走后只要还有未保存内容（`dirty` / `failed` / `paused`），记录就保留，`document.close` 推迟到保存成功或冲突解决之后，外部修改监视因此不中断。背景文章的正文保存在记录中，后台保存直接用它，不需要重新打开编辑器。
 - 干净的记录只保留 `saveState` 缓存（最多 10 篇，最久未用的先清除，脏记录不参与清除）。
 - 重新打开有脏记录的文章时，编辑器载入记录中的正文与 `saveState`（撤销历史保留，ED-5），而不是磁盘内容。
@@ -91,7 +92,7 @@ export function onDidChangeContent(cb): () => void;    // 合并 300 ms
 - 同一篇文章同一时间最多一个保存请求；请求进行中又变脏时，`state` 保持 `saving`，结束后比较最新 `revision` 与快照 `revision`，不同则立即再计划一次。
 - 只有正文调用过 `markDirty` 或元数据调用过 `setMeta` 的文章才会保存，打开后未编辑的文章不写回磁盘（ED-3）。
 - 保存成功后：`baseHash` 更新为返回的新哈希，`baseMeta` 更新为返回的实际写入 `meta`。若最新 `revision` 等于快照 `revision`，清空 `metaOps` 并置为 `clean`；否则保留当前 `metaOps` 并置为 `dirty`，立即再计划保存（`set` / `delete` 重复应用是幂等的）。不是当前文章且没有未保存内容的，`document.close` 并只保留 `saveState` 缓存。
-- 失败（SV-2）：记录置为 `failed`，按 1、2、5、10、10……秒重试直到成功或冲突；切换文章不中断重试。`status` 汇总全部跟踪记录：当前文章的状态优先，否则任一背景记录为 `failed` 时整体显示 `failed`。
+- 失败（SV-2）：记录置为 `failed`，按 1、2、5、10、10……秒重试直到成功或冲突；切换文章不中断重试。正文序列化失败时不得用旧正文生成保存快照，也不得把记录置为 `clean`；同样进入 `failed` 并按退避重试。`status` 汇总全部跟踪记录：当前文章的状态优先，否则任一背景记录为 `failed` 时整体显示 `failed`。
 
 ### flush 与退出前保存
 
