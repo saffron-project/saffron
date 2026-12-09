@@ -53,7 +53,7 @@ export function restorePanel(panelKey: string): void;        // 外置窗口关�
 
 ## 核心命令的实现
 
-`commands` 只提供注册表、快捷键分发与弹出框。`core.*` 命令全部由 `shell` 在启动时注册并实现；需要打开或保存文章时调用 `editor-host` 的公开接口，需要文件操作时调用 `bridge.workspace`，需要布局时直接修改自身状态。`core.openLibrary` 的流程为：先 `platform.pickFolder`，取消时完全中止；选中新目录后 `editorHost.flushAll()`，有保存失败或冲突时中止并通知；成功后 `editorHost.closeLibrary()`、`workspace.open`、写入 `appstate.library`，写作区进入未打开文章状态。`core.newArticle` / `core.newFolder` 按 `commands` Spec 的目录规则调用 `workspace`，新建文章后 `editorHost.openArticle(path, { isNew: true })`；新建文件夹时以空名称调用 `workspace.createDir`，由 workspace 生成唯一的「未命名」名称，随后选中新文件夹并进入内联重命名，输入框预填该默认名称并全选。
+`commands` 只提供注册表、快捷键分发与弹出框。`core.*` 命令全部由 `shell` 在启动时注册并实现；需要打开或保存文章时调用 `editor-host` 的公开接口，需要文件操作时调用 `bridge.workspace`，需要布局时直接修改自身状态。`core.openLibrary` 的流程为：先 `platform.pickFolder`，取消时完全中止；选中新目录后 `editorHost.flushAll()`，有保存失败或冲突时中止并通知；成功后 `editorHost.closeLibrary()`、`workspace.open`、写入 `appstate.library`，写作区进入未打开文章状态。`core.newArticle` / `core.newFolder` 按 `commands` Spec 的目录规则调用 `workspace`，新建文章后 `editorHost.openArticle(path, { isNew: true })`；新建文件夹时以空名称调用 `workspace.createDir`，随后按 `docs/design.md` §B2 选中新文件夹并进入预填名称的内联重命名。
 
 ## 布局状态（UI-1、UI-2）
 
