@@ -118,6 +118,13 @@ async function evalApp(page: any, body: string) {
     `(async()=>{const {backend}=await import('/src/bridge/index.ts');const {editorHost}=await import('/src/editor-host/index.ts');${body}})()`,
   );
 }
+async function waitForUpdateCheckComplete(page: Page) {
+  await expect
+    .poll(() =>
+      evalApp(page, 'return backend.app.updateStatus().then((s)=>s.state)'),
+    )
+    .toBe('up-to-date');
+}
 async function writingSurfacePixels(page: Page, transitioning = false) {
   const frame = await page.evaluate((transitioning) => {
     const writing = document.querySelector('.writing')!;
@@ -626,6 +633,7 @@ test('application update channel and custom source are configurable', async ({
   page,
 }) => {
   await page.goto('/');
+  await waitForUpdateCheckComplete(page);
   await expect
     .poll(() => evalApp(page, 'return backend.control.updateActions().length'))
     .toBe(1);
@@ -652,6 +660,7 @@ test('application update channel and custom source are configurable', async ({
   await expect
     .poll(() => evalApp(page, 'return backend.control.updateActions().length'))
     .toBe(2);
+  await waitForUpdateCheckComplete(page);
 
   await updateGroup.getByRole('button', { name: '自定义' }).click();
   const sourceUrl = updateGroup.getByRole('textbox', { name: '更新地址' });
@@ -685,6 +694,55 @@ test('application update channel and custom source are configurable', async ({
       ),
     )
     .toBe('default');
+});
+test('invalid update source input keeps the edit draft until corrected', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await waitForUpdateCheckComplete(page);
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  const updateGroup = page.locator('.sgroup').filter({
+    has: page.getByRole('heading', { name: '更新', exact: true }),
+  });
+  await updateGroup.getByRole('button', { name: '自定义' }).click();
+  const sourceUrl = updateGroup.getByRole('textbox', { name: '更新地址' });
+  await sourceUrl.fill('ftp://example.com/update.json');
+  await sourceUrl.press('Tab');
+  await expect(sourceUrl).toHaveValue('ftp://example.com/update.json');
+
+  await updateGroup.getByRole('button', { name: '预发布版' }).click();
+  await expect(
+    updateGroup.getByRole('button', { name: '预发布版' }),
+  ).toHaveClass(/on/);
+  await expect(sourceUrl).toHaveValue('ftp://example.com/update.json');
+  await expect
+    .poll(() =>
+      evalApp(
+        page,
+        "return backend.settings.getAll('core').then(s=>s['update.source'])",
+      ),
+    )
+    .toBeUndefined();
+
+  await sourceUrl.fill('https://updates.example.com/{{channel}}/update.json');
+  await sourceUrl.press('Tab');
+  await expect
+    .poll(() =>
+      evalApp(
+        page,
+        "return backend.settings.getAll('core').then(s=>JSON.stringify(s['update.source']))",
+      ),
+    )
+    .toBe(
+      JSON.stringify({
+        channel: 'nightly',
+        mode: 'custom',
+        url: 'https://updates.example.com/{{channel}}/update.json',
+      }),
+    );
+  await expect
+    .poll(() => evalApp(page, 'return backend.control.updateActions().length'))
+    .toBe(2);
 });
 test('Linux package installations only offer the release page', async ({
   page,

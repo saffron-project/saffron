@@ -52,6 +52,8 @@ let marketScroll = 0;
 let spage = $state<HTMLDivElement>();
 let proxyDraft = $state<ProxyConfig | null>(null);
 let updateSourceDraft = $state<UpdateSource | null>(null);
+let updateSourceWriteSerial = 0;
+let updateSourceWrites: Promise<boolean> = Promise.resolve(true);
 
 const page = $derived(
   $settingsPages.find((p) => p.pluginId === $shellState.settingsPage),
@@ -217,21 +219,30 @@ function recheckAfterUpdateSourceChange() {
   )
     void checkForUpdates();
 }
-function persistUpdateSource(next: UpdateSource, draft?: UpdateSource) {
-  void set('update.source', next).then((ok) => {
+function stageUpdateSourceDraft(next: UpdateSource) {
+  updateSourceWriteSerial += 1;
+  updateSourceDraft = next;
+  return updateSourceWriteSerial;
+}
+function persistUpdateSource(next: UpdateSource) {
+  const serial = stageUpdateSourceDraft(next);
+  const write = updateSourceWrites.then(() => set('update.source', next));
+  updateSourceWrites = write;
+  void write.then((ok) => {
     if (!ok) return;
-    if (!draft || updateSourceDraft === draft) updateSourceDraft = null;
-    recheckAfterUpdateSourceChange();
+    if (serial === updateSourceWriteSerial) {
+      updateSourceDraft = null;
+      recheckAfterUpdateSourceChange();
+    }
   });
 }
 function setUpdateChannel(channel: UpdateSource['channel']) {
   if (updateSource.channel === channel) return;
   const next = { ...updateSource, channel };
   if (next.mode === 'custom' && !next.url?.trim()) {
-    updateSourceDraft = next;
+    stageUpdateSourceDraft(next);
     return;
   }
-  updateSourceDraft = null;
   persistUpdateSource(next);
 }
 function setUpdateSourceMode(mode: UpdateSource['mode']) {
@@ -239,10 +250,9 @@ function setUpdateSourceMode(mode: UpdateSource['mode']) {
   const next =
     mode === 'custom' ? { ...updateSource, mode } : { ...savedUpdateSource, mode };
   if (mode === 'custom' && !next.url?.trim()) {
-    updateSourceDraft = next;
+    stageUpdateSourceDraft(next);
     return;
   }
-  updateSourceDraft = null;
   persistUpdateSource(next);
 }
 function updateUpdateSourceUrl(value: string) {
@@ -251,8 +261,7 @@ function updateUpdateSourceUrl(value: string) {
     mode: 'custom' as const,
     url: value.trim(),
   };
-  updateSourceDraft = next;
-  persistUpdateSource(next, next);
+  persistUpdateSource(next);
 }
 const updateText = (u: UpdateStatus | null) => {
   if (!u) return '';
@@ -526,7 +535,7 @@ function versionLine(entry: MarketEntry) {
         <div class="srow"><span class="lbl">{t('settings.updateChannel')}</span><div class="seg">{#each [{ value: 'stable', label: t('settings.channelStable') }, { value: 'nightly', label: t('settings.channelNightly') }] as item}<button class:on={updateSource.channel === item.value} onclick={() => setUpdateChannel(item.value as UpdateSource['channel'])}>{item.label}</button>{/each}</div></div>
         <div class="srow"><span class="lbl">{t('settings.updateSource')}</span><div class="seg">{#each [{ value: 'default', label: t('settings.sourceDefault') }, { value: 'custom', label: t('settings.sourceCustom') }] as item}<button class:on={updateSource.mode === item.value} onclick={() => setUpdateSourceMode(item.value as UpdateSource['mode'])}>{item.label}</button>{/each}</div></div>
         {#if updateSource.mode === 'custom'}
-          <div class="srow"><span class="lbl">{t('settings.updateSourceUrl')}</span><input class="input setting-input" aria-label={t('settings.updateSourceUrl')} value={updateSource.url || ''} placeholder="https://example.com/update.json" onchange={(e) => updateUpdateSourceUrl(e.currentTarget.value)} /></div>
+          <div class="srow"><span class="lbl">{t('settings.updateSourceUrl')}</span><input class="input setting-input" aria-label={t('settings.updateSourceUrl')} value={updateSource.url || ''} placeholder={'https://example.com/{{channel}}/update.json'} onchange={(e) => updateUpdateSourceUrl(e.currentTarget.value)} /></div>
         {/if}
       </section>
 

@@ -17,8 +17,34 @@ import type {
   PluginInfo,
   SaveRequest,
   TreeNode,
+  UpdateSource,
   UpdateStatus,
 } from './types';
+
+function validUpdateSource(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const source = value as Partial<UpdateSource>;
+  if (!['stable', 'nightly'].includes(source.channel || '')) return false;
+  if (!['default', 'custom'].includes(source.mode || '')) return false;
+  if (source.url !== undefined && typeof source.url !== 'string') return false;
+  const raw = source.url || '';
+  if (source.mode === 'custom' && !raw.trim()) return false;
+  if (!raw) return true;
+  const trimmed = raw.trim();
+  if (trimmed !== raw || /\s/.test(trimmed)) return false;
+  try {
+    const url = new URL(trimmed);
+    return (
+      ['http:', 'https:'].includes(url.protocol) &&
+      !!url.host &&
+      !url.username &&
+      !url.password &&
+      !url.hash
+    );
+  } catch {
+    return false;
+  }
+}
 export function createMemoryBackend(
   seed: MemorySeed = {},
 ): Backend & { control: MemoryControl } {
@@ -493,6 +519,8 @@ export function createMemoryBackend(
     settings: {
       getAll: async (s) => ({ ...settings[s] }),
       set: async (s, k, v) => {
+        if (s === 'core' && k === 'update.source' && !validUpdateSource(v))
+          fail('invalid');
         settings[s] ??= {};
         settings[s][k] = v;
         emit('settings:changed', { scope: s, key: k, value: v });
