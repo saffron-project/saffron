@@ -65,11 +65,13 @@ func NewBinding(s *Service) *Binding { return &Binding{s} }
 func (s *Service) Close() error      { s.mu.Lock(); defer s.mu.Unlock(); s.stopWatch(); return nil }
 func (s *Service) stopWatch() {
 	if s.stop != nil {
+		s.scanMu.Lock()
 		close(s.stop)
 		if s.watch != nil {
 			s.watch.Close()
 		}
 		<-s.done
+		s.scanMu.Unlock()
 		s.stop = nil
 		s.watch = nil
 	}
@@ -129,6 +131,17 @@ func (s *Service) scanWhenActive(root string, w *fsnotify.Watcher) {
 	defer s.scanMu.Unlock()
 	if !s.scanPaused.Load() {
 		scan(root, w, false)
+	}
+}
+
+func (s *Service) scanWorker(root string, w *fsnotify.Watcher, stop <-chan struct{}, requests <-chan struct{}) {
+	for {
+		select {
+		case <-stop:
+			return
+		case <-requests:
+			s.scanWhenActive(root, w)
+		}
 	}
 }
 
@@ -209,6 +222,8 @@ func (s *Service) monitor(root string, w *fsnotify.Watcher, stop, done chan stru
 	pending := false
 	touched := map[string]fsnotify.Op{}
 	treeAt := time.Time{}
+	scanRequests := make(chan struct{}, 1)
+	go s.scanWorker(root, w, stop, scanRequests)
 	for {
 		select {
 		case <-stop:
@@ -272,7 +287,10 @@ func (s *Service) monitor(root string, w *fsnotify.Watcher, stop, done chan stru
 				}
 				if changed {
 					s.generation.Add(1)
-					go s.scanWhenActive(root, w)
+					select {
+					case scanRequests <- struct{}{}:
+					default:
+					}
 					s.emit("workspace:index-changed", map[string]any{})
 					treeAt = time.Now().Add(200 * time.Millisecond)
 				}
