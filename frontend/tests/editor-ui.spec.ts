@@ -2,11 +2,11 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 
+const modulePath = path
+  .resolve('../plugins/editor-default/src/index.ts')
+  .replaceAll(path.sep, '/');
 const moduleUrl =
-  '/@fs/' +
-  path
-    .resolve('../plugins/editor-default/src/index.ts')
-    .replaceAll(path.sep, '/');
+  '/@fs' + (modulePath.startsWith('/') ? modulePath : `/${modulePath}`);
 async function call(page: any, code: string) {
   return page.evaluate(`(()=>{const {editor}=window.fixture;${code}})()`);
 }
