@@ -1609,10 +1609,9 @@ for (const theme of ['light', 'dark']) {
     );
     const textAlignment = await page.evaluate(() => {
       const textLeft = (element: Element) => {
-        const node = [...element.childNodes].find(
-          (child) =>
-            child.nodeType === Node.TEXT_NODE && child.textContent?.trim(),
-        );
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+        let node = walker.nextNode();
+        while (node && !node.textContent?.trim()) node = walker.nextNode();
         if (!node) return null;
         const range = document.createRange();
         range.selectNodeContents(node);
