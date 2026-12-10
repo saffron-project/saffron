@@ -1494,9 +1494,11 @@ test('keyboard tree focus directs rename and trash to the focused row', async ({
 test('full host 100k-character input p95 stays under 50ms', async ({
   page,
 }, info) => {
+  const regressionProject =
+    process.platform === 'win32' ? 'chromium' : 'webkit';
   test.skip(
-    info.project.name !== 'webkit',
-    'NF-3 browser regression is defined for Playwright WebKit',
+    info.project.name !== regressionProject,
+    'NF-3 browser regression uses Playwright WebKit on macOS/Linux and Chromium on Windows',
   );
   await page.goto('/');
   await evalApp(
@@ -1609,10 +1611,9 @@ for (const theme of ['light', 'dark']) {
     );
     const textAlignment = await page.evaluate(() => {
       const textLeft = (element: Element) => {
-        const node = [...element.childNodes].find(
-          (child) =>
-            child.nodeType === Node.TEXT_NODE && child.textContent?.trim(),
-        );
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+        let node = walker.nextNode();
+        while (node && !node.textContent?.trim()) node = walker.nextNode();
         if (!node) return null;
         const range = document.createRange();
         range.selectNodeContents(node);

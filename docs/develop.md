@@ -38,7 +38,7 @@
 | 界面 | Playwright，Chromium 与 WebKit 内核，`bridge` 换成内存实现 | `docs/design.md` §界面清单 中核心拥有界面的截图基线；外部插件内部界面由对应插件仓库验证；另按 `docs/emphasis.md` §事项列表 第 6 条检查真实画面 | 改动界面时 |
 | 端到端 | Playwright 驱动 Wails server 构建（SP-2 已验证），临时配置目录与文章库 | 各 Spec §测试 中标注「端到端」的用例，含 `docs/specs/frontend/plugin-host.md` §测试插件 的故障隔离与能力用例 | 合并前 |
 | WordPress 契约 | 独立仓库 `saffron-project/saffron-plugin-wordpress` 的 Docker 矩阵 | 该仓库 `docs/spec.md` §测试 | 发布 WordPress 插件前，或修改其 REST 发布行为时 |
-| 性能 | 启动打点；10 万字文档在 Playwright WebKit 中测按键到显示的延迟 | NF-2、NF-3 | 发布前，或改动编辑器时 |
+| 性能 | 启动打点；10 万字文档在 macOS / Linux 的 Playwright WebKit、Windows 的 Playwright Chromium 中测按键到显示的延迟 | NF-2、NF-3 | 发布前，或改动编辑器时 |
 | 原生冒烟 | macOS、Windows、Linux 手工清单 | 多窗口、钥匙串、回收站、在文件管理器中显示、HTML 剪贴板、真实用户粘贴图片、顶栏拖动 / 双击与窗口控制按钮、快捷键 | 发布前 |
 
 Playwright 的 Chromium / WebKit 只是近似回归环境，不是真实的 WKWebView / WebKitGTK / WebView2：NF-1（三平台一致）与 NF-3（输入延迟）最终以发布前的真实 Wails WebView 手工冒烟为准，Playwright 结果只用于回归。
