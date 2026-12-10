@@ -1261,8 +1261,13 @@ test('article selection keeps one moving highlight and can reverse mid-flight', 
   const first = tree.getByRole('button', { name: '春天', exact: true });
   const second = tree.getByRole('button', { name: '第二篇', exact: true });
   const selected = tree.locator('.row.sel');
-  const frame = (time: number) =>
-    highlight.evaluate(async (element, time) => {
+  const frame = async (time: number) => {
+    await expect
+      .poll(() =>
+        highlight.evaluate((element) => element.getAnimations().length),
+      )
+      .toBeGreaterThan(0);
+    return highlight.evaluate(async (element, time) => {
       const [animation] = element.getAnimations();
       if (!animation?.effect) throw new Error('Missing highlight animation');
       animation.pause();
@@ -1278,6 +1283,7 @@ test('article selection keeps one moving highlight and can reverse mid-flight', 
         duration: animation.effect.getTiming().duration,
       };
     }, time);
+  };
   const settle = () =>
     highlight.evaluate(async (element) => {
       for (const animation of element.getAnimations()) animation.finish();
