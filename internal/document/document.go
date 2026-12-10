@@ -79,6 +79,18 @@ func (s *Service) SetRoot(root string) {
 	s.ids = map[string]*identity{}
 }
 func hash(b []byte) string { v := sha256.Sum256(b); return hex.EncodeToString(v[:]) }
+func statIdentity(path string) (os.FileInfo, error) {
+	if runtime.GOOS != "windows" {
+		return os.Stat(path)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return f.Stat()
+}
+
 func token() string {
 	var b [16]byte
 	if _, e := rand.Read(b[:]); e != nil {
@@ -219,46 +231,42 @@ func (p parsed) encode(changed bool) ([]byte, error) {
 	}
 	return []byte(p.bom + front + body), nil
 }
-func read(abs string) ([]byte, os.FileMode, error) {
+func read(abs string) ([]byte, os.FileInfo, error) {
 	f, e := os.Open(abs)
 	if e != nil {
 		c := apperr.IO
 		if os.IsNotExist(e) {
 			c = apperr.NotFound
 		}
-		return nil, 0, apperr.Wrap(c, "cannot open article", e)
+		return nil, nil, apperr.Wrap(c, "cannot open article", e)
 	}
 	defer f.Close()
 	i, e := f.Stat()
 	if e != nil {
-		return nil, 0, apperr.File(e)
+		return nil, nil, apperr.File(e)
 	}
 	if !i.Mode().IsRegular() {
-		return nil, 0, apperr.New(apperr.Invalid, "not a regular file")
+		return nil, nil, apperr.New(apperr.Invalid, "not a regular file")
 	}
 	b, e := io.ReadAll(io.LimitReader(f, 20*1024*1024+1))
 	if e != nil {
-		return nil, 0, apperr.File(e)
+		return nil, nil, apperr.File(e)
 	}
 	if len(b) > 20*1024*1024 {
-		return nil, 0, apperr.Limit(20)
+		return nil, nil, apperr.Limit(20)
 	}
-	return b, i.Mode().Perm(), nil
+	return b, i, nil
 }
 func (s *Service) read(path string, watch bool) (Doc, error) {
 	abs, e := libpath.Resolve(s.root, path)
 	if e != nil {
 		return Doc{}, e
 	}
-	b, _, e := read(abs)
+	b, info, e := read(abs)
 	if e != nil {
 		return Doc{}, e
 	}
 	p := parse(b)
-	info, err := os.Stat(abs)
-	if err != nil {
-		return Doc{}, apperr.File(err)
-	}
 	id := s.ids[path]
 	if id != nil && id.file != nil && !os.SameFile(id.file, info) {
 		s.Removed(path)
@@ -351,7 +359,7 @@ func (s *Service) write(path, abs string, p parsed, changed bool, old []byte, mo
 	}
 	h := hash(data)
 	id.own = h
-	id.file, _ = os.Stat(abs)
+	id.file, _ = statIdentity(abs)
 	if hash(old) != h && parse(old).body == p.body {
 		if len(id.parents) > 128 {
 			id.parents = map[string]string{}
@@ -382,13 +390,14 @@ func (b *Binding) Save(r SaveRequest) (SaveResult, error) {
 	if r.Resolve != "" && r.Resolve != "mine" {
 		return SaveResult{}, apperr.New(apperr.Invalid, "unknown conflict resolution")
 	}
-	old, mode, e := read(abs)
+	old, info, e := read(abs)
 	if e != nil {
 		if apperr.CodeOf(e) == apperr.NotFound {
 			return conflict()
 		}
 		return SaveResult{}, e
 	}
+	mode := info.Mode().Perm()
 	if r.Resolve == "" && hash(old) != r.BaseHash {
 		cur := hash(old)
 		for n := 0; n < 129 && cur != r.BaseHash; n++ {
@@ -468,10 +477,11 @@ func (s *Service) UpdateFrontMatter(path string, edit func(*yaml.Node) error) er
 	if id := s.ids[path]; id != nil && (id.file == nil || !os.SameFile(id.file, info)) {
 		s.Removed(path)
 	}
-	old, mode, e := read(abs)
+	old, info, e := read(abs)
 	if e != nil {
 		return e
 	}
+	mode := info.Mode().Perm()
 	p := parse(old)
 	if p.err != "" {
 		return apperr.New(apperr.Invalid, p.err)
