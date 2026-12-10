@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"saffron/internal/apperr"
 	"saffron/internal/document"
 	"saffron/internal/libpath"
@@ -37,6 +38,7 @@ type IndexEntry struct {
 }
 type Service struct {
 	generation    atomic.Uint64
+	scanMu        sync.Mutex
 	cachedVersion uint64
 	cachedIndex   []IndexEntry
 	titlesMu      sync.Mutex
@@ -107,6 +109,20 @@ func (b *Binding) Open(abs string) (LibraryInfo, error) {
 	go s.monitor(root, w, s.stop, s.done, initial)
 	return LibraryInfo{root, filepath.Base(root)}, nil
 }
+func unwatchDir(w *fsnotify.Watcher, dir string) {
+	if w == nil {
+		return
+	}
+	prefix := dir + string(filepath.Separator)
+	for _, p := range w.WatchList() {
+		if strings.EqualFold(p, dir) || strings.HasPrefix(strings.ToLower(p), strings.ToLower(prefix)) {
+			if err := w.Remove(p); err != nil {
+				slog.Warn("cannot suspend directory watch", "path", p, "error", err)
+			}
+		}
+	}
+}
+
 func scan(root string, w *fsnotify.Watcher, clean bool) {
 	filepath.WalkDir(root, func(p string, d os.DirEntry, e error) error {
 		if e != nil {
@@ -197,7 +213,9 @@ func (s *Service) monitor(root string, w *fsnotify.Watcher, stop, done chan stru
 		case <-tick.C:
 			if pending {
 				pending = false
+				s.scanMu.Lock()
 				next := snapshot(root)
+				s.scanMu.Unlock()
 				changed := false
 				for rel, op := range touched {
 					if op&(fsnotify.Remove|fsnotify.Rename) != 0 {
@@ -233,7 +251,9 @@ func (s *Service) monitor(root string, w *fsnotify.Watcher, stop, done chan stru
 				}
 				if changed {
 					s.generation.Add(1)
+					s.scanMu.Lock()
 					scan(root, w, false)
+					s.scanMu.Unlock()
 					s.emit("workspace:index-changed", map[string]any{})
 					treeAt = time.Now().Add(200 * time.Millisecond)
 				}
@@ -508,7 +528,16 @@ func (b *Binding) Rename(rel, newName string, uniquify bool) (string, error) {
 		} else if !os.IsNotExist(e) {
 			return "", apperr.File(e)
 		}
-		if e = os.Rename(abs, dest); e != nil {
+		if runtime.GOOS == "windows" && info.IsDir() {
+			s.scanMu.Lock()
+			unwatchDir(s.watch, abs)
+			e = os.Rename(abs, dest)
+			scan(s.root, s.watch, false)
+			s.scanMu.Unlock()
+		} else {
+			e = os.Rename(abs, dest)
+		}
+		if e != nil {
 			return "", apperr.File(e)
 		}
 		s.doc.Moved(rel, to)
