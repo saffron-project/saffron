@@ -87,6 +87,18 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 ::selection { background: color-mix(in srgb, var(--accent) 24%, transparent); }
 
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: var(--faint) transparent; }
+}
+
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+
+*::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }
+
+*::-webkit-scrollbar-thumb { background-color: var(--faint); border: 3px solid transparent; border-radius: 8px; background-clip: padding-box; }
+
+*::-webkit-scrollbar-thumb:hover { background-color: var(--muted); }
+
 .ico { width: 24px; height: 24px; display: inline-grid; place-items: center; flex: none; }
 
 .ico svg { width: 18px; height: 18px; display: block; }
@@ -199,9 +211,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 /* Writing area */
 
-.writing { flex: 1; min-width: 0; background: var(--surface); border-radius: 24px; overflow: auto; position: relative; scrollbar-width: none; }
-
-.writing::-webkit-scrollbar { display: none; }
+.writing { flex: 1; min-width: 0; background: var(--surface); border-radius: 24px; overflow: auto; position: relative; }
 
 .doc { max-width: 680px; margin: 0 auto; padding: 60px 30px 120px; box-sizing: content-box; }
 
@@ -313,9 +323,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 .panel .head { padding-left: 10px; }
 
-.panel .scroll { overflow: auto; padding: 5px 10px 0; scrollbar-width: none; min-height: 0; }
-
-.panel .scroll::-webkit-scrollbar { display: none; }
+.panel .scroll { overflow: auto; padding: 5px 10px 0; min-height: 0; }
 
 .records { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 15px; }
 
@@ -592,6 +600,13 @@ html.theme-switching, html.theme-switching *, html.theme-switching *::before, ht
   transition-duration: 280ms !important;
   transition-timing-function: var(--motion-ease) !important;
   transition-delay: 0ms !important;
+}
+
+html.theme-switching *::-webkit-scrollbar-thumb {
+  transition-property: background-color;
+  transition-duration: 280ms;
+  transition-timing-function: var(--motion-ease);
+  transition-delay: 0ms;
 }
 
 @keyframes menu-in {

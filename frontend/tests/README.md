@@ -6,7 +6,8 @@
 | --- | --- | --- |
 | `frontend/tests/app.spec.ts` | 真实宿主、Worker、外置窗口、发布、布局、性能与截图回归 | 修改宿主、插件交互或界面流程时 |
 | `frontend/tests/editor-ui.spec.ts` | 编辑器语法输入、表格、光标、异步图片与代码工具 | 修改编辑器交互时 |
-| `frontend/tests/app.spec.ts-snapshots/` | macOS 上 Chromium / WebKit 的深浅色像素基线 | 改变对应界面的视觉或核验截图差异时 |
+| `frontend/tests/scrollbars.spec.ts` | 写作区与设置页滚动条的主题、尺寸与像素基线 | 修改滚动条、写作区或设置页滚动行为时 |
+| `frontend/tests/app.spec.ts-snapshots/`、`frontend/tests/scrollbars.spec.ts-snapshots/` | macOS 上 Chromium / WebKit 的深浅色像素基线 | 改变对应界面的视觉或核验截图差异时 |
 | `frontend/tests/editor-host.test.ts` | 保存、切换与冲突交错 | 修改文章生命周期时 |
 | `frontend/tests/editor.test.ts` | Markdown 原文和语义往返 | 修改编辑器解析或序列化时 |
 | `frontend/tests/bridge.test.ts`、`frontend/tests/commands.test.ts` | 桥接与命令契约 | 修改对应模块时 |

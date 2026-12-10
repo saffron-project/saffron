@@ -86,6 +86,34 @@ button {
   background: color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--faint) transparent;
+  }
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--faint);
+  border: 3px solid transparent;
+  border-radius: 8px;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--muted);
+}
+
 .ico {
   width: 24px;
   height: 24px;
@@ -453,11 +481,6 @@ button {
   border-radius: 24px;
   overflow: auto;
   position: relative;
-  scrollbar-width: none;
-}
-
-.writing::-webkit-scrollbar {
-  display: none;
 }
 
 .doc {
@@ -825,12 +848,7 @@ button {
 .panel .scroll {
   overflow: auto;
   padding: 5px 10px 0;
-  scrollbar-width: none;
   min-height: 0;
-}
-
-.panel .scroll::-webkit-scrollbar {
-  display: none;
 }
 
 .records {
@@ -1792,6 +1810,13 @@ html.theme-switching *::after {
   transition-duration: 280ms !important;
   transition-timing-function: var(--motion-ease) !important;
   transition-delay: 0ms !important;
+}
+
+html.theme-switching *::-webkit-scrollbar-thumb {
+  transition-property: background-color;
+  transition-duration: 280ms;
+  transition-timing-function: var(--motion-ease);
+  transition-delay: 0ms;
 }
 
 @keyframes menu-in {
