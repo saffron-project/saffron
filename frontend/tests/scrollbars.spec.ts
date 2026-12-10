@@ -122,30 +122,35 @@ async function captureScroller(
     animations: 'disabled',
   });
 }
-async function sampleScrollbarThemeTransition(page: Page) {
-  return page.evaluate(
-    () =>
-      new Promise<string[]>((resolve) => {
-        const element = document.querySelector('.writing');
-        const values: string[] = [];
-        let previous = '';
-        const started = performance.now();
-        const sample = () => {
-          const value = element
-            ? getComputedStyle(element)
-                .getPropertyValue('--scrollbar-thumb-color')
-                .trim()
-            : '';
-          if (value && value !== previous) {
-            values.push(value);
-            previous = value;
-          }
-          if (performance.now() - started < 420) requestAnimationFrame(sample);
-          else resolve(values);
-        };
-        sample();
-      }),
-  );
+async function sampleScrollbarThemeTransition(page: Page, theme: string) {
+  return page.evaluate(async (nextTheme) => {
+    const bridgeSpecifier = '/src/bridge/index.ts';
+    const { backend } = (await import(
+      bridgeSpecifier
+    )) as typeof import('../src/bridge/index');
+    const element = document.querySelector('.writing');
+    const values: string[] = [];
+    let previous = '';
+    const started = performance.now();
+    const completion = new Promise<string[]>((resolve) => {
+      const sample = () => {
+        const value = element
+          ? getComputedStyle(element)
+              .getPropertyValue('--scrollbar-thumb-color')
+              .trim()
+          : '';
+        if (value && value !== previous) {
+          values.push(value);
+          previous = value;
+        }
+        if (performance.now() - started < 420) requestAnimationFrame(sample);
+        else resolve(values);
+      };
+      sample();
+    });
+    await backend.settings.set('core', 'theme', nextTheme);
+    return completion;
+  }, theme);
 }
 
 test('article and settings scrollbars follow the active theme', async ({
@@ -167,11 +172,10 @@ test('article and settings scrollbars follow the active theme', async ({
   await expectThemedScrollbar(writing);
   await captureScroller(writing, 'writing-scrollbar', 'light');
 
-  await evalApp(
+  const transitionSamples = await sampleScrollbarThemeTransition(
     page,
-    "await backend.settings.set('core','theme','saffron.theme-dark/dark')",
+    'saffron.theme-dark/dark',
   );
-  const transitionSamples = await sampleScrollbarThemeTransition(page);
   expect(transitionSamples[0]).toBe('rgb(162, 166, 173)');
   expect(transitionSamples.at(-1)).toBe('rgb(94, 97, 104)');
   expect(transitionSamples.length).toBeGreaterThan(2);
