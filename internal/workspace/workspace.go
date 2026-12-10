@@ -39,7 +39,7 @@ type IndexEntry struct {
 type Service struct {
 	generation    atomic.Uint64
 	scanMu        sync.Mutex
-	scanPaused    bool
+	scanPaused    atomic.Bool
 	cachedVersion uint64
 	cachedIndex   []IndexEntry
 	titlesMu      sync.Mutex
@@ -65,11 +65,13 @@ func NewBinding(s *Service) *Binding { return &Binding{s} }
 func (s *Service) Close() error      { s.mu.Lock(); defer s.mu.Unlock(); s.stopWatch(); return nil }
 func (s *Service) stopWatch() {
 	if s.stop != nil {
+		s.scanMu.Lock()
 		close(s.stop)
 		if s.watch != nil {
 			s.watch.Close()
 		}
 		<-s.done
+		s.scanMu.Unlock()
 		s.stop = nil
 		s.watch = nil
 	}
@@ -124,15 +126,30 @@ func unwatchDir(w *fsnotify.Watcher, dir string) {
 	}
 }
 
-func (s *Service) renameWatchedDir(from string, rename func() error) error {
+func (s *Service) scanWhenActive(root string, w *fsnotify.Watcher) {
 	s.scanMu.Lock()
-	s.scanPaused = true
-	s.scanMu.Unlock()
-	defer func() {
-		s.scanMu.Lock()
-		s.scanPaused = false
-		s.scanMu.Unlock()
-	}()
+	defer s.scanMu.Unlock()
+	if !s.scanPaused.Load() {
+		scan(root, w, false)
+	}
+}
+
+func (s *Service) scanWorker(root string, w *fsnotify.Watcher, stop <-chan struct{}, requests <-chan struct{}) {
+	for {
+		select {
+		case <-stop:
+			return
+		case <-requests:
+			s.scanWhenActive(root, w)
+		}
+	}
+}
+
+func (s *Service) renameWatchedDir(from string, rename func() error) error {
+	s.scanPaused.Store(true)
+	defer s.scanPaused.Store(false)
+	s.scanMu.Lock()
+	defer s.scanMu.Unlock()
 	unwatchDir(s.watch, from)
 	err := rename()
 	scan(s.root, s.watch, false)
@@ -205,6 +222,8 @@ func (s *Service) monitor(root string, w *fsnotify.Watcher, stop, done chan stru
 	pending := false
 	touched := map[string]fsnotify.Op{}
 	treeAt := time.Time{}
+	scanRequests := make(chan struct{}, 1)
+	go s.scanWorker(root, w, stop, scanRequests)
 	for {
 		select {
 		case <-stop:
@@ -228,16 +247,10 @@ func (s *Service) monitor(root string, w *fsnotify.Watcher, stop, done chan stru
 			pending = true
 		case <-tick.C:
 			if pending {
-				s.scanMu.Lock()
-				paused := s.scanPaused
-				var next map[string]string
-				if !paused {
-					next = snapshot(root)
-				}
-				s.scanMu.Unlock()
-				if paused {
+				if s.scanPaused.Load() {
 					continue
 				}
+				next := snapshot(root)
 				pending = false
 				changed := false
 				for rel, op := range touched {
@@ -274,11 +287,10 @@ func (s *Service) monitor(root string, w *fsnotify.Watcher, stop, done chan stru
 				}
 				if changed {
 					s.generation.Add(1)
-					s.scanMu.Lock()
-					if !s.scanPaused {
-						scan(root, w, false)
+					select {
+					case scanRequests <- struct{}{}:
+					default:
 					}
-					s.scanMu.Unlock()
 					s.emit("workspace:index-changed", map[string]any{})
 					treeAt = time.Now().Add(200 * time.Millisecond)
 				}
