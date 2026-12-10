@@ -290,9 +290,10 @@ const updateText = (u: UpdateStatus | null) => {
 const updateBusy = (u: UpdateStatus | null) =>
   ['checking', 'downloading', 'verifying', 'installing'].includes(u?.state || '');
 async function openReleasePage() {
+  const tag = updateSource.channel === 'nightly' ? 'nightly' : 'stable';
   try {
     await backend.platform.openExternal(
-      'https://github.com/saffron-project/saffron/releases/latest',
+      `https://github.com/saffron-project/saffron/releases/tag/${tag}`,
     );
   } catch (e) {
     report(e);

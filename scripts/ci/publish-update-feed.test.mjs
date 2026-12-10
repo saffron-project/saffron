@@ -28,10 +28,16 @@ const assetNames = [
   'saffron_nightly_linux_arm64.AppImage',
   'saffron_nightly_linux_arm64.deb',
   'saffron_nightly_linux_arm64.rpm',
+  'saffron_stable_windows_x86_64-setup.exe',
   'saffron_stable_windows_x86_64-update.zip',
+  'saffron_stable_macos_arm64.dmg',
   'saffron_stable_macos_arm64-update.zip',
   'saffron_stable_linux_x86_64.AppImage',
+  'saffron_stable_linux_x86_64.deb',
+  'saffron_stable_linux_x86_64.rpm',
   'saffron_stable_linux_arm64.AppImage',
+  'saffron_stable_linux_arm64.deb',
+  'saffron_stable_linux_arm64.rpm',
   'SHA256SUMS.txt',
   'update.json',
 ];
@@ -191,6 +197,12 @@ shellTest(
       .split('\n')
       .filter((line) => line.startsWith('gh release upload'));
     assert.equal(uploads.length, 2);
+    assert.equal(
+      uploads[0].includes('saffron_stable_windows_x86_64-setup.exe'),
+      true,
+    );
+    assert.equal(uploads[0].includes('saffron_stable_macos_arm64.dmg'), true);
+    assert.equal(uploads[0].includes('saffron_stable_linux_arm64.deb'), true);
     assert.equal(
       uploads[0].includes('saffron_stable_windows_x86_64-update.zip'),
       true,

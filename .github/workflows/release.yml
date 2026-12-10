@@ -197,6 +197,10 @@ jobs:
     name: Publish GitHub Release
     needs: [plan, build]
     runs-on: ubuntu-24.04
+    concurrency:
+      group: release-publish
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: write
     steps:
@@ -263,7 +267,7 @@ jobs:
                   raise SystemExit(f'{filename} top-level entries {sorted(top_level)} != {sorted(wanted)}')
           print('update payload layout ok')
           PY
-      - name: Stage signed stable update feed
+      - name: Stage signed stable release feed
         if: needs.plan.outputs.stable == 'true'
         shell: bash
         env:
@@ -274,10 +278,21 @@ jobs:
           set -euo pipefail
           node scripts/ci/build-update-manifest.mjs release-assets "$UPDATE_VERSION" stable "$PACKAGE_VERSION"
           mkdir -p stable-feed
-          for asset in windows_x86_64-update.zip macos_arm64-update.zip linux_x86_64.AppImage linux_arm64.AppImage; do
+          for asset in \
+            windows_x86_64-setup.exe \
+            windows_x86_64-update.zip \
+            macos_arm64.dmg \
+            macos_arm64-update.zip \
+            linux_x86_64.AppImage \
+            linux_x86_64.deb \
+            linux_x86_64.rpm \
+            linux_arm64.AppImage \
+            linux_arm64.deb \
+            linux_arm64.rpm; do
             cp "release-assets/saffron_${PACKAGE_VERSION}_${asset}" "stable-feed/saffron_stable_${asset}"
           done
           node scripts/ci/build-update-manifest.mjs stable-feed "$UPDATE_VERSION" stable stable
+          (cd stable-feed && sha256sum -- * > SHA256SUMS.txt)
       - name: Stage signed nightly release feed
         if: needs.plan.outputs.prerelease == 'true'
         shell: bash

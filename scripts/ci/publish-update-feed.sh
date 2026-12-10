@@ -15,7 +15,7 @@ assets_dir=$5
 case "$channel" in
   stable)
     tag=stable
-    title="Saffron stable update feed"
+    title="Saffron Stable"
     ;;
   nightly)
     tag=nightly
@@ -53,10 +53,17 @@ if [ "$channel" = "nightly" ]; then
   )
 else
   expected=(
+    "saffron_stable_windows_x86_64-setup.exe"
     "saffron_stable_windows_x86_64-update.zip"
+    "saffron_stable_macos_arm64.dmg"
     "saffron_stable_macos_arm64-update.zip"
     "saffron_stable_linux_x86_64.AppImage"
+    "saffron_stable_linux_x86_64.deb"
+    "saffron_stable_linux_x86_64.rpm"
     "saffron_stable_linux_arm64.AppImage"
+    "saffron_stable_linux_arm64.deb"
+    "saffron_stable_linux_arm64.rpm"
+    "SHA256SUMS.txt"
     "update.json"
   )
 fi
@@ -106,9 +113,9 @@ EOF2
   latest_args=(--latest)
 else
   cat > "$notes" <<EOF2
-Stable update feed for Saffron $version.
+Current stable release for Saffron $version.
 
-This release uses fixed asset names so each stable release replaces the previous update payloads. Installers and complete release notes are published in release $source_tag.
+This release uses fixed asset names so each stable release replaces the previous installers and update payloads. Complete release notes are published in release $source_tag.
 EOF2
   latest_args=(--latest=false)
 fi
