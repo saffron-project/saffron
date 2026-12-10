@@ -219,46 +219,42 @@ func (p parsed) encode(changed bool) ([]byte, error) {
 	}
 	return []byte(p.bom + front + body), nil
 }
-func read(abs string) ([]byte, os.FileMode, error) {
+func read(abs string) ([]byte, os.FileInfo, error) {
 	f, e := os.Open(abs)
 	if e != nil {
 		c := apperr.IO
 		if os.IsNotExist(e) {
 			c = apperr.NotFound
 		}
-		return nil, 0, apperr.Wrap(c, "cannot open article", e)
+		return nil, nil, apperr.Wrap(c, "cannot open article", e)
 	}
 	defer f.Close()
 	i, e := f.Stat()
 	if e != nil {
-		return nil, 0, apperr.File(e)
+		return nil, nil, apperr.File(e)
 	}
 	if !i.Mode().IsRegular() {
-		return nil, 0, apperr.New(apperr.Invalid, "not a regular file")
+		return nil, nil, apperr.New(apperr.Invalid, "not a regular file")
 	}
 	b, e := io.ReadAll(io.LimitReader(f, 20*1024*1024+1))
 	if e != nil {
-		return nil, 0, apperr.File(e)
+		return nil, nil, apperr.File(e)
 	}
 	if len(b) > 20*1024*1024 {
-		return nil, 0, apperr.Limit(20)
+		return nil, nil, apperr.Limit(20)
 	}
-	return b, i.Mode().Perm(), nil
+	return b, i, nil
 }
 func (s *Service) read(path string, watch bool) (Doc, error) {
 	abs, e := libpath.Resolve(s.root, path)
 	if e != nil {
 		return Doc{}, e
 	}
-	b, _, e := read(abs)
+	b, info, e := read(abs)
 	if e != nil {
 		return Doc{}, e
 	}
 	p := parse(b)
-	info, err := os.Stat(abs)
-	if err != nil {
-		return Doc{}, apperr.File(err)
-	}
 	id := s.ids[path]
 	if id != nil && id.file != nil && !os.SameFile(id.file, info) {
 		s.Removed(path)
@@ -298,14 +294,14 @@ func (b *Binding) Close(path string) error {
 	}
 	return nil
 }
-func atomicWrite(abs string, data []byte, mode os.FileMode) error {
+func atomicWrite(abs string, data []byte, mode os.FileMode) (os.FileInfo, error) {
 	if len(data) > 20*1024*1024 {
-		return apperr.Limit(20)
+		return nil, apperr.Limit(20)
 	}
 	tmp := filepath.Join(filepath.Dir(abs), "."+filepath.Base(abs)+".saffron-tmp")
 	f, e := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if e != nil {
-		return apperr.File(e)
+		return nil, apperr.File(e)
 	}
 	defer os.Remove(tmp)
 	if e = f.Chmod(mode); e == nil {
@@ -313,6 +309,10 @@ func atomicWrite(abs string, data []byte, mode os.FileMode) error {
 	}
 	if e == nil {
 		e = f.Sync()
+	}
+	var info os.FileInfo
+	if e == nil {
+		info, e = f.Stat()
 	}
 	ce := f.Close()
 	if e == nil {
@@ -322,7 +322,7 @@ func atomicWrite(abs string, data []byte, mode os.FileMode) error {
 		e = os.Rename(tmp, abs)
 	}
 	if e != nil {
-		return apperr.File(e)
+		return nil, apperr.File(e)
 	}
 	if runtime.GOOS != "windows" {
 		d, e := os.Open(filepath.Dir(abs))
@@ -334,14 +334,15 @@ func atomicWrite(abs string, data []byte, mode os.FileMode) error {
 			slog.Warn("directory sync failed after article commit", "error", e)
 		}
 	}
-	return nil
+	return info, nil
 }
 func (s *Service) write(path, abs string, p parsed, changed bool, old []byte, mode os.FileMode) (SaveResult, error) {
 	data, e := p.encode(changed)
 	if e != nil {
 		return SaveResult{}, e
 	}
-	if e = atomicWrite(abs, data, mode); e != nil {
+	written, e := atomicWrite(abs, data, mode)
+	if e != nil {
 		return SaveResult{}, e
 	}
 	id := s.ids[path]
@@ -351,7 +352,7 @@ func (s *Service) write(path, abs string, p parsed, changed bool, old []byte, mo
 	}
 	h := hash(data)
 	id.own = h
-	id.file, _ = os.Stat(abs)
+	id.file = written
 	if hash(old) != h && parse(old).body == p.body {
 		if len(id.parents) > 128 {
 			id.parents = map[string]string{}
@@ -382,13 +383,14 @@ func (b *Binding) Save(r SaveRequest) (SaveResult, error) {
 	if r.Resolve != "" && r.Resolve != "mine" {
 		return SaveResult{}, apperr.New(apperr.Invalid, "unknown conflict resolution")
 	}
-	old, mode, e := read(abs)
+	old, info, e := read(abs)
 	if e != nil {
 		if apperr.CodeOf(e) == apperr.NotFound {
 			return conflict()
 		}
 		return SaveResult{}, e
 	}
+	mode := info.Mode().Perm()
 	if r.Resolve == "" && hash(old) != r.BaseHash {
 		cur := hash(old)
 		for n := 0; n < 129 && cur != r.BaseHash; n++ {
@@ -468,10 +470,11 @@ func (s *Service) UpdateFrontMatter(path string, edit func(*yaml.Node) error) er
 	if id := s.ids[path]; id != nil && (id.file == nil || !os.SameFile(id.file, info)) {
 		s.Removed(path)
 	}
-	old, mode, e := read(abs)
+	old, info, e := read(abs)
 	if e != nil {
 		return e
 	}
+	mode := info.Mode().Perm()
 	p := parse(old)
 	if p.err != "" {
 		return apperr.New(apperr.Invalid, p.err)

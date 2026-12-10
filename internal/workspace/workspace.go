@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"saffron/internal/apperr"
 	"saffron/internal/document"
 	"saffron/internal/libpath"
@@ -37,6 +38,8 @@ type IndexEntry struct {
 }
 type Service struct {
 	generation    atomic.Uint64
+	scanMu        sync.Mutex
+	scanPaused    bool
 	cachedVersion uint64
 	cachedIndex   []IndexEntry
 	titlesMu      sync.Mutex
@@ -107,6 +110,35 @@ func (b *Binding) Open(abs string) (LibraryInfo, error) {
 	go s.monitor(root, w, s.stop, s.done, initial)
 	return LibraryInfo{root, filepath.Base(root)}, nil
 }
+func unwatchDir(w *fsnotify.Watcher, dir string) {
+	if w == nil {
+		return
+	}
+	prefix := dir + string(filepath.Separator)
+	for _, p := range w.WatchList() {
+		if strings.EqualFold(p, dir) || strings.HasPrefix(strings.ToLower(p), strings.ToLower(prefix)) {
+			if err := w.Remove(p); err != nil {
+				slog.Warn("cannot suspend directory watch", "path", p, "error", err)
+			}
+		}
+	}
+}
+
+func (s *Service) renameWatchedDir(from string, rename func() error) error {
+	s.scanMu.Lock()
+	s.scanPaused = true
+	s.scanMu.Unlock()
+	defer func() {
+		s.scanMu.Lock()
+		s.scanPaused = false
+		s.scanMu.Unlock()
+	}()
+	unwatchDir(s.watch, from)
+	err := rename()
+	scan(s.root, s.watch, false)
+	return err
+}
+
 func scan(root string, w *fsnotify.Watcher, clean bool) {
 	filepath.WalkDir(root, func(p string, d os.DirEntry, e error) error {
 		if e != nil {
@@ -196,8 +228,17 @@ func (s *Service) monitor(root string, w *fsnotify.Watcher, stop, done chan stru
 			pending = true
 		case <-tick.C:
 			if pending {
+				s.scanMu.Lock()
+				paused := s.scanPaused
+				var next map[string]string
+				if !paused {
+					next = snapshot(root)
+				}
+				s.scanMu.Unlock()
+				if paused {
+					continue
+				}
 				pending = false
-				next := snapshot(root)
 				changed := false
 				for rel, op := range touched {
 					if op&(fsnotify.Remove|fsnotify.Rename) != 0 {
@@ -233,7 +274,11 @@ func (s *Service) monitor(root string, w *fsnotify.Watcher, stop, done chan stru
 				}
 				if changed {
 					s.generation.Add(1)
-					scan(root, w, false)
+					s.scanMu.Lock()
+					if !s.scanPaused {
+						scan(root, w, false)
+					}
+					s.scanMu.Unlock()
 					s.emit("workspace:index-changed", map[string]any{})
 					treeAt = time.Now().Add(200 * time.Millisecond)
 				}
@@ -468,8 +513,6 @@ func (b *Binding) Rename(rel, newName string, uniquify bool) (string, error) {
 	s := b.s
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	u := s.doc.BeginLibraryMutation()
-	defer u()
 	abs, e := libpath.Resolve(s.root, rel)
 	if e != nil {
 		return "", e
@@ -508,10 +551,23 @@ func (b *Binding) Rename(rel, newName string, uniquify bool) (string, error) {
 		} else if !os.IsNotExist(e) {
 			return "", apperr.File(e)
 		}
-		if e = os.Rename(abs, dest); e != nil {
+		rename := func() error {
+			u := s.doc.BeginLibraryMutation()
+			defer u()
+			if err := os.Rename(abs, dest); err != nil {
+				return err
+			}
+			s.doc.Moved(rel, to)
+			return nil
+		}
+		if runtime.GOOS == "windows" && info.IsDir() {
+			e = s.renameWatchedDir(abs, rename)
+		} else {
+			e = rename()
+		}
+		if e != nil {
 			return "", apperr.File(e)
 		}
-		s.doc.Moved(rel, to)
 		s.changed()
 		return to, nil
 	}

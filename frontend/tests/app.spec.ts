@@ -1461,10 +1461,14 @@ test('keyboard tree focus directs rename and trash to the focused row', async ({
 test('full host 100k-character input p95 stays under 50ms', async ({
   page,
 }, info) => {
+  test.skip(
+    info.project.name !== 'webkit',
+    'NF-3 browser regression is defined for Playwright WebKit',
+  );
   await page.goto('/');
   await evalApp(
     page,
-    String.raw`const body=('写'.repeat(100)+'\n\n').repeat(1000);backend.control.writeExternal('large.md','---\ntitle: 长文\n---\n'+body);await editorHost.openArticle('large.md');`,
+    String.raw`await editorHost.ready;const body=('写'.repeat(100)+'\n\n').repeat(1000);backend.control.writeExternal('large.md','---\ntitle: 长文\n---\n'+body);await editorHost.openArticle('large.md');`,
   );
   await expect(page.getByRole('textbox', { name: '文章标题' })).toHaveText(
     '长文',
