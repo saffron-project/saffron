@@ -31,7 +31,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'VITE_BACKEND=memory vite --host 127.0.0.1',
+    command: 'vite --host 127.0.0.1',
+    env: { VITE_BACKEND: 'memory' },
     url: 'http://127.0.0.1:5173',
     reuseExistingServer: false,
   },
