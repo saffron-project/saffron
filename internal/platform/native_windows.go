@@ -133,7 +133,9 @@ func clipboardData(format uintptr, data []byte) error {
 		kernel32.NewProc("GlobalFree").Call(handle)
 		return apperr.New(apperr.IO, "clipboard memory unavailable")
 	}
-	copy(unsafe.Slice((*byte)(unsafe.Pointer(ptr)), len(data)), data)
+	if len(data) > 0 {
+		kernel32.NewProc("RtlMoveMemory").Call(ptr, uintptr(unsafe.Pointer(&data[0])), uintptr(len(data)))
+	}
 	kernel32.NewProc("GlobalUnlock").Call(handle)
 	r, _, _ := user32.NewProc("SetClipboardData").Call(format, handle)
 	if r == 0 {
