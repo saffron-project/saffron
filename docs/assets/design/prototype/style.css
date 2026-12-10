@@ -47,7 +47,13 @@
   --ease: cubic-bezier(.2, .7, .2, 1);
   --motion-ease: cubic-bezier(.32, .72, 0, 1);
   --motion-medium: 300ms;
+  --scrollbar-thumb-color: var(--faint);
+  --scrollbar-thumb-hover-color: var(--muted);
 }
+
+@property --scrollbar-thumb-color { syntax: '<color>'; inherits: true; initial-value: #A2A6AD; }
+
+@property --scrollbar-thumb-hover-color { syntax: '<color>'; inherits: true; initial-value: #686C74; }
 
 [data-theme="dark"] {
   --bg: #141517;
@@ -88,16 +94,16 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 ::selection { background: color-mix(in srgb, var(--accent) 24%, transparent); }
 
 @supports not selector(::-webkit-scrollbar) {
-  * { scrollbar-width: thin; scrollbar-color: var(--faint) transparent; }
+  * { scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb-color) transparent; }
 }
 
 *::-webkit-scrollbar { width: 10px; height: 10px; }
 
 *::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }
 
-*::-webkit-scrollbar-thumb { background-color: var(--faint); border: 3px solid transparent; border-radius: 8px; background-clip: padding-box; }
+*::-webkit-scrollbar-thumb { background-color: var(--scrollbar-thumb-color); border: 3px solid transparent; border-radius: 8px; background-clip: padding-box; }
 
-*::-webkit-scrollbar-thumb:hover { background-color: var(--muted); }
+*::-webkit-scrollbar-thumb:hover { background-color: var(--scrollbar-thumb-hover-color); }
 
 .ico { width: 24px; height: 24px; display: inline-grid; place-items: center; flex: none; }
 
@@ -595,18 +601,18 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 ::view-transition-old(main-surface), ::view-transition-new(main-surface) { height: 100%; object-fit: none; object-position: center top; overflow: clip; }
 
-html.theme-switching, html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after {
-  transition-property: background-color, color, border-color, outline-color, box-shadow, fill, stroke, caret-color, text-decoration-color !important;
+html.theme-switching {
+  transition-property: background-color, color, border-color, outline-color, box-shadow, fill, stroke, caret-color, text-decoration-color, --scrollbar-thumb-color, --scrollbar-thumb-hover-color !important;
   transition-duration: 280ms !important;
   transition-timing-function: var(--motion-ease) !important;
   transition-delay: 0ms !important;
 }
 
-html.theme-switching *::-webkit-scrollbar-thumb {
-  transition-property: background-color;
-  transition-duration: 280ms;
-  transition-timing-function: var(--motion-ease);
-  transition-delay: 0ms;
+html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after {
+  transition-property: background-color, color, border-color, outline-color, box-shadow, fill, stroke, caret-color, text-decoration-color !important;
+  transition-duration: 280ms !important;
+  transition-timing-function: var(--motion-ease) !important;
+  transition-delay: 0ms !important;
 }
 
 @keyframes menu-in {

@@ -122,6 +122,31 @@ async function captureScroller(
     animations: 'disabled',
   });
 }
+async function sampleScrollbarThemeTransition(page: Page) {
+  return page.evaluate(
+    () =>
+      new Promise<string[]>((resolve) => {
+        const element = document.querySelector('.writing');
+        const values: string[] = [];
+        let previous = '';
+        const started = performance.now();
+        const sample = () => {
+          const value = element
+            ? getComputedStyle(element)
+                .getPropertyValue('--scrollbar-thumb-color')
+                .trim()
+            : '';
+          if (value && value !== previous) {
+            values.push(value);
+            previous = value;
+          }
+          if (performance.now() - started < 420) requestAnimationFrame(sample);
+          else resolve(values);
+        };
+        sample();
+      }),
+  );
+}
 
 test('article and settings scrollbars follow the active theme', async ({
   page,
@@ -137,7 +162,6 @@ test('article and settings scrollbars follow the active theme', async ({
     "await backend.settings.set('core','theme','saffron.theme-light/light')",
   );
   await expect(page.locator('#theme')).toHaveAttribute('href', /theme-light/);
-  await page.waitForTimeout(320);
 
   const writing = page.locator('.writing');
   await expectThemedScrollbar(writing);
@@ -147,15 +171,17 @@ test('article and settings scrollbars follow the active theme', async ({
     page,
     "await backend.settings.set('core','theme','saffron.theme-dark/dark')",
   );
+  const transitionSamples = await sampleScrollbarThemeTransition(page);
+  expect(transitionSamples[0]).toBe('rgb(162, 166, 173)');
+  expect(transitionSamples.at(-1)).toBe('rgb(94, 97, 104)');
+  expect(transitionSamples.length).toBeGreaterThan(2);
   await expect(page.locator('#theme')).toHaveAttribute('href', /theme-dark/);
-  await page.waitForTimeout(320);
   await captureScroller(writing, 'writing-scrollbar', 'dark');
 
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await expect(
     page.getByRole('heading', { name: '通用', exact: true }),
   ).toBeVisible();
-  await page.waitForTimeout(320);
   const settings = page.locator('.spage');
   await expectThemedScrollbar(settings);
   await captureScroller(settings, 'settings-scrollbar', 'dark');
@@ -165,6 +191,5 @@ test('article and settings scrollbars follow the active theme', async ({
     "await backend.settings.set('core','theme','saffron.theme-light/light')",
   );
   await expect(page.locator('#theme')).toHaveAttribute('href', /theme-light/);
-  await page.waitForTimeout(320);
   await captureScroller(settings, 'settings-scrollbar', 'light');
 });
