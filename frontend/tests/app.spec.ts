@@ -1494,9 +1494,11 @@ test('keyboard tree focus directs rename and trash to the focused row', async ({
 test('full host 100k-character input p95 stays under 50ms', async ({
   page,
 }, info) => {
+  const regressionProject =
+    process.platform === 'win32' ? 'chromium' : 'webkit';
   test.skip(
-    info.project.name !== 'webkit',
-    'NF-3 browser regression is defined for Playwright WebKit',
+    info.project.name !== regressionProject,
+    'NF-3 browser regression uses Playwright WebKit on macOS/Linux and Chromium on Windows',
   );
   await page.goto('/');
   await evalApp(
