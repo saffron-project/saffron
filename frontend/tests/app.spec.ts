@@ -1251,6 +1251,25 @@ test('article selection keeps one moving highlight and can reverse mid-flight', 
   await page.addInitScript(() => {
     const { files } = (window as any).__SAFFRON_SEED__.library;
     for (let i = 10; i < 35; i++) files[`归档/条目${i}.md`] = `条目${i}`;
+    const state = {
+      generation: 0,
+      animations: [] as { generation: number; animation: Animation }[],
+    };
+    (window as any).__SAFFRON_SELECTION_ANIMATIONS__ = state;
+    const nativeAnimate = Element.prototype.animate;
+    Element.prototype.animate = function (
+      this: Element,
+      keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
+      options?: number | KeyframeAnimationOptions,
+    ) {
+      const animation = nativeAnimate.call(this, keyframes, options);
+      if (this.classList.contains('tree-selection')) {
+        state.generation += 1;
+        state.animations.push({ generation: state.generation, animation });
+        animation.pause();
+      }
+      return animation;
+    };
   });
   await page.goto('/');
   const title = page.getByRole('textbox', { name: '文章标题' });
@@ -1261,28 +1280,61 @@ test('article selection keeps one moving highlight and can reverse mid-flight', 
   const first = tree.getByRole('button', { name: '春天', exact: true });
   const second = tree.getByRole('button', { name: '第二篇', exact: true });
   const selected = tree.locator('.row.sel');
+  let generation = 0;
+  const currentGeneration = () =>
+    page.evaluate(
+      () => (window as any).__SAFFRON_SELECTION_ANIMATIONS__.generation,
+    );
   const frame = (time: number) =>
-    highlight.evaluate(async (element, time) => {
-      const [animation] = element.getAnimations();
-      if (!animation?.effect) throw new Error('Missing highlight animation');
-      animation.pause();
-      animation.currentTime = time;
-      await animation.ready;
-      const { x, y, width, height } = element.getBoundingClientRect();
-      return {
-        x,
-        y,
-        width,
-        height,
-        opacity: Number(getComputedStyle(element).opacity),
-        duration: animation.effect.getTiming().duration,
-      };
-    }, time);
-  const settle = () =>
-    highlight.evaluate(async (element) => {
+    highlight.evaluate(
+      async (element, { time, generation }) => {
+        const state = (window as any).__SAFFRON_SELECTION_ANIMATIONS__;
+        const record = state.animations.findLast(
+          (entry: { generation: number }) => entry.generation === generation,
+        );
+        const animation = record?.animation;
+        if (!animation?.effect) {
+          throw new Error(
+            `Missing highlight animation generation ${generation}`,
+          );
+        }
+        animation.pause();
+        animation.currentTime = time;
+        await animation.ready;
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return {
+          x,
+          y,
+          width,
+          height,
+          opacity: Number(getComputedStyle(element).opacity),
+          duration: animation.effect.getTiming().duration,
+        };
+      },
+      { time, generation },
+    );
+  const freshFrame = async (time: number) => {
+    const previous = generation;
+    await expect.poll(currentGeneration).toBeGreaterThan(previous);
+    generation = await currentGeneration();
+    return frame(time);
+  };
+  const frameAfter = async (action: () => Promise<void>, time: number) => {
+    generation = await currentGeneration();
+    await action();
+    return freshFrame(time);
+  };
+  const settle = async () => {
+    const result = await highlight.evaluate(async (element) => {
       for (const animation of element.getAnimations()) animation.finish();
-      return element.getBoundingClientRect().top;
+      return {
+        generation: (window as any).__SAFFRON_SELECTION_ANIMATIONS__.generation,
+        top: element.getBoundingClientRect().top,
+      };
     });
+    generation = result.generation;
+    return result.top;
+  };
 
   await expect(highlight).toHaveCount(1);
   await expect(highlight).toBeVisible();
@@ -1293,8 +1345,7 @@ test('article selection keeps one moving highlight and can reverse mid-flight', 
     second.evaluate((row) => getComputedStyle(row).backgroundColor);
   await second.hover();
   await expect.poll(secondBackground).not.toBe('rgba(0, 0, 0, 0)');
-  await second.click();
-  const initial = await frame(0);
+  const initial = await frameAfter(() => second.click(), 0);
   expect(await secondBackground()).toBe('rgba(0, 0, 0, 0)');
   await frame(50);
   expect(await secondBackground()).toBe('rgba(0, 0, 0, 0)');
@@ -1311,8 +1362,7 @@ test('article selection keeps one moving highlight and can reverse mid-flight', 
   await page.screenshot({ path: screenshot });
   await info.attach('article-highlight-in-motion', { path: screenshot });
 
-  await first.click();
-  const reverse = await frame(0);
+  const reverse = await frameAfter(() => first.click(), 0);
   expect(reverse.x).toBeCloseTo(midway.x, 1);
   expect(reverse.y).toBeCloseTo(midway.y, 1);
   expect(reverse.width).toBeCloseTo(midway.width, 1);
@@ -1321,9 +1371,11 @@ test('article selection keeps one moving highlight and can reverse mid-flight', 
   await expect(title).toHaveText('春天的第一篇');
 
   await first.focus();
-  await page.keyboard.press('ArrowDown');
-  await expect(second).toBeFocused();
-  expect((await frame(0)).duration).toBe(210);
+  const keyboard = await frameAfter(async () => {
+    await page.keyboard.press('ArrowDown');
+    await expect(second).toBeFocused();
+  }, 0);
+  expect(keyboard.duration).toBe(210);
   expect(await settle()).toBeCloseTo(end.y, 1);
   await expect(title).toHaveText('春天的第一篇');
 
@@ -1345,9 +1397,10 @@ test('article selection keeps one moving highlight and can reverse mid-flight', 
       ),
     )
     .toBe(true);
-  await page.keyboard.press('ArrowUp');
-  await expect(selected).toHaveText('条目33');
-  const reduced = await frame(0);
+  const reduced = await frameAfter(async () => {
+    await page.keyboard.press('ArrowUp');
+    await expect(selected).toHaveText('条目33');
+  }, 0);
   expect(reduced.duration).toBe(150);
   expect(reduced.y).toBeCloseTo((await selected.boundingBox())!.y, 1);
   const reducedEnd = await frame(75);
@@ -1362,9 +1415,10 @@ test('article selection keeps one moving highlight and can reverse mid-flight', 
       ),
     )
     .toBe(false);
-  await folder.focus();
-  await expect(selected).toHaveText('归档');
-  const folding = await frame(60);
+  const folding = await frameAfter(async () => {
+    await folder.focus();
+    await expect(selected).toHaveText('归档');
+  }, 60);
   expect(folding.y).toBeGreaterThan((await folder.boundingBox())!.y);
   await folder.click();
   await expect(last).toBeHidden();
