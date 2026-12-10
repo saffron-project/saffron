@@ -79,18 +79,6 @@ func (s *Service) SetRoot(root string) {
 	s.ids = map[string]*identity{}
 }
 func hash(b []byte) string { v := sha256.Sum256(b); return hex.EncodeToString(v[:]) }
-func statIdentity(path string) (os.FileInfo, error) {
-	if runtime.GOOS != "windows" {
-		return os.Stat(path)
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	return f.Stat()
-}
-
 func token() string {
 	var b [16]byte
 	if _, e := rand.Read(b[:]); e != nil {
@@ -306,14 +294,14 @@ func (b *Binding) Close(path string) error {
 	}
 	return nil
 }
-func atomicWrite(abs string, data []byte, mode os.FileMode) error {
+func atomicWrite(abs string, data []byte, mode os.FileMode) (os.FileInfo, error) {
 	if len(data) > 20*1024*1024 {
-		return apperr.Limit(20)
+		return nil, apperr.Limit(20)
 	}
 	tmp := filepath.Join(filepath.Dir(abs), "."+filepath.Base(abs)+".saffron-tmp")
 	f, e := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if e != nil {
-		return apperr.File(e)
+		return nil, apperr.File(e)
 	}
 	defer os.Remove(tmp)
 	if e = f.Chmod(mode); e == nil {
@@ -321,6 +309,10 @@ func atomicWrite(abs string, data []byte, mode os.FileMode) error {
 	}
 	if e == nil {
 		e = f.Sync()
+	}
+	var info os.FileInfo
+	if e == nil {
+		info, e = f.Stat()
 	}
 	ce := f.Close()
 	if e == nil {
@@ -330,7 +322,7 @@ func atomicWrite(abs string, data []byte, mode os.FileMode) error {
 		e = os.Rename(tmp, abs)
 	}
 	if e != nil {
-		return apperr.File(e)
+		return nil, apperr.File(e)
 	}
 	if runtime.GOOS != "windows" {
 		d, e := os.Open(filepath.Dir(abs))
@@ -342,14 +334,15 @@ func atomicWrite(abs string, data []byte, mode os.FileMode) error {
 			slog.Warn("directory sync failed after article commit", "error", e)
 		}
 	}
-	return nil
+	return info, nil
 }
 func (s *Service) write(path, abs string, p parsed, changed bool, old []byte, mode os.FileMode) (SaveResult, error) {
 	data, e := p.encode(changed)
 	if e != nil {
 		return SaveResult{}, e
 	}
-	if e = atomicWrite(abs, data, mode); e != nil {
+	written, e := atomicWrite(abs, data, mode)
+	if e != nil {
 		return SaveResult{}, e
 	}
 	id := s.ids[path]
@@ -359,7 +352,7 @@ func (s *Service) write(path, abs string, p parsed, changed bool, old []byte, mo
 	}
 	h := hash(data)
 	id.own = h
-	id.file, _ = statIdentity(abs)
+	id.file = written
 	if hash(old) != h && parse(old).body == p.body {
 		if len(id.parents) > 128 {
 			id.parents = map[string]string{}
