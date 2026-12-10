@@ -3,7 +3,10 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 
 const moduleUrl =
-  '/@fs' + path.resolve('../plugins/editor-default/src/index.ts');
+  '/@fs/' +
+  path
+    .resolve('../plugins/editor-default/src/index.ts')
+    .replaceAll(path.sep, '/');
 async function call(page: any, code: string) {
   return page.evaluate(`(()=>{const {editor}=window.fixture;${code}})()`);
 }
