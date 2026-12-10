@@ -263,13 +263,22 @@ jobs:
                   raise SystemExit(f'{filename} top-level entries {sorted(top_level)} != {sorted(wanted)}')
           print('update payload layout ok')
           PY
-      - name: Generate signed update manifest
+      - name: Stage signed stable update feed
         if: needs.plan.outputs.stable == 'true'
         shell: bash
         env:
+          PACKAGE_VERSION: ${{ needs.plan.outputs.package_version }}
+          UPDATE_VERSION: ${{ needs.plan.outputs.update_version }}
           UPDATE_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_SIGNING_PRIVATE_KEY }}
-        run: node scripts/ci/build-update-manifest.mjs release-assets "${{ needs.plan.outputs.update_version }}" stable "${{ needs.plan.outputs.package_version }}"
-      - name: Generate signed nightly update manifest
+        run: |
+          set -euo pipefail
+          node scripts/ci/build-update-manifest.mjs release-assets "$UPDATE_VERSION" stable "$PACKAGE_VERSION"
+          mkdir -p stable-feed
+          for asset in windows_x86_64-update.zip macos_arm64-update.zip linux_x86_64.AppImage linux_arm64.AppImage; do
+            cp "release-assets/saffron_${PACKAGE_VERSION}_${asset}" "stable-feed/saffron_stable_${asset}"
+          done
+          node scripts/ci/build-update-manifest.mjs stable-feed "$UPDATE_VERSION" stable stable
+      - name: Stage signed nightly release feed
         if: needs.plan.outputs.prerelease == 'true'
         shell: bash
         env:
@@ -279,10 +288,21 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p nightly-feed
-          for asset in windows_x86_64-update.zip macos_arm64-update.zip linux_x86_64.AppImage linux_arm64.AppImage; do
+          for asset in \
+            windows_x86_64-setup.exe \
+            windows_x86_64-update.zip \
+            macos_arm64.dmg \
+            macos_arm64-update.zip \
+            linux_x86_64.AppImage \
+            linux_x86_64.deb \
+            linux_x86_64.rpm \
+            linux_arm64.AppImage \
+            linux_arm64.deb \
+            linux_arm64.rpm; do
             cp "release-assets/saffron_${PACKAGE_VERSION}_${asset}" "nightly-feed/saffron_nightly_${asset}"
           done
           node scripts/ci/build-update-manifest.mjs nightly-feed "$UPDATE_VERSION" nightly nightly
+          (cd nightly-feed && sha256sum -- * > SHA256SUMS.txt)
       - name: Generate checksums
         shell: bash
         run: |
@@ -312,13 +332,26 @@ jobs:
           "${{ needs.plan.outputs.prerelease }}"
           release-notes.md
           release-assets
-      - name: Publish nightly update feed
+      - name: Publish stable update feed
+        if: needs.plan.outputs.stable == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          bash scripts/ci/publish-update-feed.sh
+          stable
+          "${{ needs.plan.outputs.target }}"
+          "${{ needs.plan.outputs.update_version }}"
+          "${{ needs.plan.outputs.release_tag }}"
+          stable-feed
+      - name: Publish rolling Nightly release
         if: needs.plan.outputs.prerelease == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: >-
-          bash scripts/ci/publish-nightly-feed.sh
+          bash scripts/ci/publish-update-feed.sh
+          nightly
           "${{ needs.plan.outputs.target }}"
           "${{ needs.plan.outputs.update_version }}"
           "${{ needs.plan.outputs.release_tag }}"

@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { createPrivateKey, createPublicKey } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import {
+  compareVersions,
   nightlyPackageVersion,
   nightlyUpdateVersion,
 } from './release-version.mjs';
@@ -32,28 +33,38 @@ async function latestStableTag() {
     fail('GH_TOKEN or GITHUB_TOKEN is required to plan a rolling release');
   }
   const apiUrl = env.GITHUB_API_URL ?? 'https://api.github.com';
-  const response = await fetch(
-    `${apiUrl}/repos/${repository}/releases/latest`,
-    {
-      headers: {
-        accept: 'application/vnd.github+json',
-        authorization: `Bearer ${token}`,
-        connection: 'close',
-        'x-github-api-version': '2022-11-28',
+  const releases = [];
+  for (let page = 1; page <= 5; page += 1) {
+    const response = await fetch(
+      `${apiUrl}/repos/${repository}/releases?per_page=100&page=${page}`,
+      {
+        headers: {
+          accept: 'application/vnd.github+json',
+          authorization: `Bearer ${token}`,
+          connection: 'close',
+          'x-github-api-version': '2022-11-28',
+        },
       },
-    },
-  );
-  if (response.status === 404) {
-    return 'v0.0.0';
+    );
+    if (!response.ok) {
+      fail(`unable to list stable releases: HTTP ${response.status}`);
+    }
+    const batch = await response.json();
+    releases.push(...batch);
+    if (batch.length < 100) {
+      break;
+    }
   }
-  if (!response.ok) {
-    fail(`unable to read latest stable release: HTTP ${response.status}`);
-  }
-  const release = await response.json();
-  if (!stableTagPattern.test(release.tag_name ?? '')) {
-    fail(`latest stable release has invalid tag: ${release.tag_name}`);
-  }
-  return release.tag_name;
+  const stableTags = releases
+    .filter(
+      (release) =>
+        !release.draft &&
+        !release.prerelease &&
+        stableTagPattern.test(release.tag_name ?? ''),
+    )
+    .map((release) => release.tag_name)
+    .sort((left, right) => compareVersions(right.slice(1), left.slice(1)));
+  return stableTags[0] ?? 'v0.0.0';
 }
 
 const eventName = env.GITHUB_EVENT_NAME ?? '';

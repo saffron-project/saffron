@@ -7,6 +7,7 @@ const target = required('TARGET_SHA');
 const stable = (env.RELEASE_STABLE ?? '') === 'true';
 const maxCommits = Number(env.RELEASE_NOTES_MAX ?? '100');
 const rollingPrefix = env.ROLLING_PREFIX ?? 'main-';
+const stableTagPattern = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 if (!repository || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) {
   throw new Error('GITHUB_REPOSITORY is missing or invalid');
@@ -66,7 +67,7 @@ async function previousReleaseTag() {
     .filter((release) => !release.draft && release.tag_name !== releaseTag)
     .filter((release) =>
       stable
-        ? !release.prerelease
+        ? !release.prerelease && stableTagPattern.test(release.tag_name ?? '')
         : release.prerelease && release.tag_name.startsWith(rollingPrefix),
     )
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));

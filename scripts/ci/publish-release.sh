@@ -42,16 +42,16 @@ else
 fi
 
 if gh release view "$tag" >/dev/null 2>&1; then
-  edit=(gh release edit "$tag" --title "$title" --notes-file "$notes" --draft=false)
+  edit=(gh release edit "$tag" --title "$title" --notes-file "$notes" --draft=false --latest=false)
   if [ "$prerelease" = "true" ]; then
     edit+=(--prerelease)
   fi
   "${edit[@]}"
   gh release upload "$tag" "${assets[@]}" --clobber
 else
-  create=(gh release create "$tag" "${assets[@]}" --title "$title" --notes-file "$notes" --verify-tag)
+  create=(gh release create "$tag" "${assets[@]}" --title "$title" --notes-file "$notes" --verify-tag --latest=false)
   if [ "$prerelease" = "true" ]; then
-    create+=(--prerelease --latest=false)
+    create+=(--prerelease)
   fi
   "${create[@]}"
 fi

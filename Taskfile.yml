@@ -31,7 +31,7 @@ tasks:
       - pnpm lint
       - pnpm check
       - pnpm test
-      - node --test scripts/ci/release-version.test.mjs scripts/ci/publish-nightly-feed.test.mjs scripts/ci/plan-release.test.mjs
+      - node --test scripts/ci/release-version.test.mjs scripts/ci/publish-update-feed.test.mjs scripts/ci/plan-release.test.mjs
       - node scripts/check-go-format.mjs
       - go vet ./...
       - go vet -tags private_mac_apis ./...

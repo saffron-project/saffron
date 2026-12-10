@@ -92,8 +92,8 @@ func TestUpdateManifestURL(t *testing.T) {
 		source UpdateSource
 		want   string
 	}{
-		{UpdateSource{Channel: UpdateChannelStable, Mode: UpdateSourceDefault}, StableUpdateManifestURL},
-		{UpdateSource{Channel: UpdateChannelNightly, Mode: UpdateSourceDefault}, NightlyUpdateManifestURL},
+		{UpdateSource{Channel: UpdateChannelStable, Mode: UpdateSourceDefault}, "https://github.com/saffron-project/saffron/releases/download/stable/update.json"},
+		{UpdateSource{Channel: UpdateChannelNightly, Mode: UpdateSourceDefault}, "https://github.com/saffron-project/saffron/releases/download/nightly/update.json"},
 		{UpdateSource{Channel: UpdateChannelNightly, Mode: UpdateSourceCustom, URL: "http://127.0.0.1/update.json"}, "http://127.0.0.1/update.json"},
 	} {
 		if got := UpdateManifestURL(test.source); got != test.want {
