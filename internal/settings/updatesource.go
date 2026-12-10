@@ -16,7 +16,7 @@ const (
 	UpdateSourceDefault  = "default"
 	UpdateSourceCustom   = "custom"
 
-	StableUpdateManifestURL  = "https://github.com/saffron-project/saffron/releases/latest/download/update.json"
+	StableUpdateManifestURL  = "https://github.com/saffron-project/saffron/releases/download/stable/update.json"
 	NightlyUpdateManifestURL = "https://github.com/saffron-project/saffron/releases/download/nightly/update.json"
 )
 

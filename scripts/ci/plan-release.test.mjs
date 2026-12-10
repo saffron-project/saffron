@@ -25,15 +25,14 @@ const publicKey = keys.publicKey
   .export({ format: 'der', type: 'spki' })
   .toString('base64');
 
-async function planRollingRelease(latestTag) {
+async function planRollingRelease(releases) {
   const server = createServer((request, response) => {
-    assert.equal(request.url, '/repos/saffron-project/saffron/releases/latest');
-    if (latestTag === null) {
-      response.writeHead(404).end('{}');
-      return;
-    }
+    assert.equal(
+      request.url,
+      '/repos/saffron-project/saffron/releases?per_page=100&page=1',
+    );
     response.writeHead(200, { 'content-type': 'application/json' });
-    response.end(JSON.stringify({ tag_name: latestTag }));
+    response.end(JSON.stringify(releases));
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const output = path.join(
@@ -82,14 +81,28 @@ async function planRollingRelease(latestTag) {
 }
 
 test('rolling release versions use the next minor after latest stable', async () => {
-  const output = await planRollingRelease('v0.1.0');
+  const output = await planRollingRelease([
+    { tag_name: 'v0.1.0', draft: false, prerelease: false },
+  ]);
   assert.equal(output.package_version, '0.2.8');
   assert.equal(output.update_version, '0.2.0-nightly.8');
   assert.equal(output.release_tag, `main-8-${sha.slice(0, 7)}`);
 });
 
 test('rolling release versions fall back before the first stable release', async () => {
-  const output = await planRollingRelease(null);
+  const output = await planRollingRelease([]);
   assert.equal(output.package_version, '0.1.8');
   assert.equal(output.update_version, '0.1.0-nightly.8');
+});
+
+test('stable discovery ignores fixed feeds, prereleases, and lower versions', async () => {
+  const output = await planRollingRelease([
+    { tag_name: 'nightly', draft: false, prerelease: false },
+    { tag_name: 'stable', draft: false, prerelease: false },
+    { tag_name: 'v0.3.0', draft: false, prerelease: true },
+    { tag_name: 'v0.1.10', draft: false, prerelease: false },
+    { tag_name: 'v0.2.1', draft: false, prerelease: false },
+  ]);
+  assert.equal(output.package_version, '0.3.8');
+  assert.equal(output.update_version, '0.3.0-nightly.8');
 });

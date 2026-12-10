@@ -16,12 +16,29 @@ const repo = path.resolve(
   fileURLToPath(new URL('.', import.meta.url)),
   '../..',
 );
-const script = path.join(repo, 'scripts/ci/publish-nightly-feed.sh');
+const script = path.join(repo, 'scripts/ci/publish-update-feed.sh');
 const assetNames = [
+  'saffron_nightly_windows_x86_64-setup.exe',
   'saffron_nightly_windows_x86_64-update.zip',
+  'saffron_nightly_macos_arm64.dmg',
   'saffron_nightly_macos_arm64-update.zip',
   'saffron_nightly_linux_x86_64.AppImage',
+  'saffron_nightly_linux_x86_64.deb',
+  'saffron_nightly_linux_x86_64.rpm',
   'saffron_nightly_linux_arm64.AppImage',
+  'saffron_nightly_linux_arm64.deb',
+  'saffron_nightly_linux_arm64.rpm',
+  'saffron_stable_windows_x86_64-setup.exe',
+  'saffron_stable_windows_x86_64-update.zip',
+  'saffron_stable_macos_arm64.dmg',
+  'saffron_stable_macos_arm64-update.zip',
+  'saffron_stable_linux_x86_64.AppImage',
+  'saffron_stable_linux_x86_64.deb',
+  'saffron_stable_linux_x86_64.rpm',
+  'saffron_stable_linux_arm64.AppImage',
+  'saffron_stable_linux_arm64.deb',
+  'saffron_stable_linux_arm64.rpm',
+  'SHA256SUMS.txt',
   'update.json',
 ];
 
@@ -88,7 +105,7 @@ set -euo pipefail
 printf 'git %s\\n' "$*" >> "$MOCK_LOG"
 if [ "$1" = ls-remote ]; then
   if [ -f "$MOCK_STATE/target" ]; then
-    printf '%s\\trefs/tags/nightly\\n' "$(cat "$MOCK_STATE/target")"
+    printf '%s\\t%s\\n' "$(cat "$MOCK_STATE/target")" "$3"
   fi
 fi
 `,
@@ -100,11 +117,16 @@ const shellTest = process.platform === 'win32' ? test.skip : test;
 
 function publish(
   fixtureData,
-  { version = '0.2.0-nightly.7', target = 'a'.repeat(40) } = {},
+  {
+    channel = 'nightly',
+    version = '0.2.0-nightly.7',
+    target = 'a'.repeat(40),
+    sourceTag = 'main-7-abcdefg',
+  } = {},
 ) {
   return spawnSync(
     'bash',
-    [script, target, version, 'main-7-abcdefg', fixtureData.assets],
+    [script, channel, target, version, sourceTag, fixtureData.assets],
     {
       cwd: repo,
       env: {
@@ -142,6 +164,49 @@ shellTest(
       .split('\n')
       .filter((line) => line.startsWith('gh release upload'));
     assert.equal(uploads.length, 2);
+    assert.equal(uploads[0].includes('update.json'), false);
+    assert.equal(
+      uploads[0].includes('saffron_nightly_windows_x86_64-setup.exe'),
+      true,
+    );
+    assert.equal(uploads[0].includes('saffron_nightly_macos_arm64.dmg'), true);
+    assert.equal(uploads[0].includes('saffron_nightly_linux_arm64.deb'), true);
+    assert.equal(uploads[1].includes('update.json'), true);
+    const calls = readFileSync(fixture.log, 'utf8');
+    assert.equal(calls.includes('gh release edit nightly --latest'), true);
+    assert.equal(calls.includes('--prerelease=false'), true);
+  },
+);
+
+shellTest(
+  'stable feed is published without taking the latest release slot',
+  () => {
+    const target = 'a'.repeat(40);
+    const fixture = makeFixture('0.2.0', target);
+    const result = publish(fixture, {
+      channel: 'stable',
+      version: '0.2.0',
+      target,
+      sourceTag: 'v0.2.0',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const calls = readFileSync(fixture.log, 'utf8');
+    assert.equal(calls.includes('gh release edit stable'), true);
+    assert.equal(calls.includes('--latest=false'), true);
+    const uploads = calls
+      .split('\n')
+      .filter((line) => line.startsWith('gh release upload'));
+    assert.equal(uploads.length, 2);
+    assert.equal(
+      uploads[0].includes('saffron_stable_windows_x86_64-setup.exe'),
+      true,
+    );
+    assert.equal(uploads[0].includes('saffron_stable_macos_arm64.dmg'), true);
+    assert.equal(uploads[0].includes('saffron_stable_linux_arm64.deb'), true);
+    assert.equal(
+      uploads[0].includes('saffron_stable_windows_x86_64-update.zip'),
+      true,
+    );
     assert.equal(uploads[0].includes('update.json'), false);
     assert.equal(uploads[1].includes('update.json'), true);
   },

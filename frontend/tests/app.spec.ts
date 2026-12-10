@@ -757,10 +757,43 @@ test('Linux package installations only offer the release page', async ({
     };
   });
   await page.goto('/');
+  await evalApp(
+    page,
+    'window.opened=[];backend.platform.openExternal=async url=>{window.opened.push(url)}',
+  );
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await expect(page.getByText('当前安装方式不支持应用内更新')).toBeVisible();
-  await expect(page.getByRole('button', { name: '打开发布页' })).toBeVisible();
+  const releaseButton = page.getByRole('button', { name: '打开发布页' });
+  await expect(releaseButton).toBeVisible();
   await expect(page.getByRole('button', { name: '下载并安装' })).toHaveCount(0);
+
+  await releaseButton.click();
+  await expect
+    .poll(() => evalApp(page, 'return window.opened'))
+    .toEqual([
+      'https://github.com/saffron-project/saffron/releases/tag/stable',
+    ]);
+
+  await page
+    .locator('.sgroup')
+    .filter({ has: page.getByRole('heading', { name: '更新', exact: true }) })
+    .getByRole('button', { name: '预发布版' })
+    .click();
+  await expect
+    .poll(() =>
+      evalApp(
+        page,
+        "return backend.settings.getAll('core').then(s=>s['update.source']?.channel)",
+      ),
+    )
+    .toBe('nightly');
+  await releaseButton.click();
+  await expect
+    .poll(() => evalApp(page, 'return window.opened'))
+    .toEqual([
+      'https://github.com/saffron-project/saffron/releases/tag/stable',
+      'https://github.com/saffron-project/saffron/releases/tag/nightly',
+    ]);
 });
 test('editor undo, shortcuts, table controls and untouched round trip', async ({
   page,

@@ -34,7 +34,7 @@ type UpdateSource = {
 ```
 
 - `channel` 选择稳定版或预发布版通道；`mode` 为 `default` 时使用 Saffron 官方更新源，`custom` 时使用 `url`。
-- 默认官方 manifest：stable 为 `https://github.com/saffron-project/saffron/releases/latest/download/update.json`；nightly 为 `https://github.com/saffron-project/saffron/releases/download/nightly/update.json`。
+- 默认官方 manifest：stable 为 `https://github.com/saffron-project/saffron/releases/download/stable/update.json`；nightly 为 `https://github.com/saffron-project/saffron/releases/download/nightly/update.json`。
 - 自定义地址必须是绝对 `http` / `https` URL，必须有主机，不得包含 userinfo 或 fragment；路径与 query 允许，也可包含 Wails endpoint 的 `{{platform}}`、`{{arch}}`、`{{version}}`、`{{channel}}` 占位符。`mode` 不是 `custom` 时 `url` 可以保留供以后切换，但非空仍必须合法。
 - `channel`、`mode` 未知，值不是对象，或自定义地址非法时返回 `invalid`。
 

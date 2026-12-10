@@ -210,7 +210,7 @@ saffron/
 
 应用内更新使用 Wails v3.1.0 内置 `app.Updater`，不新增第三方更新框架，也不自研下载、验签、暂存、替换、回滚或重启逻辑。更新能力装配在 `app` 模块：构建时注入当前版本与更新公钥；运行时仅在支持替换自身文件的安装形态中初始化 updater。更新界面属于前端 `shell`，updater 只以 `WindowNone` 无窗口模式运行。
 
-更新通道分为 stable 与 nightly，通道与自定义更新源存于 `settings` 的 `update.source`（结构见 `docs/specs/core/settings.md` §更新源）。`app` 内的动态 endpoint adapter 在每次检查时读取该设置并构造 Wails `endpoint` provider，按 Wails Update Manifest 协议读取 manifest，因此切换通道或来源不需要重启。stable 默认源为 GitHub Release 最新稳定版中的 `update.json`；nightly 默认源为固定 `nightly` rolling prerelease 中的 `update.json`；自定义源使用用户填写的 manifest URL。
+更新通道分为 stable 与 nightly，通道与自定义更新源存于 `settings` 的 `update.source`（结构见 `docs/specs/core/settings.md` §更新源）。`app` 内的动态 endpoint adapter 在每次检查时读取该设置并构造 Wails `endpoint` provider，按 Wails Update Manifest 协议读取 manifest，因此切换通道或来源不需要重启。stable 默认源为固定 `stable` Release 中的 `update.json`；nightly 默认源为固定 `nightly` Release 中的 `update.json`；自定义源使用用户填写的 manifest URL。
 
 Release 专用载荷、manifest channel、密钥配置以及 stable / nightly feed 的生成与上传流程见 `docs/develop.md` §发布。Linux 只有运行自 AppImage（存在 `APPIMAGE` 环境变量）时启用应用内更新；DEB / RPM 与其他直接运行二进制的形态只提示打开发布页。
 
