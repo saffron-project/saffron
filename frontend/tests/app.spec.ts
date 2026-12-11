@@ -930,8 +930,10 @@ test('copy cards keep their own URLs across a plugin restart', async ({
     html?: string;
   }[];
   expect(copied).toHaveLength(2);
-  expect(copied[0].text).toContain('春天来得很轻');
-  expect(copied[0].html).toContain('<p');
+  for (const write of copied) {
+    expect(write.text).toContain('春天来得很轻');
+    expect(write.html).toContain('<p');
+  }
 });
 
 test('Worker activation, callback commands, bounded deactivation and hang isolation', async ({
