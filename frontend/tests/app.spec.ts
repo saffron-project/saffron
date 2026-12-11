@@ -46,9 +46,6 @@ async function seed(page: any, extras: any[] = []) {
         path: '/writing',
         files: { '春天.md': article, '第二篇.md': '第二篇正文' },
       },
-      settings: {
-        'saffron.copy-rich-text': { url: 'https://example.com/editor' },
-      },
       appState: {
         lastArticle: { library: '/writing', path: '春天.md' },
         layout: {
@@ -837,32 +834,25 @@ test('copy publishing cards and dark theme remain usable', async ({
     page,
     'window.opened=[];const originalOpenExternal=backend.platform.openExternal;backend.platform.openExternal=async url=>{window.opened.push(url);return originalOpenExternal(url)}',
   );
-  await page.getByRole('button', { name: '设置', exact: true }).click();
-  await page
-    .locator('.snav')
-    .getByRole('button', { name: 'url 发布', exact: true })
-    .click();
-  const urlInput = page.getByRole('textbox', {
-    name: '网页 URL',
-    exact: true,
-  });
-  await urlInput.fill(configuredUrl);
-  await urlInput.press('Tab');
-  await expect
-    .poll(() =>
-      evalApp(
-        page,
-        "return backend.settings.getAll('saffron.copy-rich-text').then(s=>s.url)",
-      ),
-    )
-    .toBe(configuredUrl);
-  await page.getByRole('button', { name: '设置', exact: true }).click();
   await page.getByRole('button', { name: '添加', exact: true }).click();
   await page
     .getByRole('dialog')
     .getByRole('button', { name: 'url 发布', exact: true })
     .click();
+  const urlInput = page
+    .getByRole('dialog')
+    .getByRole('textbox', { name: '网页 URL', exact: true });
+  await expect(urlInput).toHaveAttribute(
+    'placeholder',
+    'https://example.com/editor',
+  );
+  await urlInput.fill(configuredUrl);
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: '添加', exact: true })
+    .click();
   const card = page.locator('.card').filter({ hasText: 'url 发布' });
+  await expect(card).toContainText(configuredUrl);
   await expect(card).toBeVisible();
   await card.getByRole('button', { name: '复制', exact: true }).click();
   await expect(card).toContainText('已复制');
@@ -952,7 +942,18 @@ test('external view synchronization and bottom return restore the panel', async 
     .getByRole('dialog')
     .getByRole('button', { name: 'url 发布', exact: true })
     .click();
+  await external
+    .getByRole('dialog')
+    .getByRole('textbox', { name: '网页 URL', exact: true })
+    .fill('https://example.com/external');
+  await external
+    .getByRole('dialog')
+    .getByRole('button', { name: '添加', exact: true })
+    .click();
   await expect(external.locator('.card')).toContainText('url 发布');
+  await expect(external.locator('.card')).toContainText(
+    'https://example.com/external',
+  );
   const bottom = await external
     .getByRole('button', { name: '回到插件区', exact: true })
     .boundingBox();
@@ -1701,6 +1702,24 @@ for (const theme of ['light', 'dark']) {
     await capture('D4-platform-picker');
     await page
       .getByRole('dialog')
+      .getByRole('button', { name: 'url 发布', exact: true })
+      .click();
+    const setupUrl = page
+      .getByRole('dialog')
+      .getByRole('textbox', { name: '网页 URL', exact: true });
+    await expect(setupUrl).toHaveAttribute(
+      'placeholder',
+      'https://example.com/editor',
+    );
+    await setupUrl.fill('https://example.com/editor');
+    await capture('D4-url-setup');
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: '取消', exact: true })
+      .click();
+    await page.getByRole('button', { name: '添加', exact: true }).click();
+    await page
+      .getByRole('dialog')
       .getByRole('button', { name: '测试 API', exact: true })
       .click();
     await capture('D4-account-picker');
@@ -1736,18 +1755,6 @@ for (const theme of ['light', 'dark']) {
     await capture('E2-plugin-management');
     await page.getByRole('button', { name: '测试 API', exact: true }).click();
     await capture('E3-plugin-settings');
-    await evalApp(
-      page,
-      "await backend.settings.reset('saffron.copy-rich-text','url')",
-    );
-    await page
-      .locator('.snav')
-      .getByRole('button', { name: 'url 发布', exact: true })
-      .click();
-    await expect(
-      page.getByRole('textbox', { name: '网页 URL', exact: true }),
-    ).toHaveAttribute('placeholder', 'https://example.com/editor');
-    await capture('E3-url-settings');
     await page.getByRole('button', { name: '设置', exact: true }).click();
     await evalApp(
       page,
