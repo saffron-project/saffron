@@ -33,7 +33,24 @@ export async function activateQuickPublish(ctx: PluginContext) {
         (accounts.get(t.id) ?? []).some((a) => a.id === card.accountId))
     );
   };
-  const persist = () => ctx.storage.set('cards', cards);
+  let writing: Promise<unknown> = Promise.resolve();
+  function serialize<T>(fn: () => Promise<T>): Promise<T> {
+    const run = writing.then(fn);
+    writing = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+  async function mutateCards(fn: (current: Card[]) => Card[]) {
+    await serialize(async () => {
+      const next = fn(cards);
+      if (next === cards) return;
+      await ctx.storage.set('cards', next);
+      cards = next;
+    });
+    await refresh();
+  }
   async function refresh() {
     const g = ++generation,
       article = current;
@@ -337,13 +354,10 @@ export async function activateQuickPublish(ctx: PluginContext) {
       },
     };
     try {
-      await ctx.storage.set('cards', [...cards, card]);
+      await mutateCards((current) => [...current, card]);
     } catch (e) {
       ctx.ui.notify({ level: 'error', title: (e as Error).message });
-      return;
     }
-    cards.push(card);
-    await refresh();
   }
   ctx.commands.register('saffron.quick-publish.publishCard', {
     run: async () => {
@@ -382,15 +396,15 @@ export async function activateQuickPublish(ctx: PluginContext) {
       Array.isArray(a.value)
     ) {
       const order = a.value as string[];
-      if (
-        order.length === cards.length &&
-        new Set(order).size === cards.length &&
-        order.every((id) => cards.some((c) => c.id === id))
-      ) {
-        cards = order.map((id) => cards.find((c) => c.id === id)!);
-        await persist();
-        await refresh();
-      }
+      await mutateCards((current) => {
+        if (
+          order.length !== current.length ||
+          new Set(order).size !== current.length ||
+          order.some((id) => !current.some((c) => c.id === id))
+        )
+          return current;
+        return order.map((id) => current.find((c) => c.id === id)!);
+      });
       return;
     }
     if (a.nodeId.startsWith('publish:')) {
@@ -422,18 +436,20 @@ export async function activateQuickPublish(ctx: PluginContext) {
           ?.options?.find((o) => o.key === key)
           ?.choices.some((v) => v.value === a.value)
       ) {
-        c.options[key] = String(a.value);
-        await persist();
-        await refresh();
+        await mutateCards((current) =>
+          current.map((x) =>
+            x.id === c.id
+              ? { ...x, options: { ...x.options, [key]: String(a.value) } }
+              : x,
+          ),
+        );
       }
       return;
     }
     const c = cards.find((c) => c.id === a.nodeId);
     if (c && a.action === 'menu') {
       if (a.value === 'delete') {
-        cards = cards.filter((x) => x.id !== c.id);
-        await persist();
-        await refresh();
+        await mutateCards((current) => current.filter((x) => x.id !== c.id));
       } else if (a.value === 'settings')
         await ctx.ui.openSettings(target(c)?.pluginId);
     }

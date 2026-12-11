@@ -263,3 +263,79 @@ it('drops the card and notifies when persisting a new card fails', async () => {
   });
   expect(JSON.stringify(view)).not.toContain('https://example.com/editor');
 });
+
+it('serializes concurrent mutations so a delete cannot erase a pending add', async () => {
+  const commands = new Map<string, any>();
+  const actions = new Map<string, any>();
+  let view: any;
+  const writes: any[][] = [];
+  const pending: (() => void)[] = [];
+  const target = {
+    id: 'copy-rich-text',
+    pluginId: 'saffron.copy-rich-text',
+    name: 'url 发布',
+    mode: 'copy',
+    needsAccount: false,
+    setup: [{ key: 'url', title: '网页 URL', type: 'string', default: '' }],
+  };
+  const ctx = {
+    storage: {
+      get: async () => [
+        { id: 'old', targetId: 'copy-rich-text', accountId: null, options: {} },
+      ],
+      set: async (_: string, value: any[]) => {
+        writes.push(value.map((c) => c.id));
+        await new Promise<void>((resolve) => pending.push(resolve));
+      },
+    },
+    workspace: {
+      current: async () => ({ path: 'a.md', title: 'A' }),
+      onDidChangeCurrent: () => ({ dispose() {} }),
+      onDidChangeMeta: () => ({ dispose() {} }),
+    },
+    commands: {
+      register: (id: string, def: any) => {
+        commands.set(id, def);
+        return { setEnabled() {}, dispose() {} };
+      },
+    },
+    publish: {
+      list: async () => [target],
+      onDidChangeTargets: () => ({ dispose() {} }),
+    },
+    publishHistory: { list: async () => [] },
+    ui: {
+      setView: (_: string, v: any) => {
+        view = v;
+      },
+      onAction: (id: string, cb: any) => {
+        actions.set(id, cb);
+        return { dispose() {} };
+      },
+      notify: vi.fn(),
+      showDialog: async (spec: any) =>
+        spec.title === '选择平台'
+          ? { button: 'choose', values: { id: target.id } }
+          : { button: 'add', values: { url: 'https://example.com/editor' } },
+    },
+  } as unknown as PluginContext;
+  await activateQuickPublish(ctx);
+  const adding = commands.get('saffron.quick-publish.addCard').run();
+  await vi.waitFor(() => expect(writes).toHaveLength(1));
+  expect(writes[0]).toEqual(['old', expect.any(String)]);
+  const deleting = actions.get('cards')({
+    nodeId: 'old',
+    action: 'menu',
+    value: 'delete',
+  });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(writes).toHaveLength(1);
+  pending.shift()!();
+  await vi.waitFor(() => expect(writes).toHaveLength(2));
+  pending.shift()!();
+  await adding;
+  await deleting;
+  expect(writes[1]).toHaveLength(1);
+  expect(writes[1][0]).not.toBe('old');
+  expect(writes[1][0]).toBe(writes[0][1]);
+});
