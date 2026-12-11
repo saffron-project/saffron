@@ -57,6 +57,16 @@ it('does not count coalesced catch-up ticks as response opportunities', () => {
   expect(w.pings).toEqual([1, 2, 3]);
 });
 
+it('does not renew the inactivity grace during continuous throttling', () => {
+  const w = harness();
+  for (const time of [2100, 4200, 6300, 8400, 10500]) w.tick(time);
+  expect(w.failures()).toBe(0);
+  expect(w.pings).toEqual([1, 2, 3, 4, 5]);
+  w.tick(12600);
+  expect(w.failures()).toBe(1);
+  expect(w.pings).toHaveLength(5);
+});
+
 it('a pong resets unanswered probes', () => {
   const w = harness();
   for (const time of [1000, 2000, 3000, 4000, 5000]) w.tick(time);

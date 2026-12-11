@@ -3,6 +3,7 @@ export interface WatchdogState {
   lastProbe: number;
   unanswered: number;
   serial: number;
+  inactivePeriod: boolean;
 }
 
 const hostGapMs = 2000,
@@ -10,7 +11,13 @@ const hostGapMs = 2000,
   maxUnanswered = 5;
 
 export function createWatchdogState(now = Date.now()): WatchdogState {
-  return { lastTick: now, lastProbe: now, unanswered: 0, serial: 0 };
+  return {
+    lastTick: now,
+    lastProbe: now,
+    unanswered: 0,
+    serial: 0,
+    inactivePeriod: false,
+  };
 }
 
 export function watchdogPong(state: WatchdogState) {
@@ -26,7 +33,10 @@ export function watchdogTick(
   const hostInactive = now - state.lastTick > hostGapMs;
   state.lastTick = now;
   if (now - state.lastProbe < minProbeIntervalMs) return;
-  if (hostInactive) state.unanswered = 0;
+  if (hostInactive) {
+    if (!state.inactivePeriod) state.unanswered = 0;
+    state.inactivePeriod = true;
+  } else state.inactivePeriod = false;
   if (state.unanswered >= maxUnanswered) {
     fail();
     return;
