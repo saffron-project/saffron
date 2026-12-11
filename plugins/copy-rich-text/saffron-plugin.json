@@ -6,21 +6,21 @@
   "type": "publish",
   "main": "dist/main.js",
   "contributes": {
-    "settings": [
-      {
-        "key": "url",
-        "title": "网页 URL",
-        "type": "string",
-        "default": "",
-        "placeholder": "https://example.com/editor"
-      }
-    ],
     "publishTargets": [
       {
         "id": "copy-rich-text",
         "name": "url 发布",
         "mode": "copy",
-        "needsAccount": false
+        "needsAccount": false,
+        "setup": [
+          {
+            "key": "url",
+            "title": "网页 URL",
+            "type": "string",
+            "default": "",
+            "placeholder": "https://example.com/editor"
+          }
+        ]
       }
     ]
   }

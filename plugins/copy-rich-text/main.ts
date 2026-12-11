@@ -49,12 +49,15 @@ export async function base64(data: Uint8Array) {
   return chunks.join('');
 }
 
-export function configuredUrl(ctx: PluginContext) {
+export function configuredUrl(
+  ctx: PluginContext,
+  options: Record<string, string>,
+) {
   const fail = (message: string): never => {
     ctx.ui.notify({ level: 'error', title: message });
     throw new SaffronError('invalid', message);
   };
-  const raw = ctx.settings.get<string>('url');
+  const raw = options.url ?? ctx.settings.get<string>('url');
   const value = typeof raw === 'string' ? raw.trim() : '';
   if (!value) return fail(messages.urlPublishMissing);
   let parsed: URL;
@@ -75,9 +78,9 @@ export function configuredUrl(ctx: PluginContext) {
 
 export async function copyArticle(
   ctx: PluginContext,
-  { article }: PublishRequest,
+  { article, options }: PublishRequest,
 ) {
-  const targetUrl = configuredUrl(ctx);
+  const targetUrl = configuredUrl(ctx, options);
   const tree = parse(article.body),
     rewrites = new Map<string, string>();
   for (const { url } of images(tree)) {
