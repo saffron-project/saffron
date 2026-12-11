@@ -52,7 +52,7 @@
     { id: 2, platform: 'WordPress', acct: 'work.site', mode: 'draft', state: 'publishing', progress: '图片 2/5' },
     { id: 3, platform: 'WordPress', acct: 'old.site', mode: 'public', state: 'failed', reason: '401 应用密码无效', last: '10-02 08:00', link: 'old.site/spring' },
     { id: 4, platform: 'WordPress', acct: null, state: 'config' },
-    { id: 5, platform: 'url 发布', copy: true, state: 'copied' },
+    { id: 5, platform: 'url 发布', acct: 'example.com/editor', copy: true, state: 'copied' },
   ];
   let cards = [allCards[0], { ...allCards[4], state: 'idle' }];
   const accounts = ['baba.blog', 'work.site'];
@@ -67,7 +67,7 @@
     { name: '图片', type: '功能', on: true },
     { name: '字数统计', type: '功能', on: true },
     { name: '便捷发布', type: '发布', on: true },
-    { name: 'url 发布', type: '发布', on: true, settings: 'urlpublish' },
+    { name: 'url 发布', type: '发布', on: true },
     { id: 'saffron.wordpress', name: 'WordPress', type: '发布', on: true, settings: 'wordpress', local: true, origin: '官方', ver: '1.2.0', update: '1.3.0' },
     { id: 'saffron.zhihu', name: '知乎', type: '发布', on: true, local: true, origin: '官方', ver: '0.3.1' },
     { id: 'community.juejin', name: '掘金', type: '发布', on: false, local: true, origin: 'URL', ver: '0.4.1', update: '0.5.0' },
@@ -160,7 +160,7 @@
     const c = $('#crumb');
     const detail = S.settings === 'market' && market.find(m => m.id === S.mDetail);
     if (detail) c.innerHTML = `设置 / 插件市场 / <b>${esc(detail.name)}</b>`;
-    else if (S.settings) c.innerHTML = `设置 / <b>${{ general: '通用', plugins: '已安装插件', market: '插件市场', wordpress: 'WordPress', urlpublish: 'url 发布' }[S.settings]}</b>`;
+    else if (S.settings) c.innerHTML = `设置 / <b>${{ general: '通用', plugins: '已安装插件', market: '插件市场', wordpress: 'WordPress' }[S.settings]}</b>`;
     else if (!S.library) c.innerHTML = '<b>Saffron</b>';
     else if (!S.article) c.innerHTML = '<b>我的文章库</b>';
     else c.innerHTML = `我的文章库 / 随笔 / <b>${esc(S.newDoc || '春天的第一篇')}.md</b>`;
@@ -445,7 +445,10 @@
     const more = t.closest('[data-card-menu]');
     if (more) {
       const r = more.getBoundingClientRect();
-      return openMenu([{ label: '账号设置', act: () => openSettings('wordpress') }, { label: '删除卡片', act: () => { cards = cards.filter(c => c.id !== +more.dataset.cardMenu); refreshPublish(); } }], r.right - 216, r.bottom + 6);
+      const c = cards.find(x => x.id === +more.dataset.cardMenu);
+      const items = c.copy ? [] : [{ label: '账号设置', act: () => openSettings('wordpress') }];
+      items.push({ label: '删除卡片', act: () => { cards = cards.filter(x => x.id !== c.id); refreshPublish(); } });
+      return openMenu(items, r.right - 216, r.bottom + 6);
     }
     if (t.closest('[data-add-card]')) return dialogAddCard();
     const cmd = t.closest('[data-cmd]');
@@ -513,7 +516,7 @@
     if (!win.isConnected) {
       const main = params.get('from') === 'main' && window.opener;
       if (main) main.postMessage({ saffron: 'settings', page }, '*');
-      else location.href = '?s=' + { general: 'E1', plugins: 'E2', market: 'E4', wordpress: 'E3', urlpublish: 'E3-URL' }[page] + themeQ;
+      else location.href = '?s=' + { general: 'E1', plugins: 'E2', market: 'E4', wordpress: 'E3' }[page] + themeQ;
       return;
     }
     continuous(() => { if (page !== 'market') S.mDetail = null; S.settings = page; renderSettings(); apply(); });
@@ -521,8 +524,8 @@
   function closeSettings() { continuous(() => { S.settings = null; apply(); }); }
 
   function renderSettings(filter = '') {
-    if ((S.settings === 'wordpress' && !enabled('WordPress')) || (S.settings === 'urlpublish' && !enabled('url 发布'))) S.settings = 'plugins';
-    const nav = [['general', '通用', ['文章库', '主题', '编辑器插件', '显示底栏', '自动检查更新', '代理', '代理地址', '绕过代理', '检查更新', '更新通道', '更新源', '更新地址']], ['plugins', '已安装插件', pluginList.map(p => p.name)], ['market', '插件市场', []], null, ...(enabled('WordPress') ? [['wordpress', 'WordPress', ['账号', '添加账号']]] : []), ...(enabled('url 发布') ? [['urlpublish', 'url 发布', ['网页 URL']]] : [])];
+    if (S.settings === 'wordpress' && !enabled('WordPress')) S.settings = 'plugins';
+    const nav = [['general', '通用', ['文章库', '主题', '编辑器插件', '显示底栏', '自动检查更新', '代理', '代理地址', '绕过代理', '检查更新', '更新通道', '更新源', '更新地址']], ['plugins', '已安装插件', pluginList.map(p => p.name)], ['market', '插件市场', []], null, ...(enabled('WordPress') ? [['wordpress', 'WordPress', ['账号', '添加账号']]] : [])];
     const match = item => !filter || item[1].includes(filter) || item[2].some(k => k.includes(filter));
     const count = id => id === 'plugins' && updatesCount() ? `<span class="n">${updatesCount()}</span>` : '';
     const grp = items => items.filter(match).map(([id, label]) => `<div class="row${S.settings === id ? ' sel' : ''}" data-page="${id}">${label}${count(id)}</div>`).join('');
@@ -555,8 +558,6 @@
         <div class="sgroup"><h2>账号</h2>
           ${accounts.map(s => `<div class="srow zone"><span class="lbl">baba · ${s}</span><button class="btn sm text">删除</button></div>`).join('')}
           <button class="add" data-new-account>${icon('plus')}添加账号</button></div>`,
-      urlpublish: `<div class="top"><h1>url 发布</h1></div>
-        <div class="srow zone"><span class="lbl">网页 URL</span><input class="input setting-input" value="https://example.com/editor" aria-label="网页 URL"></div>`,
     };
     $('#spage').innerHTML = pages[S.settings] || '';
     hydrate($('#settings'));
@@ -850,6 +851,9 @@
     const body = step === 1
       ? `<h2>选择平台</h2><ul class="list pick"><li data-pick="wp" class="sel"><span class="grow">WordPress</span>${icon('angle-right')}</li><li data-pick="copy"><span class="grow">url 发布</span></li></ul>
         <div class="foot"><button class="btn" data-x>取消</button></div>`
+      : step === 3 ? `<h2>设置 url 发布</h2>
+        <div class="field"><label for="furl">网页 URL</label><input class="input" id="furl" placeholder="https://example.com/editor"></div>
+        <div class="foot"><button class="btn" data-x>取消</button><button class="btn primary" data-ok-copy>添加</button></div>`
       : `<h2>选择账号</h2><ul class="list pick">${accounts.map(a => `<li data-acct="${esc(a)}"${a === pick ? ' class="sel"' : ''}><span class="grow">${esc(a)}</span>${a === pick ? icon('check') : ''}</li>`).join('')}
         <li data-new>${icon('plus')}<span class="grow">添加新账号</span></li></ul>
         <div class="foot"><button class="btn text left" data-prev>上一步</button><button class="btn" data-x>取消</button><button class="btn primary" data-ok>添加</button></div>`;
@@ -860,9 +864,16 @@
       if (t.closest('[data-x]')) return hideLayer();
       if (t.closest('[data-prev]')) return dialogAddCard(1);
       if (t.closest('[data-new]')) return dialogAccount({ from: 'card' });
+      if (t.closest('[data-ok-copy]')) {
+        const url = $('#furl', d).value.trim();
+        const short = url.replace(/^https?:\/\//, '') || 'example.com/editor';
+        cards.push({ id: Date.now(), platform: 'url 发布', acct: short, copy: true, state: 'idle' });
+        refreshPublish();
+        return hideLayer();
+      }
       const pick = t.closest('[data-pick]');
       if (pick) {
-        if (pick.dataset.pick === 'copy') { cards.push({ id: Date.now(), platform: 'url 发布', copy: true, state: 'idle' }); refreshPublish(); return hideLayer(); }
+        if (pick.dataset.pick === 'copy') return dialogAddCard(3);
         return dialogAddCard(2);
       }
       const ac = t.closest('[data-acct]');
@@ -1314,6 +1325,7 @@
     D2() { return () => palette('春天'); },
     D4() { return () => dialogAddCard(1); },
     'D4-2'() { return () => dialogAddCard(2); },
+    'D4-3'() { return () => dialogAddCard(3); },
     D5() { return () => dialogAccount({ error: true, vals: ['https://baba.blog', 'baba', BAD_PASSWORD] }); },
     D6() { Object.assign(S, { conflict: true, save: 'paused' }); },
     D7() { return toast; },
@@ -1330,7 +1342,6 @@
     D8() { S.settings = 'plugins'; return () => dialogUrl({ error: true, url: 'http://example.com/juejin.zip' }); },
     'D8-2'() { S.settings = 'plugins'; return () => dialogUrl({ step: 2 }); },
     E3() { S.settings = 'wordpress'; },
-    'E3-URL'() { S.settings = 'urlpublish'; },
   };
 
   function detach() {
