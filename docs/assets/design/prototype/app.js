@@ -420,7 +420,7 @@
     const busy = c.state === 'publishing' ? ' disabled' : '';
     const seg = c.copy || c.state === 'config' ? '' : `<div class="seg" role="radiogroup">
       <button class="${c.mode === 'draft' ? 'on' : ''}" data-mode="draft"${busy}>草稿</button><button class="${c.mode === 'public' ? 'on' : ''}" data-mode="public"${busy}>公开</button></div>`;
-    const who = `<div class="who"><h3>${esc(c.platform)}</h3>${c.acct ? `<span class="acct">${esc(c.acct)}</span>` : ''}<button class="ibtn more" data-icon="more-h" data-card-menu="${c.id}" aria-label="更多"></button></div>`;
+    const who = `<div class="who"><h3>${esc(c.platform)}</h3>${c.acct && c.acct.trim() ? `<span class="acct">${esc(c.acct)}</span>` : ''}<button class="ibtn more" data-icon="more-h" data-card-menu="${c.id}" aria-label="更多"></button></div>`;
     const acts = `<div class="acts">${seg}<button class="btn sm" data-publish="${c.id}"${busy}>${btn}</button></div>`;
     return `<div class="card zone" data-card="${c.id}">${who}${row}${acts}</div>`;
   }
@@ -866,7 +866,7 @@
       if (t.closest('[data-new]')) return dialogAccount({ from: 'card' });
       if (t.closest('[data-ok-copy]')) {
         const url = $('#furl', d).value;
-        cards.push({ id: Date.now(), platform: 'url 发布', acct: url.trim() ? url : null, copy: true, state: 'idle' });
+        cards.push({ id: Date.now(), platform: 'url 发布', acct: url, copy: true, state: 'idle' });
         refreshPublish();
         return hideLayer();
       }

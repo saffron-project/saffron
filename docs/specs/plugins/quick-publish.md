@@ -48,9 +48,9 @@ interface Card {
 
 ### 添加卡片（D4、PB-2）
 
-1. 对话框列出 `ctx.publish.list()` 的全部目标。
-2. 选中 `needsAccount` 为 `true` 的目标：列出 `listAccounts(targetId)`，外加「添加新账号」。点击「添加新账号」时先关闭 D4 并在内存中保存向导状态与触发操作的 `windowId`，再调用 `ctx.publish.addAccount(targetId, { windowId })`；账号流程结束（成功、取消或失败）后重新打开 D4 并恢复到账号选择步骤，成功时选中新账号。这样可以避免跨插件对话框在全局单对话框队列中相互等待。D4 本身的 `showDialog` 也必须传入触发操作的 `windowId`；命令触发时使用 `'main'`。`needsAccount` 为 `false` 时跳过此步。
-3. 目标声明 `setup` 时进入目标配置表单（界面与取消行为见 `docs/design.md` §D4）：用同一来源窗口打开对话框，为每个字段渲染字符串输入框（初值为 `default`），点击「添加」后把各输入值存入卡片 `options`。没有 `setup` 时跳过此步。
+1. 对话框列出 `ctx.publish.list()` 的全部目标；账号与目标配置的步骤顺序、跳过规则、表单界面与取消行为见 `docs/design.md` §D4。
+2. 账号步骤列出 `listAccounts(targetId)`，外加「添加新账号」。点击「添加新账号」时先关闭 D4 并在内存中保存向导状态与触发操作的 `windowId`，再调用 `ctx.publish.addAccount(targetId, { windowId })`；账号流程结束（成功、取消或失败）后重新打开 D4 并恢复到账号选择步骤，成功时选中新账号。这样可以避免跨插件对话框在全局单对话框队列中相互等待。D4 本身的 `showDialog` 也必须传入触发操作的 `windowId`；命令触发时使用 `'main'`。
+3. 目标配置表单为每个 `setup` 字段渲染字符串输入框（初值为 `default`），点击「添加」后把各输入值存入卡片 `options`。
 4. 添加卡片时，目标 `options` 中各发布选项取默认值，并与上一步 `setup` 值一起保存；两类 key 不会冲突（契约见 `docs/specs/packages/plugin-api.md` §发布目标声明）。
 5. 同一目标与账号可以重复添加（PB-2 允许同一平台多个账号；完全相同的卡片也不阻止）。
 
