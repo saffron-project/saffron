@@ -93,7 +93,7 @@ Worker 与宿主之间以 `postMessage` 传递结构化克隆消息：
 
 ### 故障隔离（PL-4）
 
-- 看门狗每 1 秒发送 `ping`，连续 5 秒未收到 `pong` 时 `terminate()` Worker，状态为 `failed`，通知 D7「插件无响应」。插件的长任务须分片让出事件循环（`docs/specs/packages/plugin-api.md` §ctx），否则会被误判。
+- 看门狗每 1 秒发送 `ping`，连续 5 个有效 tick 未收到 `pong` 时 `terminate()` Worker，状态为 `failed`，通知 D7「插件无响应」。两次看门狗 tick 间隔超过 2 秒时，视为宿主 WebView 被挂起、定时器被节流或主线程被阻塞：同一段连续不活跃只在首个延迟 tick 清零一次未回应计数并发送新的 `ping`，恢复正常间隔后的再次不活跃才重新宽限；持续节流中的后续延迟 tick 仍计入未回应 probe，保证真正卡死的 Worker 最终会被终止。间隔小于 750 毫秒的补发 tick 不作为新的响应机会，避免系统补偿触发在短时间内耗尽计数。插件的长任务须分片让出事件循环（`docs/specs/packages/plugin-api.md` §ctx），否则会被误判。
 - `error` 消息与 RPC 中插件方抛出的异常：通知 D7（同一插件相同摘要的通知 10 秒内只显示一次），插件保持 `active`；`activate` 失败或看门狗判定卡死：通知 D7 并置为 `failed`。通知文字为结构化信息（插件 id、错误摘要），由 `shell` 用 `i18n` 组装。
 - `failed` 的插件：撤销其界面与命令（同停用），在插件管理中重新开关即可重新加载。
 - D7「停用插件」调用 `plugin.setEnabled(id, false)`。
