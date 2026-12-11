@@ -873,6 +873,67 @@ test('copy publishing cards and dark theme remain usable', async ({
   });
   await page.screenshot({ path: `/tmp/saffron-${info.project.name}-dark.png` });
 });
+test('copy cards keep their own URLs across a plugin restart', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await evalApp(
+    page,
+    'window.opened=[];const originalOpenExternal=backend.platform.openExternal;backend.platform.openExternal=async url=>{window.opened.push(url);return originalOpenExternal(url)}',
+  );
+  await evalApp(
+    page,
+    'window.copied=[];const originalWriteClipboard=backend.platform.writeClipboard;backend.platform.writeClipboard=async value=>{window.copied.push(value);return originalWriteClipboard(value)}',
+  );
+  const addCard = async (url: string) => {
+    await page.getByRole('button', { name: '添加', exact: true }).click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'url 发布', exact: true })
+      .click();
+    await page
+      .getByRole('dialog')
+      .getByRole('textbox', { name: '网页 URL', exact: true })
+      .fill(url);
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: '添加', exact: true })
+      .click();
+  };
+  const first = 'https://first.example/editor';
+  const second = 'https://second.example/editor';
+  await addCard(first);
+  await addCard(second);
+  const cards = page.locator('.card');
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(0)).toContainText(first);
+  await expect(cards.nth(1)).toContainText(second);
+  await evalApp(
+    page,
+    "await backend.plugin.setEnabled('saffron.quick-publish',false)",
+  );
+  await expect(cards).toHaveCount(0);
+  await evalApp(
+    page,
+    "await backend.plugin.setEnabled('saffron.quick-publish',true)",
+  );
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(0)).toContainText(first);
+  await expect(cards.nth(1)).toContainText(second);
+  await cards.nth(0).getByRole('button', { name: '复制', exact: true }).click();
+  await expect(cards.nth(0)).toContainText('已复制');
+  await cards.nth(1).getByRole('button', { name: '复制', exact: true }).click();
+  await expect(cards.nth(1)).toContainText('已复制');
+  expect(await evalApp(page, 'return window.opened')).toEqual([first, second]);
+  const copied = (await evalApp(page, 'return window.copied')) as {
+    text: string;
+    html?: string;
+  }[];
+  expect(copied).toHaveLength(2);
+  expect(copied[0].text).toContain('春天来得很轻');
+  expect(copied[0].html).toContain('<p');
+});
+
 test('Worker activation, callback commands, bounded deactivation and hang isolation', async ({
   page,
 }) => {
