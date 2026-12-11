@@ -33,6 +33,6 @@ GitHub 仓库首页的 Releases 默认显示最新的 Saffron Nightly，其中�
 
 WordPress 发布由独立插件 [`saffron-project/saffron-plugin-wordpress`](https://github.com/saffron-project/saffron-plugin-wordpress) 提供，Telegram 频道发布由独立插件 [`saffron-project/saffron-plugin-telegram`](https://github.com/saffron-project/saffron-plugin-telegram) 提供，二者不随 Saffron 内置；在「插件市场」安装对应插件。安装后在插件设置页添加账号：WordPress 需要站点、用户名和应用密码；Telegram 需要先绑定机器人，并把机器人邀请为频道管理员后添加频道。应用密码与机器人令牌由系统钥匙串保管。便捷发布面板按账号显示卡片，每张卡片都可以单独发布；点击后立即发布，不需要再确认。
 
-先在「url 发布」设置中填写「网页 URL」。发布时它同时写入纯文本与 HTML，并在系统浏览器中打开该网页；可粘贴到支持富文本的编辑器中。发布历史显示当前文章的发布结果，并提供打开结果链接的操作。插件面板可以移到独立窗口，关闭独立窗口后仍可从侧边栏重新打开。
+「url 发布」用于手动发布：添加卡片时填写「网页 URL」，每张卡片保存自己的地址。发布时它同时写入纯文本与 HTML，并在系统浏览器中打开该卡片保存的网页；可粘贴到支持富文本的编辑器中。发布历史显示当前文章的发布结果，并提供打开结果链接的操作。插件面板可以移到独立窗口，关闭独立窗口后仍可从侧边栏重新打开。
 
 当前 MVP 不包含浏览器扩展、输入插件或快照回滚。

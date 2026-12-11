@@ -12,6 +12,12 @@ export function validateManifest(value: unknown): Manifest {
     !s.startsWith('/') &&
     !s.includes('\\') &&
     s.split('/').every((p) => p && p !== '.' && p !== '..');
+  const reservedKey = (k: unknown) =>
+    typeof k === 'string' &&
+    (k.startsWith('$') ||
+      k === '__proto__' ||
+      k === 'prototype' ||
+      k === 'constructor');
   if (
     !m ||
     !/^[a-z0-9]+(\.[a-z0-9-]+)+$/.test(m.id) ||
@@ -89,10 +95,37 @@ export function validateManifest(value: unknown): Manifest {
       typeof target.needsAccount !== 'boolean'
     )
       fail('发布目标无效');
+    if (
+      (target.setup !== undefined && !Array.isArray(target.setup)) ||
+      (target.options !== undefined && !Array.isArray(target.options))
+    )
+      fail('发布目标无效');
     const keys = new Set();
+    for (const field of target.setup ?? []) {
+      if (
+        !field ||
+        typeof field.key !== 'string' ||
+        !field.key ||
+        reservedKey(field.key) ||
+        typeof field.title !== 'string' ||
+        !field.title ||
+        field.type !== 'string' ||
+        typeof field.default !== 'string' ||
+        (field.placeholder !== undefined &&
+          typeof field.placeholder !== 'string') ||
+        keys.has(field.key)
+      )
+        fail('发布目标配置无效');
+      keys.add(field.key);
+    }
     for (const option of target.options ?? []) {
       if (
+        !option ||
+        typeof option.key !== 'string' ||
+        !option.key ||
+        reservedKey(option.key) ||
         keys.has(option.key) ||
+        !Array.isArray(option.choices) ||
         !option.choices.some((v) => v.value === option.default)
       )
         fail('发布选项无效');

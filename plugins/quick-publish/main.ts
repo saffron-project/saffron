@@ -33,7 +33,24 @@ export async function activateQuickPublish(ctx: PluginContext) {
         (accounts.get(t.id) ?? []).some((a) => a.id === card.accountId))
     );
   };
-  const persist = () => ctx.storage.set('cards', cards);
+  let writing: Promise<unknown> = Promise.resolve();
+  function serialize<T>(fn: () => Promise<T>): Promise<T> {
+    const run = writing.then(fn);
+    writing = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+  async function mutateCards(fn: (current: Card[]) => Card[]) {
+    await serialize(async () => {
+      const next = fn(cards);
+      if (next === cards) return;
+      await ctx.storage.set('cards', next);
+      cards = next;
+    });
+    await refresh();
+  }
   async function refresh() {
     const g = ++generation,
       article = current;
@@ -110,6 +127,9 @@ export async function activateQuickPublish(ctx: PluginContext) {
       const account = accounts
         .get(card.targetId)
         ?.find((a) => a.id === card.accountId)?.label;
+      const setupText = (t?.setup ?? [])
+        .map((field) => card.options[field.key] ?? field.default)
+        .filter((value) => value.trim());
       return {
         key: card.id,
         node: {
@@ -118,7 +138,9 @@ export async function activateQuickPublish(ctx: PluginContext) {
           selectable: true,
           selected: selected === card.id,
           menu: [
-            { id: 'settings', label: messages.accountSettings },
+            ...(t?.needsAccount
+              ? [{ id: 'settings', label: messages.accountSettings }]
+              : []),
             { id: 'delete', label: messages.deleteCard },
           ],
           children: [
@@ -130,6 +152,10 @@ export async function activateQuickPublish(ctx: PluginContext) {
                 ...(account
                   ? [{ type: 'text', text: account } as ViewNode]
                   : []),
+                ...setupText.map(
+                  (text) =>
+                    ({ type: 'text', text, truncate: true }) as ViewNode,
+                ),
               ],
             },
             status,
@@ -247,6 +273,38 @@ export async function activateQuickPublish(ctx: PluginContext) {
       listener.dispose();
     }
   }
+  async function configureTarget(t: TargetInfo, windowId: string) {
+    const fields = t.setup ?? [];
+    if (!fields.length) return {} as Record<string, string>;
+    const result = await ctx.ui.showDialog(
+      {
+        title: messages.setupTarget(t.name),
+        view: {
+          type: 'stack',
+          gap: 10,
+          children: fields.map((field) => ({
+            type: 'input',
+            id: field.key,
+            value: field.default,
+            label: field.title,
+            placeholder: field.placeholder,
+          })),
+        },
+        buttons: [
+          { id: 'cancel', label: messages.cancel },
+          { id: 'add', label: messages.addTarget, variant: 'primary' },
+        ],
+      },
+      { windowId },
+    );
+    if (result.button !== 'add') return null;
+    return Object.fromEntries(
+      fields.map((field) => [
+        field.key,
+        String(result.values[field.key] ?? field.default),
+      ]),
+    );
+  }
   async function add(windowId = 'main') {
     const list = await ctx.publish.list();
     const choice = await choose(
@@ -284,16 +342,22 @@ export async function activateQuickPublish(ctx: PluginContext) {
         break;
       }
     }
-    cards.push({
+    const setup = await configureTarget(t, windowId);
+    if (!setup) return;
+    const card = {
       id: crypto.randomUUID(),
       targetId: t.id,
       accountId,
-      options: Object.fromEntries(
-        (t.options ?? []).map((o) => [o.key, o.default]),
-      ),
-    });
-    await persist();
-    await refresh();
+      options: {
+        ...setup,
+        ...Object.fromEntries((t.options ?? []).map((o) => [o.key, o.default])),
+      },
+    };
+    try {
+      await mutateCards((current) => [...current, card]);
+    } catch (e) {
+      ctx.ui.notify({ level: 'error', title: (e as Error).message });
+    }
   }
   ctx.commands.register('saffron.quick-publish.publishCard', {
     run: async () => {
@@ -332,15 +396,15 @@ export async function activateQuickPublish(ctx: PluginContext) {
       Array.isArray(a.value)
     ) {
       const order = a.value as string[];
-      if (
-        order.length === cards.length &&
-        new Set(order).size === cards.length &&
-        order.every((id) => cards.some((c) => c.id === id))
-      ) {
-        cards = order.map((id) => cards.find((c) => c.id === id)!);
-        await persist();
-        await refresh();
-      }
+      await mutateCards((current) => {
+        if (
+          order.length !== current.length ||
+          new Set(order).size !== current.length ||
+          order.some((id) => !current.some((c) => c.id === id))
+        )
+          return current;
+        return order.map((id) => current.find((c) => c.id === id)!);
+      });
       return;
     }
     if (a.nodeId.startsWith('publish:')) {
@@ -372,18 +436,20 @@ export async function activateQuickPublish(ctx: PluginContext) {
           ?.options?.find((o) => o.key === key)
           ?.choices.some((v) => v.value === a.value)
       ) {
-        c.options[key] = String(a.value);
-        await persist();
-        await refresh();
+        await mutateCards((current) =>
+          current.map((x) =>
+            x.id === c.id
+              ? { ...x, options: { ...x.options, [key]: String(a.value) } }
+              : x,
+          ),
+        );
       }
       return;
     }
     const c = cards.find((c) => c.id === a.nodeId);
     if (c && a.action === 'menu') {
       if (a.value === 'delete') {
-        cards = cards.filter((x) => x.id !== c.id);
-        await persist();
-        await refresh();
+        await mutateCards((current) => current.filter((x) => x.id !== c.id));
       } else if (a.value === 'settings')
         await ctx.ui.openSettings(target(c)?.pluginId);
     }

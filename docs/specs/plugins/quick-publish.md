@@ -28,7 +28,7 @@ interface Card {
   id: string;                         // crypto.randomUUID()
   targetId: string;                   // 发布目标 id
   accountId: string | null;           // needsAccount 为 false 时为 null
-  options: Record<string, string>;    // 卡片上的发布选项，如 { status: 'publish' }
+  options: Record<string, string>;    // 添加卡片时收集的 setup 配置与卡片上的发布选项，如 { url: 'https://example.com/editor' }、{ status: 'publish' }
 }
 ```
 
@@ -38,7 +38,7 @@ interface Card {
 
 ### 卡片显示（C2）
 
-- 每张卡片使用 `card` 的 `selectable` 能力渲染：平台名（`TargetInfo.name`）、账号 `label`、状态行、发布选项、发布按钮；`[...]` 菜单为「账号设置」（`ctx.ui.openSettings(目标所属插件)`）与「删除卡片」。卡片选中 / 焦点变化以 `select` 操作回传，插件保存最后选中的卡片 id，供 `publishCard` 命令使用。
+- 卡片结构、状态行优先级、按钮文字与菜单项的界面设计见 `docs/design.md` §C2，每张卡片使用 `card` 的 `selectable` 能力渲染。首行数据来源：平台名取 `TargetInfo.name`，账号取 `listAccounts` 匹配项的 `label`，目标配置值取卡片保存的 `setup` 字段值；「账号设置」菜单操作调用 `ctx.ui.openSettings(目标所属插件)`。卡片选中 / 焦点变化以 `select` 操作回传，插件保存最后选中的卡片 id，供 `publishCard` 命令使用。
 - 状态行优先级与按钮文字按 `docs/design.md` §C2。各状态的来源：
   - 需要配置账号：只对 `needsAccount: true` 的目标检查——`accountId` 不在 `listAccounts(targetId)` 的结果中，或目标不可用（所属插件停用）；`needsAccount: false` 的目标只看目标是否可用。
   - 最近一次成功发布：`ctx.publishHistory.list(当前文章)` 中 `platform === targetId && account === accountId` 的第一条（列表已倒序）；`needsAccount` 为 `false` 的目标只按 `platform` 匹配。
@@ -48,10 +48,10 @@ interface Card {
 
 ### 添加卡片（D4、PB-2）
 
-1. 对话框列出 `ctx.publish.list()` 的全部目标。
-2. 选中 `needsAccount` 为 `false` 的目标：直接添加卡片。
-3. 否则列出 `listAccounts(targetId)`，外加「添加新账号」。点击「添加新账号」时先关闭 D4 并在内存中保存向导状态与触发操作的 `windowId`，再调用 `ctx.publish.addAccount(targetId, { windowId })`；账号流程结束（成功、取消或失败）后重新打开 D4 并恢复到账号选择步骤，成功时选中新账号。这样可以避免跨插件对话框在全局单对话框队列中相互等待。D4 本身的 `showDialog` 也必须传入触发操作的 `windowId`；命令触发时使用 `'main'`。
-4. 选中账号后添加卡片，`options` 取各选项的默认值。
+1. 对话框列出 `ctx.publish.list()` 的全部目标；账号与目标配置的步骤顺序、跳过规则、表单界面与取消行为见 `docs/design.md` §D4。
+2. 账号步骤列出 `listAccounts(targetId)`，外加「添加新账号」。点击「添加新账号」时先关闭 D4 并在内存中保存向导状态与触发操作的 `windowId`，再调用 `ctx.publish.addAccount(targetId, { windowId })`；账号流程结束（成功、取消或失败）后重新打开 D4 并恢复到账号选择步骤，成功时选中新账号。这样可以避免跨插件对话框在全局单对话框队列中相互等待。D4 本身的 `showDialog` 也必须传入触发操作的 `windowId`；命令触发时使用 `'main'`。
+3. 目标配置表单为每个 `setup` 字段渲染字符串输入框（初值为 `default`），点击「添加」后把各输入值存入卡片 `options`。
+4. 添加卡片时，目标 `options` 中各发布选项取默认值，并与上一步 `setup` 值一起保存；两类 key 不会冲突（契约见 `docs/specs/packages/plugin-api.md` §发布目标声明）。
 5. 同一目标与账号可以重复添加（PB-2 允许同一平台多个账号；完全相同的卡片也不阻止）。
 
 ### 发布
@@ -70,7 +70,7 @@ interface Card {
 
 ## 测试
 
-- PB-2：添加两张同平台不同账号的卡片、删除、拖动排序，重启后顺序保留；安装测试插件 `cap-publish-copy` 后无需修改本插件即可添加其卡片。
+- PB-2：添加两张同平台不同账号的卡片、删除、拖动排序，重启后顺序与 setup 配置保留；安装测试插件 `cap-publish-copy` 后无需修改本插件即可添加其卡片。
 - PB-3：安装 WordPress 独立插件后，WordPress 卡片单独发布产生结果；复制卡片单独发布会写入剪贴板并打开编辑页；一张失败不影响另一张。核心界面回归使用平台无关的 API 测试替身，不依赖具体平台；`cap-publish-api` 是端到端能力验收样本。
 - PB-4：界面、命令清单与快捷键中没有一键发布；单张卡片点击后立即发出该卡片的发布请求。
 - PB-5：A、B 两篇文章在同一账号下各有一条记录，按 A → B → A 切换，每步卡片显示当前文章的链接；重启后相同。

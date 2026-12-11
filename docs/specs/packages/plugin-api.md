@@ -67,7 +67,7 @@ interface Contributes {
 ```
 
 - 类型与贡献点必须匹配：`contributes.editor` 只允许且必须出现在 `type: 'editor'`；`contributes.themes` 只允许且必须出现在 `type: 'theme'`；`publishTargets` 只允许出现在 `type: 'publish'`；`theme` 不得声明需要运行代码的贡献点；`editor` 插件不创建 Worker，MVP 中不得声明 Worker 贡献点（命令、面板、状态项、设置页、发布目标）。
-- 命令以外的局部 id（面板、状态项、视图、主题）：正则 `^[a-z0-9-]+$`，不得含 `.` `/`，因此 `<插件 id>/<面板 id>` 与 `<插件 id>.<命令名>` 都能无歧义拆分。同一插件内命令、面板、状态项、主题、设置 key、发布目标 id 与发布选项 key 各自不得重复；`dialog` 是保留视图 id，清单不得使用。命令 id 必须是 `<pluginId>.<非空命令名>`。
+- 命令以外的局部 id（面板、状态项、视图、主题）：正则 `^[a-z0-9-]+$`，不得含 `.` `/`，因此 `<插件 id>/<面板 id>` 与 `<插件 id>.<命令名>` 都能无歧义拆分。同一插件内命令、面板、状态项、主题、设置 key 与发布目标 id 各自不得重复；同一发布目标内 `setup` 与 `options` 的 key 共用 `PublishRequest.options` 命名空间，不得重复；`dialog` 是保留视图 id，清单不得使用。命令 id 必须是 `<pluginId>.<非空命令名>`。
 - `main`、主题 `css` 与 SVG 图标路径必须是插件目录内的相对路径，不得以 `/` 开头，不得含 `\`、`.`、`..` 段。
 - 注册了未在清单中声明的命令、面板或发布目标：拒绝注册并归入该插件的错误（PL-4）；声明了却没有注册实现的命令，执行时报错并归到该插件。
 - `keybinding` 语法与核心快捷键相同（`docs/specs/frontend/commands.md` §快捷键）；与已有快捷键冲突时插件的绑定不生效，命令面板中不显示该快捷键。
@@ -93,9 +93,12 @@ interface PublishTargetDecl {
   name: string;            // 卡片与 D4 中显示的平台名
   mode: 'api' | 'copy';    // PB-1；copy 由用户粘贴发布（PB-1）
   needsAccount: boolean;   // false 时 D4 跳过选账号（PB-2）
+  setup?: { key: string; title: string; type: 'string'; default: string; placeholder?: string }[]; // 添加卡片时收集并随卡片保存的字符串配置，如 CP-2 的网页 URL
   options?: { key: string; choices: { value: string; label: string }[]; default: string }[]; // 卡片上的发布选项，如 WP-4 的草稿 / 公开
 }
 ```
+
+`setup` 是添加卡片时一次性填写的目标配置；`options` 是卡片上可反复切换的发布选项。两者的值都随卡片保存，并在每次发布时通过 `PublishRequest.options` 传给目标插件。两类 key 都必须是非空字符串，且不得以 `$` 开头、不得为 `__proto__` / `prototype` / `constructor`：这些名称会击穿表单对象的自有属性或 RPC 编解码中的回调与字节标记。`setup` 的 `placeholder` 省略或必须是字符串。
 
 目标 id 在各插件间必须唯一；不同插件声明相同 id 时，先启用者保留，后启用者的该目标注册失败并归入该插件的错误（不影响插件的其他能力）。
 
@@ -288,7 +291,7 @@ interface PublishTargetImpl {
 interface PublishRequest {
   article: Article;                               // 发布开始时的磁盘内容（发布前已保存，见下）
   account: Account | null;                        // 由宿主按 accountId 经 listAccounts 解析；找不到时不会调用 publish
-  options: Record<string, string>;                // 按 PublishTargetDecl.options 的 key
+  options: Record<string, string>;                // 按 PublishTargetDecl.setup 与 options 的 key
 }
 
 type PublishResult =
@@ -393,6 +396,6 @@ interface EditorInstance {
 
 ## 测试
 
-- 清单校验：合法清单通过；缺字段、`apiVersion` 不符、id 不合法、命令 id 不带完整插件 id 前缀、局部 id 含 `.` / `/`、`publishTargets` 重复 id、类型与贡献点错位、重复使用保留视图 id `dialog` 被拒绝。
+- 清单校验：合法清单通过；缺字段、`apiVersion` 不符、id 不合法、命令 id 不带完整插件 id 前缀、局部 id 含 `.` / `/`、`publishTargets` 重复 id、类型与贡献点错位、重复使用保留视图 id `dialog`、非法 `setup` 字段（含非字符串 `placeholder`）、保留 key 或 `setup` / `options` key 冲突被拒绝。
 - Worker 运行时：请求 / 响应配对、回调引用的双向调用与释放、插件抛错的序列化与 `SaffronError` 重建、心跳应答；`Uint8Array` 的底层 `ArrayBuffer` 以可转移对象传递，按 `byteOffset` / `byteLength` 重建视图。
 - `testdata/plugins/` 中每项能力一个测试插件（PL-2），清单见 `docs/specs/frontend/plugin-host.md` §测试插件。

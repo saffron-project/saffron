@@ -68,11 +68,20 @@ export type SettingDecl =
       options: { value: string; label: string }[];
     };
 
+export interface PublishSetupField {
+  key: string;
+  title: string;
+  type: 'string';
+  default: string;
+  placeholder?: string;
+} // 添加卡片时收集的字符串配置，随卡片保存并传入 PublishRequest.options
+
 export interface PublishTargetDecl {
   id: string; // 写入发布记录的 platform 字段；如 "wordpress"
   name: string; // 卡片与 D4 中显示的平台名
   mode: 'api' | 'copy'; // PB-1；copy 由用户粘贴发布（PB-1）
   needsAccount: boolean; // false 时 D4 跳过选账号（PB-2）
+  setup?: PublishSetupField[]; // 添加卡片时填写的目标配置
   options?: {
     key: string;
     choices: { value: string; label: string }[];
@@ -283,7 +292,7 @@ export interface PublishTargetImpl {
 export interface PublishRequest {
   article: Article; // 发布开始时的磁盘内容（发布前已保存，见下）
   account: Account | null; // 由宿主按 accountId 经 listAccounts 解析；找不到时不会调用 publish
-  options: Record<string, string>; // 按 PublishTargetDecl.options 的 key
+  options: Record<string, string>; // 按 PublishTargetDecl.setup 与 options 的 key
 }
 
 export type PublishResult =

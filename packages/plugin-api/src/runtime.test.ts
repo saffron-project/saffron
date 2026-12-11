@@ -106,6 +106,75 @@ it('validates contribution ownership and reserved IDs', () => {
     expect(() => validateManifest({ ...m, contributes })).toThrow();
   expect(() => validateManifest({ ...m, main: '../main.js' })).toThrow();
 });
+it('validates publish target setup fields and the shared options namespace', () => {
+  const target = {
+    id: 'copy',
+    name: 'Copy',
+    mode: 'copy',
+    needsAccount: false,
+    setup: [
+      {
+        key: 'url',
+        title: '网页 URL',
+        type: 'string',
+        default: '',
+      },
+    ],
+  };
+  const m = {
+    id: 'saffron.test',
+    name: 'Test',
+    version: '1.0.0',
+    apiVersion: 1,
+    type: 'publish',
+    main: 'dist/main.js',
+    contributes: { publishTargets: [target] },
+  };
+  expect(validateManifest(m)).toEqual(m);
+  for (const setup of [
+    null,
+    'url',
+    [{ ...target.setup![0], type: 'number' }],
+    [{ ...target.setup![0], default: undefined }],
+    [{ ...target.setup![0], title: '' }],
+    [{ ...target.setup![0], key: 1 }],
+    [{ ...target.setup![0], title: 1 }],
+    [{ ...target.setup![0], key: '__proto__' }],
+    [{ ...target.setup![0], key: 'prototype' }],
+    [{ ...target.setup![0], key: 'constructor' }],
+    [{ ...target.setup![0], key: '$cb' }],
+    [{ ...target.setup![0], placeholder: 1 }],
+    [target.setup![0], target.setup![0]],
+  ])
+    expect(() =>
+      validateManifest({
+        ...m,
+        contributes: { publishTargets: [{ ...target, setup }] },
+      }),
+    ).toThrow();
+  for (const key of ['url', '__proto__', 'prototype', 'constructor', '$cb'])
+    expect(() =>
+      validateManifest({
+        ...m,
+        contributes: {
+          publishTargets: [
+            {
+              ...target,
+              setup: key === 'url' ? target.setup : [],
+              options: [
+                {
+                  key,
+                  default: 'x',
+                  choices: [{ value: 'x', label: 'X' }],
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    ).toThrow();
+});
+
 it('activates a real Worker definition and responds to heartbeats', async () => {
   const { installWorker } = await import('./runtime.js');
   let receive: Function = () => {};
