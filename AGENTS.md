@@ -55,6 +55,18 @@
 
 代码布局见 `docs/architecture.md` §文件布局。
 
+## GitHub 组织插件仓库
+
+本仓库属于 GitHub 组织 `saffron-project`。下列仓库不在本仓库文件索引内；任务触及对应范围时必须读取目标仓库当前内容，不要仅凭本仓库中的引用推断。
+
+| 仓库 | 说明 | 何时必须读取 |
+| --- | --- | --- |
+| `saffron-project/saffron-plugins` | 插件市场索引仓库（插件包来源索引）；实际插件包由各插件仓库的 GitHub Release 提供，客户端读取的索引格式见 `docs/specs/core/market.md` §插件索引，收录流程见 `site/content/docs/plugins/_index.md` §发布与插件市场 | 修改插件市场索引、收录或下架插件、排查插件市场条目或插件 Release 未进入索引时 |
+| `saffron-project/saffron-plugin-wordpress` | WordPress 发布插件的独立存储库 | 修改或审查 WordPress 发布插件、核对其契约测试或发布流程时 |
+| `saffron-project/saffron-plugin-telegram` | Telegram 频道发布插件的独立存储库 | 修改或审查 Telegram 发布插件、核对其发布流程时 |
+
+本仓库内的 `plugins/` 只表示随应用构建的内置插件；组织内独立的 `saffron-plugin-*` 仓库不随本仓库构建。第一方参考实现的选择见 `site/content/docs/plugins/_index.md` §参考实现。
+
 ## 项目路线
 
 1. [x] 初始化仓库、AGENTS.md
