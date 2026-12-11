@@ -202,3 +202,19 @@ func TestInstallDatabaseFailureRestoresPreviousFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestValidatePublishTargetSetup(t *testing.T) {
+	valid := []byte(`{"id":"saffron.test","name":"Test","version":"1.0.0","apiVersion":1,"type":"publish","main":"dist/main.js","contributes":{"publishTargets":[{"id":"copy","name":"Copy","mode":"copy","needsAccount":false,"setup":[{"key":"url","title":"网页 URL","type":"string","default":""}]}]}}`)
+	if e := ValidateManifest(valid); e != nil {
+		t.Fatal(e)
+	}
+	for _, raw := range []string{
+		`{"id":"saffron.test","name":"Test","version":"1.0.0","apiVersion":1,"type":"publish","main":"dist/main.js","contributes":{"publishTargets":[{"id":"copy","name":"Copy","mode":"copy","needsAccount":false,"setup":[{"key":"url","title":"网页 URL","type":"number","default":""}]}]}}`,
+		`{"id":"saffron.test","name":"Test","version":"1.0.0","apiVersion":1,"type":"publish","main":"dist/main.js","contributes":{"publishTargets":[{"id":"copy","name":"Copy","mode":"copy","needsAccount":false,"setup":[{"key":"url","title":"网页 URL","type":"string"}]}]}}`,
+		`{"id":"saffron.test","name":"Test","version":"1.0.0","apiVersion":1,"type":"publish","main":"dist/main.js","contributes":{"publishTargets":[{"id":"copy","name":"Copy","mode":"copy","needsAccount":false,"setup":[{"key":"url","title":"网页 URL","type":"string","default":""}],"options":[{"key":"url","default":"x","choices":[{"value":"x","label":"X"}]}]}]}}`,
+	} {
+		if e := ValidateManifest([]byte(raw)); e == nil {
+			t.Fatal("expected invalid manifest")
+		}
+	}
+}

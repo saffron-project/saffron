@@ -90,6 +90,17 @@ export function validateManifest(value: unknown): Manifest {
     )
       fail('发布目标无效');
     const keys = new Set();
+    for (const field of target.setup ?? []) {
+      if (
+        keys.has(field.key) ||
+        !field.key ||
+        !field.title ||
+        field.type !== 'string' ||
+        typeof field.default !== 'string'
+      )
+        fail('发布目标配置无效');
+      keys.add(field.key);
+    }
     for (const option of target.options ?? []) {
       if (
         keys.has(option.key) ||

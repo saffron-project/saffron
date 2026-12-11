@@ -208,22 +208,42 @@ func validate(raw []byte) (manifest, error) {
 				if _, ok := o["needsAccount"].(bool); !ok {
 					return bad(k)
 				}
+				targetKeys := map[string]bool{}
+				if setup, ok := o["setup"]; ok {
+					list, ok := setup.([]any)
+					if !ok {
+						return bad(k)
+					}
+					for _, v := range list {
+						x, ok := v.(map[string]any)
+						if !ok || !requiredString(x, "key") || !requiredString(x, "title") || x["type"] != "string" {
+							return bad(k)
+						}
+						if _, ok := x["default"].(string); !ok {
+							return bad(k)
+						}
+						key := x["key"].(string)
+						if targetKeys[key] {
+							return bad(k)
+						}
+						targetKeys[key] = true
+					}
+				}
 				if opts, ok := o["options"]; ok {
 					list, ok := opts.([]any)
 					if !ok {
 						return bad(k)
 					}
-					keys := map[string]bool{}
 					for _, v := range list {
 						x, ok := v.(map[string]any)
 						if !ok || !requiredString(x, "key") {
 							return bad(k)
 						}
 						key := x["key"].(string)
-						if keys[key] || !choices(x, "choices") {
+						if targetKeys[key] || !choices(x, "choices") {
 							return bad(k)
 						}
-						keys[key] = true
+						targetKeys[key] = true
 					}
 				}
 			}
