@@ -207,3 +207,59 @@ it('collects target setup while adding a card and stores it in publish options',
   expect(stored[0].options).toEqual({ url: 'https://example.com/editor' });
   expect(JSON.stringify(view)).toContain('https://example.com/editor');
 });
+
+it('drops the card and notifies when persisting a new card fails', async () => {
+  const commands = new Map<string, any>();
+  let view: any;
+  const notify = vi.fn();
+  const target = {
+    id: 'copy-rich-text',
+    pluginId: 'saffron.copy-rich-text',
+    name: 'url 发布',
+    mode: 'copy',
+    needsAccount: false,
+    setup: [{ key: 'url', title: '网页 URL', type: 'string', default: '' }],
+  };
+  const ctx = {
+    storage: {
+      get: async () => [],
+      set: async () => {
+        throw Error('存储空间不足');
+      },
+    },
+    workspace: {
+      current: async () => ({ path: 'a.md', title: 'A' }),
+      onDidChangeCurrent: () => ({ dispose() {} }),
+      onDidChangeMeta: () => ({ dispose() {} }),
+    },
+    commands: {
+      register: (id: string, def: any) => {
+        commands.set(id, def);
+        return { setEnabled() {}, dispose() {} };
+      },
+    },
+    publish: {
+      list: async () => [target],
+      onDidChangeTargets: () => ({ dispose() {} }),
+    },
+    publishHistory: { list: async () => [] },
+    ui: {
+      setView: (_: string, v: any) => {
+        view = v;
+      },
+      onAction: () => ({ dispose() {} }),
+      notify,
+      showDialog: async (spec: any) =>
+        spec.title === '选择平台'
+          ? { button: 'choose', values: { id: target.id } }
+          : { button: 'add', values: { url: 'https://example.com/editor' } },
+    },
+  } as unknown as PluginContext;
+  await activateQuickPublish(ctx);
+  await commands.get('saffron.quick-publish.addCard').run();
+  expect(notify).toHaveBeenCalledWith({
+    level: 'error',
+    title: '存储空间不足',
+  });
+  expect(JSON.stringify(view)).not.toContain('https://example.com/editor');
+});

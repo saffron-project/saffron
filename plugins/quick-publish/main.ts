@@ -327,7 +327,7 @@ export async function activateQuickPublish(ctx: PluginContext) {
     }
     const setup = await configureTarget(t, windowId);
     if (!setup) return;
-    cards.push({
+    const card = {
       id: crypto.randomUUID(),
       targetId: t.id,
       accountId,
@@ -335,8 +335,14 @@ export async function activateQuickPublish(ctx: PluginContext) {
         ...setup,
         ...Object.fromEntries((t.options ?? []).map((o) => [o.key, o.default])),
       },
-    });
-    await persist();
+    };
+    try {
+      await ctx.storage.set('cards', [...cards, card]);
+    } catch (e) {
+      ctx.ui.notify({ level: 'error', title: (e as Error).message });
+      return;
+    }
+    cards.push(card);
     await refresh();
   }
   ctx.commands.register('saffron.quick-publish.publishCard', {
