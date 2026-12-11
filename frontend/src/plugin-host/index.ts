@@ -30,6 +30,12 @@ import {
   restorePanel,
 } from '../shell';
 import { PluginDialogs } from './dialogs';
+import {
+  createWatchdogState,
+  type WatchdogState,
+  watchdogPong,
+  watchdogTick,
+} from './watchdog';
 export type PluginState = 'disabled' | 'starting' | 'active' | 'failed';
 interface Running {
   info: PluginInfo;
@@ -42,7 +48,7 @@ interface Running {
   views: Map<string, ViewNode>;
   actions: Map<string, ((a: ViewAction) => void)[]>;
   windows: Map<string, WindowInfo>;
-  heartbeat: number;
+  watchdogState: WatchdogState;
   watchdog: ReturnType<typeof setInterval>;
   activation: Promise<void>;
   dialogs: PluginDialogs;
@@ -190,7 +196,7 @@ async function launch(info: PluginInfo) {
     views: new Map(),
     actions: new Map(),
     windows: new Map(),
-    heartbeat: Date.now(),
+    watchdogState: createWatchdogState(),
     watchdog: undefined as any,
     activation,
     dialogs: undefined as unknown as PluginDialogs,
@@ -581,7 +587,7 @@ async function launch(info: PluginInfo) {
     activateReject(new SaffronError('timeout', '插件启动超时'));
   }, 10000);
   worker.addEventListener('message', (e) => {
-    if (e.data.type === 'pong') r.heartbeat = Date.now();
+    if (e.data.type === 'pong') watchdogPong(r.watchdogState);
     if (e.data.type === 'error') report(info.id, e.data.error);
     if (e.data.type === 'ready') {
       void backend.settings
@@ -619,11 +625,16 @@ async function launch(info: PluginInfo) {
     activateReject(e.error || new Error(e.message));
   });
   r.watchdog = setInterval(() => {
-    if (Date.now() - r.heartbeat > 5000) {
-      failed.add(info.id);
-      report(info.id, new SaffronError('timeout', '插件无响应'));
-      dispose(r);
-    } else worker.postMessage({ type: 'ping', n: Date.now() });
+    watchdogTick(
+      r.watchdogState,
+      Date.now(),
+      (n) => worker.postMessage({ type: 'ping', n }),
+      () => {
+        failed.add(info.id);
+        report(info.id, new SaffronError('timeout', '插件无响应'));
+        dispose(r);
+      },
+    );
   }, 1000);
   void activation.catch((e) => {
     clearTimeout(timeout);
