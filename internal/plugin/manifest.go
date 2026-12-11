@@ -222,8 +222,13 @@ func validate(raw []byte) (manifest, error) {
 						if _, ok := x["default"].(string); !ok {
 							return bad(k)
 						}
+						if ph, exists := x["placeholder"]; exists {
+							if _, ok := ph.(string); !ok {
+								return bad(k)
+							}
+						}
 						key := x["key"].(string)
-						if targetKeys[key] {
+						if targetKeys[key] || reservedKey(key) {
 							return bad(k)
 						}
 						targetKeys[key] = true
@@ -240,7 +245,7 @@ func validate(raw []byte) (manifest, error) {
 							return bad(k)
 						}
 						key := x["key"].(string)
-						if targetKeys[key] || !choices(x, "choices") {
+						if targetKeys[key] || reservedKey(key) || !choices(x, "choices") {
 							return bad(k)
 						}
 						targetKeys[key] = true
@@ -250,6 +255,9 @@ func validate(raw []byte) (manifest, error) {
 		}
 	}
 	return m, nil
+}
+func reservedKey(k string) bool {
+	return strings.HasPrefix(k, "$") || k == "__proto__" || k == "prototype" || k == "constructor"
 }
 func choices(o map[string]any, k string) bool {
 	def, ok := o["default"].(string)

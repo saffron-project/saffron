@@ -132,9 +132,16 @@ it('validates publish target setup fields and the shared options namespace', () 
   };
   expect(validateManifest(m)).toEqual(m);
   for (const setup of [
+    null,
+    'url',
     [{ ...target.setup![0], type: 'number' }],
     [{ ...target.setup![0], default: undefined }],
     [{ ...target.setup![0], title: '' }],
+    [{ ...target.setup![0], key: 1 }],
+    [{ ...target.setup![0], key: '__proto__' }],
+    [{ ...target.setup![0], key: '$cb' }],
+    [{ ...target.setup![0], placeholder: 1 }],
+    [target.setup![0], target.setup![0]],
   ])
     expect(() =>
       validateManifest({
@@ -142,25 +149,27 @@ it('validates publish target setup fields and the shared options namespace', () 
         contributes: { publishTargets: [{ ...target, setup }] },
       }),
     ).toThrow();
-  expect(() =>
-    validateManifest({
-      ...m,
-      contributes: {
-        publishTargets: [
-          {
-            ...target,
-            options: [
-              {
-                key: 'url',
-                default: 'x',
-                choices: [{ value: 'x', label: 'X' }],
-              },
-            ],
-          },
-        ],
-      },
-    }),
-  ).toThrow();
+  for (const key of ['url', '__proto__', '$cb'])
+    expect(() =>
+      validateManifest({
+        ...m,
+        contributes: {
+          publishTargets: [
+            {
+              ...target,
+              setup: key === 'url' ? target.setup : [],
+              options: [
+                {
+                  key,
+                  default: 'x',
+                  choices: [{ value: 'x', label: 'X' }],
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    ).toThrow();
 });
 
 it('activates a real Worker definition and responds to heartbeats', async () => {
