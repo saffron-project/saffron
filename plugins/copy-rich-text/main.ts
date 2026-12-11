@@ -57,7 +57,9 @@ export function configuredUrl(
     ctx.ui.notify({ level: 'error', title: message });
     throw new SaffronError('invalid', message);
   };
-  const raw = options.url ?? ctx.settings.get<string>('url');
+  const raw = Object.prototype.hasOwnProperty.call(options, 'url')
+    ? options.url
+    : ctx.settings.get<string>('url');
   const value = typeof raw === 'string' ? raw.trim() : '';
   if (!value) return fail(messages.urlPublishMissing);
   let parsed: URL;

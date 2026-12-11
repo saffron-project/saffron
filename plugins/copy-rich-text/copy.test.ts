@@ -65,6 +65,20 @@ it('uses the legacy plugin URL only when a card has no URL option', async () => 
   );
 });
 
+it('does not fall back to the legacy URL when the card has an explicit empty or non-string value', async () => {
+  const { ctx, write, openExternal } = context('https://legacy.example/editor');
+  for (const url of ['', null, 42]) {
+    const req = publishRequest();
+    (req.options as Record<string, unknown>).url = url;
+    await expect(copyArticle(ctx, req)).rejects.toMatchObject({
+      code: 'invalid',
+      message: messages.urlPublishMissing,
+    });
+  }
+  expect(write).not.toHaveBeenCalled();
+  expect(openExternal).not.toHaveBeenCalled();
+});
+
 it('opens the normalized form of a parseable URL', async () => {
   const { ctx, openExternal } = context();
   await copyArticle(
