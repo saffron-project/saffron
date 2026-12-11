@@ -133,3 +133,77 @@ it('keeps the C2 row layout and retains success links when a retry fails', async
   );
   expect(view.children[0].items[0].node.children[1].state).toBe('failed');
 });
+
+it('collects target setup while adding a card and stores it in publish options', async () => {
+  const commands = new Map<string, any>();
+  let view: any,
+    setupSpec: any,
+    stored: any[] = [];
+  const target = {
+    id: 'copy-rich-text',
+    pluginId: 'saffron.copy-rich-text',
+    name: 'url 发布',
+    mode: 'copy',
+    needsAccount: false,
+    setup: [
+      {
+        key: 'url',
+        title: '网页 URL',
+        type: 'string',
+        default: '',
+        placeholder: 'https://example.com/editor',
+      },
+    ],
+  };
+  const ctx = {
+    storage: {
+      get: async () => [],
+      set: async (_: string, value: any[]) => {
+        stored = value;
+      },
+    },
+    workspace: {
+      current: async () => ({ path: 'a.md', title: 'A' }),
+      onDidChangeCurrent: () => ({ dispose() {} }),
+      onDidChangeMeta: () => ({ dispose() {} }),
+    },
+    commands: {
+      register: (id: string, def: any) => {
+        commands.set(id, def);
+        return { setEnabled() {}, dispose() {} };
+      },
+    },
+    publish: {
+      list: async () => [target],
+      onDidChangeTargets: () => ({ dispose() {} }),
+    },
+    publishHistory: { list: async () => [] },
+    ui: {
+      setView: (_: string, v: any) => {
+        view = v;
+      },
+      onAction: () => ({ dispose() {} }),
+      showDialog: async (spec: any) => {
+        if (spec.title === '选择平台')
+          return { button: 'choose', values: { id: target.id } };
+        setupSpec = spec;
+        return {
+          button: 'add',
+          values: { url: 'https://example.com/editor' },
+        };
+      },
+    },
+  } as unknown as PluginContext;
+  await activateQuickPublish(ctx);
+  await commands.get('saffron.quick-publish.addCard').run();
+  expect(setupSpec).toMatchObject({ title: '设置 url 发布' });
+  expect(setupSpec.view.children[0]).toMatchObject({
+    type: 'input',
+    id: 'url',
+    label: '网页 URL',
+    placeholder: 'https://example.com/editor',
+  });
+  expect(stored).toHaveLength(1);
+  expect(stored[0].options).toEqual({ url: 'https://example.com/editor' });
+  expect(JSON.stringify(view)).toContain('https://example.com/editor');
+});
