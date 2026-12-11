@@ -865,9 +865,8 @@
       if (t.closest('[data-prev]')) return dialogAddCard(1);
       if (t.closest('[data-new]')) return dialogAccount({ from: 'card' });
       if (t.closest('[data-ok-copy]')) {
-        const url = $('#furl', d).value.trim();
-        const short = url.replace(/^https?:\/\//, '') || 'example.com/editor';
-        cards.push({ id: Date.now(), platform: 'url 发布', acct: short, copy: true, state: 'idle' });
+        const url = $('#furl', d).value;
+        cards.push({ id: Date.now(), platform: 'url 发布', acct: url.trim() ? url : null, copy: true, state: 'idle' });
         refreshPublish();
         return hideLayer();
       }
