@@ -138,7 +138,10 @@ it('validates publish target setup fields and the shared options namespace', () 
     [{ ...target.setup![0], default: undefined }],
     [{ ...target.setup![0], title: '' }],
     [{ ...target.setup![0], key: 1 }],
+    [{ ...target.setup![0], title: 1 }],
     [{ ...target.setup![0], key: '__proto__' }],
+    [{ ...target.setup![0], key: 'prototype' }],
+    [{ ...target.setup![0], key: 'constructor' }],
     [{ ...target.setup![0], key: '$cb' }],
     [{ ...target.setup![0], placeholder: 1 }],
     [target.setup![0], target.setup![0]],
@@ -149,7 +152,7 @@ it('validates publish target setup fields and the shared options namespace', () 
         contributes: { publishTargets: [{ ...target, setup }] },
       }),
     ).toThrow();
-  for (const key of ['url', '__proto__', '$cb'])
+  for (const key of ['url', '__proto__', 'prototype', 'constructor', '$cb'])
     expect(() =>
       validateManifest({
         ...m,

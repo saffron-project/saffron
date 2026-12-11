@@ -212,7 +212,10 @@ func TestValidatePublishTargetSetup(t *testing.T) {
 		`[{"key":"url","title":"网页 URL","type":"number","default":""}]`,
 		`[{"key":"url","title":"网页 URL","type":"string"}]`,
 		`[{"key":1,"title":"网页 URL","type":"string","default":""}]`,
+		`[{"key":"url","title":1,"type":"string","default":""}]`,
 		`[{"key":"__proto__","title":"t","type":"string","default":""}]`,
+		`[{"key":"prototype","title":"t","type":"string","default":""}]`,
+		`[{"key":"constructor","title":"t","type":"string","default":""}]`,
 		`[{"key":"$cb","title":"t","type":"string","default":""}]`,
 		`[{"key":"url","title":"网页 URL","type":"string","default":"","placeholder":1}]`,
 		`[{"key":"url","title":"网页 URL","type":"string","default":""},{"key":"url","title":"网页 URL","type":"string","default":""}]`,
@@ -224,7 +227,7 @@ func TestValidatePublishTargetSetup(t *testing.T) {
 			t.Fatalf("expected invalid manifest for setup %s", setup)
 		}
 	}
-	for _, key := range []string{`url`, `__proto__`, `$cb`} {
+	for _, key := range []string{`url`, `__proto__`, `prototype`, `constructor`, `$cb`} {
 		raw := `{"id":"saffron.test","name":"Test","version":"1.0.0","apiVersion":1,"type":"publish","main":"dist/main.js","contributes":{"publishTargets":[{"id":"copy","name":"Copy","mode":"copy","needsAccount":false,"setup":[{"key":"url","title":"网页 URL","type":"string","default":""}],"options":[{"key":"` + key + `","default":"x","choices":[{"value":"x","label":"X"}]}]}]}}`
 		if key != "url" {
 			raw = `{"id":"saffron.test","name":"Test","version":"1.0.0","apiVersion":1,"type":"publish","main":"dist/main.js","contributes":{"publishTargets":[{"id":"copy","name":"Copy","mode":"copy","needsAccount":false,"options":[{"key":"` + key + `","default":"x","choices":[{"value":"x","label":"X"}]}]}]}}`
